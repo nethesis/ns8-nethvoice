@@ -64,6 +64,8 @@ import {
   scheduleOperatorsRefresh,
   stopTrackingOperatorsLoad,
   trackOperatorsLoad,
+  userInfoWithNewestPresence,
+  withNewestPresence,
 } from '../../lib/realtimeUpdates'
 import { createCoalescedRunner } from '../../lib/coalescedRunner'
 import { createUserInfoLoader } from '../../lib/userInfoLoader'
@@ -189,7 +191,14 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   // created here (this effect runs before the one below) and stopped on unmount
   useEffect(() => {
     const userInfoLoader = createUserInfoLoader<any>({
-      fetch: getUserInfoResult,
+      fetch: async () => {
+        const presenceRead = realtimeBatcher.startPresenceRead()
+        const result = await getUserInfoResult()
+        if (result.ok) {
+          userInfoWithNewestPresence(result.data, presenceRead)
+        }
+        return result
+      },
       onLoaded: (userInfo) => applyUserInfoRef.current?.(userInfo),
       onSessionRejected: logoutOnRejectedSession,
       onRetry: (failures, delayMs, status) =>
@@ -433,7 +442,10 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
           trackOperatorsLoad()
 
           try {
-            const userEndpoints = await retrieveUserEndpoints()
+            const presenceRead = realtimeBatcher.startPresenceRead()
+            const userEndpoints = await retrieveUserEndpoints((endpoints) =>
+              withNewestPresence(endpoints, presenceRead),
+            )
             retrieveGroups()
             retrieveExtensions()
             retrieveAvatars(authStore)
@@ -1232,8 +1244,15 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   useEventListener('phone-island-socket-disconnected', () => {})
 
   // The WebRTC phone registers before the socket listens: that presence change is never pushed, so read it.
+  // A presence that changed while the request was pending is newer: that one is kept.
   useEventListener('phone-island-socket-connected', async () => {
-    const mainPresence = (await getUserInfo().catch(() => null))?.data?.mainPresence
+    const presenceRead = realtimeBatcher.startPresenceRead()
+    const data = (await getUserInfo().catch(() => null))?.data
+    const mainPresence = realtimeBatcher.presenceToStore(
+      data?.username || user,
+      presenceRead,
+      data?.mainPresence,
+    )
     if (!mainPresence) return
     dispatch.user.updateMainPresence(mainPresence)
     store.dispatch.operators.updateMainPresence(user, mainPresence)

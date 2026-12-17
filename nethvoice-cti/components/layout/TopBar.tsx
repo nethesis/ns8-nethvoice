@@ -23,7 +23,7 @@ import {
   faMobile,
   faVoicemail,
 } from '@fortawesome/free-solid-svg-icons'
-import { getUserInfo } from '../../services/user'
+import { getUserInfoWithNewestPresence } from '../../lib/realtimeUpdates'
 import { loadNotificationsFromStorage } from '../../lib/notifications'
 import { GlobalSearch } from './GlobalSearch'
 import { useTranslation } from 'react-i18next'
@@ -151,7 +151,7 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
     } else {
       try {
         await changeStatusPresence(presence)
-        const userInfo = await getUserInfo()
+        const userInfo = await getUserInfoWithNewestPresence()
 
         if (userInfo && userInfo.data) {
           dispatch.user.update({
@@ -183,7 +183,7 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
     try {
       await forwardStatus(presence, number)
       store.dispatch.operators.updateUserCallForwardStatus(profile?.mainextension, number)
-      const userInfo = await getUserInfo()
+      const userInfo = await getUserInfoWithNewestPresence()
 
       if (userInfo && userInfo.data) {
         dispatch.user.update({

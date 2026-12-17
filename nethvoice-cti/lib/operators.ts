@@ -298,11 +298,15 @@ export const getFilterValues = (currentUsername: string) => {
   return { group, status, sortBy, layout, groupLayoutGroupBy, groupLayoutSortBy }
 }
 
-export const retrieveUserEndpoints = async () => {
+// prepare: changes the endpoints received before they are stored
+export const retrieveUserEndpoints = async (prepare?: (endpoints: any) => any) => {
   store.dispatch.operators.setUserEndpointsLoaded(false)
 
   try {
-    const endpoints = await getUserEndpointsAll()
+    let endpoints = await getUserEndpointsAll()
+    if (prepare) {
+      endpoints = prepare(endpoints)
+    }
     store.dispatch.operators.setUserEndpoints(endpoints)
     store.dispatch.operators.setUserEndpointsLoaded(true)
     return endpoints

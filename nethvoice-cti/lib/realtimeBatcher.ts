@@ -92,6 +92,10 @@ export const createRealtimeBatcher = ({
   // queue id + member -> { memberData, seq }
   let pendingQueueMembers = new Map<string, { memberData: any; seq: number }>()
   let seq = 0
+  // the newest main presence of each operator (operator username -> presence and order
+  // number of its event or request), see presenceToStore
+  let presenceSeq = 0
+  const newestPresence = new Map<string, { seq: number; mainPresence: string }>()
   let timer: ReturnType<typeof setTimeout> | null = null
   const trackers = new Set<RealtimeTracker>()
   const stats: RealtimeBatcherStats = { flushes: 0, dispatches: 0 }
@@ -160,13 +164,45 @@ export const createRealtimeBatcher = ({
     )
   }
 
+  const queueMainPresence = (operatorName: string, mainPresence: string) => {
+    pendingMainPresence.set(operatorName, mainPresence)
+    trackers.forEach((tracker) => tracker.mainPresence.set(operatorName, mainPresence))
+    schedule()
+  }
+
   const enqueueMainPresence = (operatorName: string, mainPresence: string) => {
     if (!operatorName) {
       return
     }
-    pendingMainPresence.set(operatorName, mainPresence)
-    trackers.forEach((tracker) => tracker.mainPresence.set(operatorName, mainPresence))
-    schedule()
+    // newer than the presence of the requests started until now
+    newestPresence.set(operatorName, { seq: ++presenceSeq, mainPresence })
+    queueMainPresence(operatorName, mainPresence)
+  }
+
+  /**
+   * Call when a request that returns the main presence of operators starts (user info,
+   * user endpoints): the returned number tells it from the presence events and the
+   * requests that follow it, see presenceToStore.
+   */
+  const startPresenceRead = () => ++presenceSeq
+
+  /**
+   * The main presence of an operator to store from the response of a request started
+   * with startPresenceRead(): the one of the response, or the newest one if a presence
+   * event of the operator arrived, or the response of a request started later was
+   * stored, while it was pending. The server does not send an unchanged presence again,
+   * so an older one would stay.
+   */
+  const presenceToStore = (operatorName: string, read: number, mainPresence: string) => {
+    if (!operatorName || mainPresence === undefined || mainPresence === null) {
+      return mainPresence
+    }
+    const newest = newestPresence.get(operatorName)
+    if (newest && newest.seq > read) {
+      return newest.mainPresence
+    }
+    newestPresence.set(operatorName, { seq: read, mainPresence })
+    return mainPresence
   }
 
   /**
@@ -188,8 +224,9 @@ export const createRealtimeBatcher = ({
       tracker.extensions.forEach((extension, extenNumber) =>
         enqueueExtenUpdate(extenNumber, extension),
       )
+      // already counted as presence events when they arrived
       tracker.mainPresence.forEach((presence, operatorName) =>
-        enqueueMainPresence(operatorName, presence),
+        queueMainPresence(operatorName, presence),
       )
       flush()
       // the snapshot can have changed the conversations of the operators without events
@@ -455,12 +492,15 @@ export const createRealtimeBatcher = ({
     pendingQueues = new Map()
     pendingQueueMembers = new Map()
     trackers.clear()
+    newestPresence.clear()
   }
 
   return {
     enqueueExtenUpdate,
     enqueueConversations,
     enqueueMainPresence,
+    startPresenceRead,
+    presenceToStore,
     enqueueQueueUpdate,
     enqueueQueueMember,
     track,

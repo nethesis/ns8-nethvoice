@@ -11,7 +11,7 @@ import { CustomThemedTooltip } from '../common/CustomThemedTooltip'
 import { Skeleton } from '../common/Skeleton'
 import { RootState, Dispatch } from '../../store'
 import { setNotificationSettings } from '../../lib/notifications'
-import { getUserInfo } from '../../services/user'
+import { getUserInfoWithNewestPresence } from '../../lib/realtimeUpdates'
 
 type NotificationSettingsItem = {
   id: 'call-summary'
@@ -61,7 +61,7 @@ export const Notifications = () => {
 
       setIsLoading(true)
       try {
-        const userInfo = await getUserInfo()
+        const userInfo = await getUserInfoWithNewestPresence()
 
         if (!isMounted || !userInfo?.data) {
           return

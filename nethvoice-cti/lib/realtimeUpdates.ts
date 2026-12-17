@@ -5,6 +5,7 @@ import { store } from '../store'
 import { createRealtimeBatcher } from './realtimeBatcher'
 import { createCoalescedRunner } from './coalescedRunner'
 import { buildOperators, getExtensions, getUserEndpointsAll } from './operators'
+import { getUserInfo } from '../services/user'
 
 // Minimum time between two background refreshes of the operators data
 export const OPERATORS_REFRESH_MIN_INTERVAL_MS = 10 * 1000
@@ -22,6 +23,46 @@ if (typeof document !== 'undefined') {
       realtimeBatcher.flush()
     }
   })
+}
+
+/**
+ * The user endpoints of the response of a request started with
+ * realtimeBatcher.startPresenceRead(), with the newest main presence of each operator
+ * (see realtimeBatcher.presenceToStore).
+ */
+export const withNewestPresence = (endpoints: any, read: number) => {
+  Object.keys(endpoints || {}).forEach((operatorName) => {
+    const endpoint = endpoints[operatorName]
+    if (endpoint && typeof endpoint === 'object') {
+      endpoint.mainPresence = realtimeBatcher.presenceToStore(
+        operatorName,
+        read,
+        endpoint.mainPresence,
+      )
+    }
+  })
+  return endpoints
+}
+
+/**
+ * The user info response of a request started with realtimeBatcher.startPresenceRead(),
+ * with the newest main presence of the user (see realtimeBatcher.presenceToStore).
+ */
+export const userInfoWithNewestPresence = <T extends { data?: any } | undefined>(
+  userInfo: T,
+  read: number,
+): T => {
+  const data = userInfo?.data
+  if (data && typeof data === 'object') {
+    data.mainPresence = realtimeBatcher.presenceToStore(data.username, read, data.mainPresence)
+  }
+  return userInfo
+}
+
+// The user info (GET /user/me) with the newest main presence of the user
+export const getUserInfoWithNewestPresence = async () => {
+  const read = realtimeBatcher.startPresenceRead()
+  return userInfoWithNewestPresence(await getUserInfo(), read)
 }
 
 /**
@@ -45,6 +86,7 @@ const refreshOperatorsInBackground = async () => {
   const generation = refreshGeneration
   // the events received from now on can be newer than the snapshot
   const tracker = realtimeBatcher.track()
+  const presenceRead = realtimeBatcher.startPresenceRead()
   let endpoints: any
   let extensions: any
   try {
@@ -61,7 +103,7 @@ const refreshOperatorsInBackground = async () => {
   realtimeBatcher.flush()
 
   const before = store.getState().operators
-  store.dispatch.operators.setUserEndpoints(endpoints)
+  store.dispatch.operators.setUserEndpoints(withNewestPresence(endpoints, presenceRead))
   store.dispatch.operators.setExtensions(extensions)
 
   if (!before.isUserEndpointsLoaded || !before.isExtensionsLoaded) {
