@@ -551,9 +551,10 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
       return
     }
 
-    // current user: apply now, after the events received before it
+    // current user: apply now with the events received before it (through the batcher,
+    // so that a running refresh of the operators applies it again on its data)
+    realtimeBatcher.enqueueMainPresence(opName, mainPresence)
     realtimeBatcher.flush()
-    store.dispatch.operators.updateMainPresence(opName, mainPresence)
     if (data[user]?.mainPresence !== store.getState().user.mainPresence) {
       dispatch.user.updateMainPresence(mainPresence)
     }
@@ -750,9 +751,10 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
       return
     }
 
-    // current user: apply now, after the events received before it
+    // current user: apply now with the events received before it (through the batcher,
+    // so that a running refresh of the operators applies it again on its data)
+    realtimeBatcher.enqueueExtenUpdate(extenNumber, extensionInformation)
     realtimeBatcher.flush()
-    store.dispatch.operators.updateExten(extenNumber, extensionInformation)
   })
 
   useEventListener('phone-island-conversations', (data: any) => {

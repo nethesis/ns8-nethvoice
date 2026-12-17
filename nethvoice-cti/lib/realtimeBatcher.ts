@@ -26,6 +26,13 @@ interface RealtimeBatcherOptions {
   delayMs?: number
 }
 
+// the events received while a snapshot of the operators is loaded (last value per key)
+interface RealtimeTracker {
+  extensions: Map<string, Record<string, any>>
+  conversations: Map<string, Map<string, any>>
+  mainPresence: Map<string, string>
+}
+
 // conversations of an event without the extension: they replace all the operator ones
 const ALL_EXTENSIONS = '\u0000all'
 
@@ -98,6 +105,7 @@ export const createRealtimeBatcher = ({
   let pendingQueueMembers = new Map<string, { memberData: any; seq: number }>()
   let seq = 0
   let timer: ReturnType<typeof setTimeout> | null = null
+  const trackers = new Set<RealtimeTracker>()
   const stats: RealtimeBatcherStats = { flushes: 0, dispatches: 0 }
 
   const schedule = () => {
@@ -117,8 +125,12 @@ export const createRealtimeBatcher = ({
     if (extenNumber === undefined || extenNumber === null || !extension) {
       return
     }
-    const previous = pendingExtensions.get(extenNumber)
-    pendingExtensions.set(extenNumber, previous ? { ...previous, ...extension } : { ...extension })
+    const merge = (target: Map<string, Record<string, any>>) => {
+      const previous = target.get(extenNumber)
+      target.set(extenNumber, previous ? { ...previous, ...extension } : { ...extension })
+    }
+    merge(pendingExtensions)
+    trackers.forEach((tracker) => merge(tracker.extensions))
     schedule()
   }
 
@@ -129,6 +141,9 @@ export const createRealtimeBatcher = ({
     }
     const key = exten === undefined || exten === null || exten === '' ? ALL_EXTENSIONS : exten
     setConversations(pendingConversations, operatorName, key, conversations)
+    trackers.forEach((tracker) =>
+      setConversations(tracker.conversations, operatorName, key, conversations),
+    )
     schedule()
   }
 
@@ -137,7 +152,41 @@ export const createRealtimeBatcher = ({
       return
     }
     pendingMainPresence.set(operatorName, mainPresence)
+    trackers.forEach((tracker) => tracker.mainPresence.set(operatorName, mainPresence))
     schedule()
+  }
+
+  /**
+   * Records the operators events received from now on. A snapshot of the operators
+   * requested now can be older than some of them: replay() applies them again on top
+   * of the snapshot, after it is stored (the last value of each key is the newest).
+   */
+  const track = () => {
+    const tracker: RealtimeTracker = {
+      extensions: new Map(),
+      conversations: new Map(),
+      mainPresence: new Map(),
+    }
+    trackers.add(tracker)
+    const stop = () => {
+      trackers.delete(tracker)
+    }
+    const replay = () => {
+      stop()
+      tracker.extensions.forEach((extension, extenNumber) =>
+        enqueueExtenUpdate(extenNumber, extension),
+      )
+      tracker.conversations.forEach((byExtension, operatorName) =>
+        byExtension.forEach((conversations, exten) =>
+          enqueueConversations(operatorName, conversations, exten),
+        ),
+      )
+      tracker.mainPresence.forEach((presence, operatorName) =>
+        enqueueMainPresence(operatorName, presence),
+      )
+      flush()
+    }
+    return { stop, replay }
   }
 
   const enqueueQueueUpdate = (queueId: string, queueData: any) => {
@@ -369,6 +418,7 @@ export const createRealtimeBatcher = ({
     pendingMainPresence = new Map()
     pendingQueues = new Map()
     pendingQueueMembers = new Map()
+    trackers.clear()
   }
 
   return {
@@ -377,6 +427,7 @@ export const createRealtimeBatcher = ({
     enqueueMainPresence,
     enqueueQueueUpdate,
     enqueueQueueMember,
+    track,
     flush,
     reset,
     hasPending,

@@ -31,19 +31,33 @@ if (typeof document !== 'undefined') {
 // incremented by resetRealtimeUpdates: a refresh started before it is not applied
 let refreshGeneration = 0
 
+// stops waiting for the end of the first load, see waitForFirstLoad
+let stopWaitingFirstLoad: (() => void) | null = null
+
 const refreshOperatorsInBackground = async () => {
   if (store.getState().operators.isLoading) {
-    // the first load is still running and will bring fresh data
+    // the first load is still running: its data can be older than the reason of
+    // this refresh (e.g. a socket reconnection), refresh again when it ends
+    waitForFirstLoad()
     return
   }
 
   const generation = refreshGeneration
-  const [endpoints, extensions] = await Promise.all([getUserEndpointsAll(), getExtensions()])
+  // the events received from now on can be newer than the snapshot
+  const tracker = realtimeBatcher.track()
+  let endpoints: any
+  let extensions: any
+  try {
+    ;[endpoints, extensions] = await Promise.all([getUserEndpointsAll(), getExtensions()])
+  } catch (e) {
+    tracker.stop()
+    throw e
+  }
   if (generation !== refreshGeneration) {
+    tracker.stop()
     return
   }
 
-  // events received before the reply are older than it: apply them first
   realtimeBatcher.flush()
 
   const before = store.getState().operators
@@ -54,6 +68,7 @@ const refreshOperatorsInBackground = async () => {
     // as in the first load: the flags change and Layout builds the operators
     store.dispatch.operators.setUserEndpointsLoaded(true)
     store.dispatch.operators.setExtensionsLoaded(true)
+    tracker.replay()
     return
   }
 
@@ -65,12 +80,33 @@ const refreshOperatorsInBackground = async () => {
   ) {
     buildOperators(operatorsState)
   }
+  // the events received during the requests go on top of the snapshot
+  tracker.replay()
 }
 
 const operatorsRefreshRunner = createCoalescedRunner(
   refreshOperatorsInBackground,
   OPERATORS_REFRESH_MIN_INTERVAL_MS,
 )
+
+// one refresh when the first load of the operators ends
+const waitForFirstLoad = () => {
+  if (stopWaitingFirstLoad) {
+    return
+  }
+  const unsubscribe = store.subscribe(() => {
+    if (!store.getState().operators.isLoading) {
+      stopWaitingFirstLoad?.()
+      // the interval starts from the refresh that found the load running: run now
+      operatorsRefreshRunner.reset()
+      operatorsRefreshRunner.schedule()
+    }
+  })
+  stopWaitingFirstLoad = () => {
+    unsubscribe()
+    stopWaitingFirstLoad = null
+  }
+}
 
 /**
  * Ask for a background refresh of the operators data (e.g. after a socket reconnection).
@@ -85,6 +121,7 @@ export const scheduleOperatorsRefresh = () => operatorsRefreshRunner.schedule()
  */
 export const resetRealtimeUpdates = () => {
   refreshGeneration++
+  stopWaitingFirstLoad?.()
   realtimeBatcher.reset()
   operatorsRefreshRunner.reset()
 }
