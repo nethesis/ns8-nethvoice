@@ -167,7 +167,7 @@ async def _openai_accept_payload_path_and_hangup():
     assert options["json"]["instructions"].startswith("Be concise\n\nDefault response language: it-IT.")
     assert "caller explicitly asks" in options["json"]["instructions"]
     assert options["json"]["tools"][0]["name"] == "nv_pbx_find_destinations_v1"
-    assert options['json']['model'] == 'gpt-realtime-2'
+    assert options['json']['model'] == 'gpt-realtime-2.1'
     await adapter.hangup("call/1")
     assert session.posts[1][0].endswith("/calls/call%2F1/hangup")
     await adapter.close()

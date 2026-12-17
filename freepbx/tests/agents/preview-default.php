@@ -19,20 +19,20 @@ $native=new class {
     public function trunkReady(array $row): bool { return true; }
     public function apply(): bool { return true; }
 };
-$catalog=new ProviderCatalog(fn()=>['data'=>[['id'=>'gpt-live-1'],['id'=>'gpt-realtime-2']]]);
+$catalog=new ProviderCatalog(fn()=>['data'=>[['id'=>'gpt-live-1.1'],['id'=>'gpt-realtime-2']]]);
 $service=new Service($db,$native,$catalog);
 $previewCatalog=$service->catalog();
 assert($previewCatalog['providers']===['openai'] && $previewCatalog['grok_webhook_url']===null);
 assert($previewCatalog['openai_webhook_url']==='https://pbx.example/satellite-webhooks/openai');
-assert(array_column($service->models(['provider'=>'openai'])['items'],'id')===['gpt-live-1']);
+assert(array_column($service->models(['provider'=>'openai'])['items'],'id')===['gpt-live-1.1']);
 $trunk=$service->saveTrunk(null,['name'=>'Default preview trunk','provider'=>'openai'],0,'preview-default');
 assert($trunk['freepbx_trunk_id']===null && $trunk['sync_status']==='synced');
 $draft=Service::emptyDraft();
 $draft['provider_binding_id']=$trunk['binding_id'];
 $draft['conversation']['instructions']='Synthetic preview test.';
 $draft['conversation']['voice']='marin';
-$draft['conversation']['model']='gpt-live-1';
-$draft['conversation']['options']=array_column(ProviderCatalog::capabilities('openai')['models'],null,'id')['gpt-live-1']['defaults'];
+$draft['conversation']['model']='gpt-live-1.1';
+$draft['conversation']['options']=array_column(ProviderCatalog::capabilities('openai')['models'],null,'id')['gpt-live-1.1']['defaults'];
 $agent=$service->save(null,['name'=>'Default preview agent','draft'=>$draft],0,'preview-default');
 $published=$service->publish($agent['agent_id'],$agent['revision'],'preview-default');
 assert($published['routable']);
@@ -45,5 +45,5 @@ foreach ([fn()=>$service->publish($agent['agent_id'],$agent['revision'],'preview
     try { $work(); assert(false); }
     catch (RuntimeException $error) { assert($error->getMessage()==='sip_lab_required' && $error->getCode()===409); }
 }
-assert($service->get($agent['agent_id'])['published']['conversation']['model']==='gpt-live-1');
+assert($service->get($agent['agent_id'])['published']['conversation']['model']==='gpt-live-1.1');
 echo "Default preview publishes Live without a SIP trunk and rejects lab-only operations\n";

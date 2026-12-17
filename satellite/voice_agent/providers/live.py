@@ -104,11 +104,9 @@ class OpenAILiveAdapter(_RealtimeAdapter):
 
     def configuration(self, profile, tools):
         """Shared Live conversation configuration, independent of transport."""
-        from ..models import conversation_capability
-        model=profile.get('model')
-        if model!='gpt-live-1':
-            raise ValueError('invalid_provider_model')
-        conversation_capability('openai',{'model':model,'voice':profile.get('voice'),'options':profile.get('options')})
+        from ..models import conversation_capability, model_for_adapter
+        model = model_for_adapter('openai', profile, 'live')
+        conversation_capability('openai', profile)
         self._options=dict(profile['options'])
         self._profile = profile
         self._capture = bool(profile.get("_capture_transcripts"))

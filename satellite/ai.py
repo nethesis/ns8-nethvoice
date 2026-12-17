@@ -1,4 +1,5 @@
 import logging
+import os
 import time
 import unicodedata
 
@@ -12,6 +13,10 @@ import metrics
 
 logger = logging.getLogger("ai")
 
+DEFAULT_AI_MODEL = "gpt-6-luna"
+DEFAULT_SUMMARY_MODEL = "gpt-6.1-terra"
+
+
 def _split_big(text: str):
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=400000,
@@ -22,11 +27,14 @@ def _split_big(text: str):
     return [c for c in chunks if c]
 
 
-def _llm():
-    model = "gpt-5-mini"
-    temperature = 0.2
-    logger.debug("Creating ChatOpenAI client (model=%s, temperature=%s)", model, temperature)
-    return ChatOpenAI(temperature=temperature, model=model)
+def _llm(model: str):
+    # Other models may reject the parameter or the "none" effort level.
+    if model in (DEFAULT_AI_MODEL, DEFAULT_SUMMARY_MODEL):
+        return ChatOpenAI(model=model, reasoning_effort="none")
+    # Keep low sampling variance without forcing temperature on reasoning models.
+    if model.startswith(("gpt-4", "gpt-3.5-turbo")):
+        return ChatOpenAI(model=model, temperature=0.2)
+    return ChatOpenAI(model=model)
 
 
 def _clamp_sentiment(value: int) -> int:
@@ -120,7 +128,8 @@ def generate_clean_summary_sentiment(text: str):
         [len(c) for c in chunks],
     )
 
-    llm = _llm()
+    llm = _llm(os.getenv("SATELLITE_AI_MODEL", DEFAULT_AI_MODEL))
+    summary_llm = _llm(os.getenv("SATELLITE_SUMMARY_MODEL", DEFAULT_SUMMARY_MODEL))
 
     clean_prompt = ChatPromptTemplate.from_messages(
         [
@@ -245,7 +254,7 @@ Summarize this chunk concisely.
             ),
         ]
     )
-    summarize_chunk_chain = summarize_chunk_prompt | llm
+    summarize_chunk_chain = summarize_chunk_prompt | summary_llm
 
     chunk_summaries = []
     summarize_chunks = _split_big(cleaned)
@@ -288,7 +297,7 @@ No preamble or conclusion.
             ),
         ]
     )
-    reduce_chain = reduce_prompt | llm
+    reduce_chain = reduce_prompt | summary_llm
     try:
         summary = _invoke_chain(
             reduce_chain,

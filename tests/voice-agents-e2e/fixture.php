@@ -212,7 +212,7 @@ function publishAgent(Service $service, array $r, bool $internal = false): array
     $catalog = $service->models(['provider'=>'openai', 'binding_id'=>$binding]);
     $available = array_column($catalog['items'], 'id');
     $models = array_filter(ProviderCatalog::capabilities('openai')['models'],
-        fn($m) => (($m['id'] === 'gpt-live-1') === ($transport === 'live')) && in_array($m['id'], $available, true));
+        fn($m) => (($m['adapter'] === 'live') === ($transport === 'live')) && in_array($m['id'], $available, true));
     demand((bool)$models, 'transport_model_unavailable');
     $model = reset($models);
     $opts = $model['defaults'];

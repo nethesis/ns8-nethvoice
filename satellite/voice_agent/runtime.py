@@ -631,7 +631,7 @@ class Runtime:
             if binding['provider'] != snapshot['provider']:
                 raise ValueError('provider_mismatch')
             capability = conversation_capability(snapshot['provider'], snapshot['conversation'])
-            binding = {**binding, 'model': snapshot['conversation']['model'], 'adapter': capability['adapter']}
+            binding = {**binding, 'model': capability['id'], 'adapter': capability['adapter']}
             linkedid, activity = await asyncio.gather(
                 self.controller.get_variable(channel['id'], 'CHANNEL(linkedid)'), self.activity_numbers(channel))
             if linkedid is not None and (not isinstance(linkedid, str) or len(linkedid) > 128 or not linkedid.isascii()):
@@ -683,7 +683,7 @@ class Runtime:
                     if capability['adapter'] != 'live' and not self.sip_lab_enabled:
                         raise ValueError('sip_lab_disabled')
                     call.assistant_snapshot = assistant
-                    call.assistant_binding = {**internal_binding, 'model': assistant['conversation']['model'], 'adapter': 'live_ws' if capability['adapter'] == 'live' else capability['adapter']}
+                    call.assistant_binding = {**internal_binding, 'model': capability['id'], 'adapter': 'live_ws' if capability['adapter'] == 'live' else capability['adapter']}
                 except Exception:
                     # A missing consultation component must not reject a working
                     # Receptionist session or silently authorize direct transfer.

@@ -40,7 +40,7 @@ def select_call(call, arm, *, now=None):
             or call.snapshot.get('agent_id') != 'receptionist'
             or arm.get('variant') not in ('current', 'concise', 'primary-ws')
             or type(arm.get('expires_at')) not in (int, float) or not now < arm['expires_at'] <= now + 60
-            or call.snapshot.get('conversation', {}).get('model') != 'gpt-live-1'
+            or call.snapshot.get('conversation', {}).get('model') not in ('gpt-live-1', 'gpt-live-1.1')
             or fingerprint(call.snapshot) != arm.get('snapshot_sha256')):
         return None
     return dict(arm)
