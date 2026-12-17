@@ -1139,28 +1139,24 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
     const knownQueueManagerQueues = Object.keys(queueManagerStore.queues)
 
     // queue
-    if (!knownQueues.includes(queueId)) {
-      return
+    if (knownQueues.includes(queueId)) {
+      store.dispatch.queues.processQueue({
+        queueData,
+        username: authStore.username,
+        mainextension,
+        operators: operatorsStore.operators,
+      })
     }
 
-    store.dispatch.queues.processQueue({
-      queueData,
-      username: authStore.username,
-      mainextension,
-      operators: operatorsStore.operators,
-    })
-
-    // // queue manager
-    if (!knownQueueManagerQueues.includes(queueId)) {
-      return
+    // queue manager
+    if (knownQueueManagerQueues.includes(queueId)) {
+      store.dispatch.queueManagerQueues.processQueue({
+        queueData,
+        username: authStore.username,
+        mainextension,
+        operators: operatorsStore.operators,
+      })
     }
-
-    store.dispatch.queueManagerQueues.processQueue({
-      queueData,
-      username: authStore.username,
-      mainextension,
-      operators: operatorsStore.operators,
-    })
   })
 
   useEventListener('phone-island-queue-member-update', (data: any) => {
@@ -1169,7 +1165,12 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
     store?.dispatch?.queues?.setQueueMember(queueMemberData)
     store?.dispatch?.queueManagerQueues?.setQueueMember(queueMemberData)
 
-    if (opMainExtension === mainextension && authStore.username && operatorsStore.operators) {
+    if (
+      opMainExtension === mainextension &&
+      authStore.username &&
+      operatorsStore.operators &&
+      profile?.macro_permissions?.queue_agent?.value
+    ) {
       retrieveQueues(authStore.username, mainextension, operatorsStore.operators)
     }
   })
