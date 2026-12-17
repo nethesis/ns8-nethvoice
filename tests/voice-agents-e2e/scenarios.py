@@ -452,8 +452,9 @@ class Call:
         self.exchange(self.peer)
         if self.case in ("name", "queue", "inferred") or self.case.startswith("callback"):
             caller = self.history.name if self.case.startswith("callback") else self.number("caller")
-            require(self.lab.bridge(caller, self.number("colleague")), "Missing native bridge between fixture legs")
-            self.evidence.append("native basic bridge contained caller and recipient")
+            require(self.lab.bridge(caller, self.number("colleague"), attended=self.case == "callback-attended"),
+                    "Missing native bridge between fixture legs")
+            self.evidence.append("verified native media path between caller and recipient")
         row = self.outcome("transferred")
         if self.case in ("name", "queue", "inferred"):
             target = ("queue:" + self.fixture["queue"] if self.case == "queue"

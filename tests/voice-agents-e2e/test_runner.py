@@ -472,6 +472,19 @@ class HarnessTests(unittest.TestCase):
         call.confirm_destination("Posso passarti la coda Assistenza Collaudo?", r"\bassistenza\b")
         phones["caller"].play.assert_called_once_with("queue.wav")
 
+    def test_attended_callback_requires_matching_local_bridge_legs(self):
+        lab = Lab("ns8.example.test", "nethvoice1", domain="pbx.example.test", workdir=".")
+        caller = "nvhist" + lab.state["owner"].removeprefix("nvtest-")
+        peer = lab.state["extensions"]["colleague"]
+        first, second = "a"*36, "b"*36
+        for suffix, expected in (("abc", first), ("def", None)):
+            lab._cli = Mock(side_effect=[
+                f"{second} basic\n{first} basic",
+                f"PJSIP/{peer}-002 Local/{peer}@voice-agent-consult-{suffix};2",
+                f"PJSIP/{caller}-001 Local/{peer}@voice-agent-consult-abc;1",
+            ])
+            self.assertEqual(lab.bridge(caller, peer, attended=True), expected)
+
     def test_callback_waits_for_selection_question(self):
         speech = Mock()
         speech.transcribe.side_effect = ["Giulia Ferri ti ha chiamato.", "Vuoi che ti metta in contatto?"]
