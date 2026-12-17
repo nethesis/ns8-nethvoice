@@ -169,7 +169,8 @@ class LegacyWizardNewInterfaceFlagTest(unittest.TestCase):
 
     def test_the_wizard_links_the_new_interface_only_when_enabled(self):
         wizard = ROOT / 'freepbx/wizard-ui/app'
-        self.assertIn('<a href="/pbx/" class="nav-item-iconic" id="new-interface"', (wizard / 'index.html').read_text())
+        self.assertIn('<li class="new-interface-item" ng-if="showNewInterfaceLink()">', (wizard / 'index.html').read_text())
+        self.assertIn('<a href="/pbx/" class="btn btn-primary btn-sm new-interface-btn" id="new-interface">', (wizard / 'index.html').read_text())
         init = (wizard / 'scripts/controllers/init.js').read_text()
         self.assertIn('customConfig.NEW_INTERFACE_ENABLED === true', init)
 

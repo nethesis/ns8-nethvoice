@@ -61,6 +61,12 @@
       </div>
       <nav class="collapse navbar-collapse">
         <ul class="nav navbar-nav navbar-right navbar-iconic">
+          <li class="new-interface-item" ng-if="showNewInterfaceLink()">
+            <a href="/pbx/" class="btn btn-primary btn-sm new-interface-btn" id="new-interface">
+                <span>{{'Go to the new interface' | translate}}</span>
+                <span class="fa fa-arrow-right" aria-hidden="true"></span>
+              </a>
+          </li>
           <li class="dropdown f16">
             <a class="dropdown-toggle nav-item-iconic" id="languages" data-toggle="dropdown" aria-haspopup="true" aria-expanded="true">
                 <span title="{{'Change language' | translate}}" class="fa fa-globe"></span>
@@ -75,12 +81,6 @@
                 </li>
               </ul>
             </div>
-          </li>
-          <li class="dropdown" ng-if="showNewInterfaceLink()">
-            <a href="/pbx/" class="nav-item-iconic" id="new-interface" title="{{'Go to the new interface' | translate}}">
-                <span class="fa fa-window-maximize"></span>
-                <span class="hidden-xs">{{'Go to the new interface' | translate}}</span>
-              </a>
           </li>
           <li class="dropdown">
             <a ng-click="goToFullScreen()" class="dropdown-toggle nav-item-iconic" id="fullscreen">
