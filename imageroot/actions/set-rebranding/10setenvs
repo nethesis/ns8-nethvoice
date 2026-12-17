@@ -12,7 +12,6 @@ import os
 
 import agent
 import rebranding
-
 request = json.load(sys.stdin)
 
 def getFromRequest(request, var_name, env_name, default = ""):
@@ -52,6 +51,7 @@ STOCK_REQUEST = {
     'rebranding_reports_login_background_url': '',
     'rebranding_nethlink_company_name': 'Nethesis',
     'rebranding_nethlink_company_url': 'https://www.nethesis.it/',
+    'rebranding_mobile_app': False,
 }
 
 STORED_URLS = ('NAVBAR_LOGO_URL', 'NAVBAR_LOGO_DARK_URL', 'LOGIN_LOGO_URL', 'LOGIN_LOGO_DARK_URL', 'FAVICON_URL',

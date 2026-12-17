@@ -13,6 +13,7 @@ COPY nethvoice-ui/tsconfig.json nethvoice-ui/tsconfig.app.json nethvoice-ui/tsco
 COPY nethvoice-ui/public ./public
 COPY nethvoice-ui/src ./src
 RUN npm run build-only
+
 # Build the standalone Agents UI; the final image receives compiled assets only.
 FROM ${NODE_IMAGE} AS agents-ui-builder
 WORKDIR /build/agents-ui

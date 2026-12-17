@@ -449,7 +449,7 @@ function usersAdminStartListsRefresh(?callable $system = null): void
 
 function usersAdminRunSynchronization(): array
 {
-    exec('/usr/bin/fwconsole userman --syncall --force 2>&1', $output, $status);
+    exec('/usr/bin/fwconsole userman --syncall --force --lock-timeout=60 2>&1', $output, $status);
     if ($status === 0) {
         require_once __DIR__ . '/libCTIDomainGroups.php';
         ctiDomainGroupsSync();

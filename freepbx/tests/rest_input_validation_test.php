@@ -164,7 +164,8 @@ foreach (['webrtc.php' => 2, 'nethlink.php' => 2, 'physicalextensions.php' => 7,
 }
 copy("$rest/modules/users.php", "$sandbox/rest/modules/users.php");
 $patch("$sandbox/rest/modules/users.php", 'exec("/usr/bin/sudo', 'recordExec("/usr/bin/sudo', 3);
-$patch("$sandbox/rest/modules/users.php", "system('fwconsole userman --syncall --force > /dev/null &');", 'null;', 1);
+$patch("$sandbox/rest/modules/users.php", 'syncUsersAndReloadMiddlewareInBackground();', 'null;', 1);
+$patch("$sandbox/rest/modules/users.php", "!is_executable('/usr/bin/sudo') || !is_executable('/sbin/e-smith/signal-event')", 'false', 2);
 $patch("$sandbox/rest/modules/users.php", 'if (usersAdminStartSynchronization()) {', 'if (recordUserSync()) {', 2);
 $patch("$sandbox/rest/modules/users.php", 'system("/usr/local/bin/php /var/www/html/freepbx/rest/lib/csvimport.php ', 'recordSystem("/usr/local/bin/php /var/www/html/freepbx/rest/lib/csvimport.php ', 1);
 $routeImportStatus = "$sandbox/csvimport-route.code";

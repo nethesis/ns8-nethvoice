@@ -17,6 +17,8 @@ class WizardBrandingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "scripts").mkdir()
+            (root / "nethvoice-ui").mkdir()
+            section = section.replace('/var/www/html/freepbx/nethvoice-ui/', directory + '/nethvoice-ui/')
             section = section.replace('/var/www/html/freepbx/wizard/', directory + '/')
             env = {k: v for k, v in os.environ.items() if not k.startswith(('WIZARD_', 'BRAND_', 'LOGIN_', 'FAVICON_', 'NAVBAR_', 'NETHVOICE'))}
             env.update(values)

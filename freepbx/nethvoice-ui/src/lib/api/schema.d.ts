@@ -7398,8 +7398,10 @@ export interface operations {
           tls_skip_verify?: boolean
           /** @description Return a VideoSourceCheck also for HTTP sources */
           details?: boolean
-          /** @description MAC of the door phone of the source; without `secret` and with the door phone user name its generated password is used, only for an address the door phone registers from (400, field `secret`, otherwise) */
+          /** @description MAC of the door phone of the source; without `secret` and with the door phone user name its generated password is used, only for an address the door phone registers from or when `door_phone_confirm_address` is true (400, field `secret`, otherwise) */
           door_phone?: string
+          /** @description The administrator confirms that the host of `url` is the door phone, as for `POST /cti/streaming` */
+          door_phone_confirm_address?: boolean
         }
       }
     }

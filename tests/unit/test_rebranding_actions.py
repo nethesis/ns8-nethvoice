@@ -60,7 +60,7 @@ class FakeAgent(types.ModuleType):
 
 
 def fake_status(**status):
-    module = types.ModuleType('rebranding_status')
+    module = types.ModuleType('rebranding')
     module.subscriptions = []
 
     def is_active(subscription):
@@ -81,7 +81,7 @@ def run_action(path, status, request=None, environment=None):
     with mock.patch('sys.stdin', io.StringIO(json.dumps(request or {}))), \
             mock.patch.dict(os.environ, environment or {}), redirect_stdout(stdout):
         try:
-            load_script(path.name, path, {'agent': agent, 'rebranding_status': helper})
+            load_script(path.name, path, {'agent': agent, 'rebranding': helper})
         except SystemExit as error:
             exit_code = error.code
     return agent, helper, stdout.getvalue(), exit_code
@@ -220,16 +220,16 @@ class InactiveRebrandingResetTest(unittest.TestCase):
                                                    rebranding_wizard_brand_name='',
                                                    rebranding_reports_brand_name='')):
                 with self.subTest(status=status, request=request['rebranding_brand_name']):
-                    agent, _, output, code = run_action(self.path, status, request, environment=CUSTOM_ENV)
+                    agent, _, output, code = run_action(self.path, status, request, environment=CUSTOM_APP_ENV)
                     self.assertEqual((code, output, agent.statuses), (0, '', []))
-                    self.assertEqual(agent.env, STOCK_ENV)
+                    self.assertEqual(agent.env, STOCK_APP_ENV)
                     self.assertEqual(len(agent.helpers), 3)
 
     def test_the_reset_also_clears_values_missing_from_the_request(self):
         request = {key: '' for key in REQUEST}
-        agent, _, _, code = run_action(self.path, {'active': False}, request, environment=CUSTOM_ENV)
+        agent, _, _, code = run_action(self.path, {'active': False}, request, environment=CUSTOM_APP_ENV)
         self.assertEqual(code, 0)
-        self.assertEqual(agent.env, STOCK_ENV)
+        self.assertEqual(agent.env, STOCK_APP_ENV)
 
     def test_any_custom_value_is_refused_when_rebranding_is_not_active(self):
         stock = page_request({})
@@ -329,6 +329,8 @@ STOCK_ENV = {
     'NETHCTI_UI_COMPANY_URL': 'https://www.nethesis.it/', 'NETHCTI_COMPANY_URL': 'https://www.nethesis.it/',
 }
 CUSTOM_ENV = {key: (CUSTOM_URL if key.endswith('_URL') else 'Acme Voice') for key in STOCK_ENV}
+CUSTOM_APP_ENV = dict(CUSTOM_ENV, NETHCTI_UI_MOBILE_APP_REBRANDING='true')
+STOCK_APP_ENV = dict(STOCK_ENV, NETHCTI_UI_MOBILE_APP_REBRANDING='false')
 LEGACY_ENV = {
     'LOGIN_LOGO_URL': '/branding/logo.svg',
     'FAVICON_URL': 'data:image/png;base64,' + 'iVBORw0KGgo' * 300,
@@ -439,31 +441,32 @@ def run_environment_script(path, environment):
     sys.path.insert(0, str(ROOT / 'pypkg'))
     try:
         import video_gateway
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, environment, clear=True), \
+                mock.patch('sys.stderr'):
+            Path(directory, 'passwords.env').write_text('')
+            previous = os.open('.', os.O_RDONLY)
+            os.chdir(directory)
+            try:
+                load_script(path.name, path, {'agent': agent, 'video_gateway': video_gateway})
+            finally:
+                os.fchdir(previous)
+                os.close(previous)
     finally:
         sys.path.pop(0)
-    with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, environment, clear=True), \
-            mock.patch('sys.stderr'):
-        Path(directory, 'passwords.env').write_text('')
-        previous = os.open('.', os.O_RDONLY)
-        os.chdir(directory)
-        try:
-            load_script(path.name, path, {'agent': agent, 'video_gateway': video_gateway})
-        finally:
-            os.fchdir(previous)
-            os.close(previous)
     return agent.env
 
 
 UPDATE_ENV = {'PROXY_IP': '127.0.0.1', 'PROXY_PORT': '5060', 'NETHCTI_SERVER_API_PORT': '20006',
               'NETHCTI_SERVER_WS_PORT': '20007'}
-INSTALL_ENV = {'TCP_PORTS_RANGE': '20000-20046', 'UDP_PORTS_RANGE': '30000-30999', 'MODULE_ID': 'nethvoice1'}
+INSTALL_ENV = {'TCP_PORTS_RANGE': '20000-20053', 'UDP_PORTS_RANGE': '30000-30999', 'MODULE_ID': 'nethvoice1'}
 
 
 class BrandingEnvironmentLifecycleTest(unittest.TestCase):
     def test_the_rebranding_variables_are_known(self):
         self.assertIn('LOGIN_LOGO_DARK_URL', BRANDING_ENV)
         self.assertIn('NETHCTI_COMPANY_URL', BRANDING_ENV)
-        self.assertEqual(len(BRANDING_ENV), 24)
+        self.assertIn('NETHCTI_UI_MOBILE_APP_REBRANDING', BRANDING_ENV)
+        self.assertEqual(len(BRANDING_ENV), 25)
 
     def test_restore_copies_every_rebranding_variable(self):
         environment = {name: f'restored {name}' for name in BRANDING_ENV + ['BRAND_SITE', 'BRAND_DOCS', 'BRAND_APPID']}

@@ -304,7 +304,7 @@ $tests['the import run by a command keeps its log lines in the container output'
 $tests['every synchronization runs the import'] = function () {
     $rest = $GLOBALS['rest'];
     $usersAdmin = file_get_contents("$rest/lib/libUsersAdmin.php");
-    check(preg_match("/function usersAdminRunSynchronization\(\): array\n\{\n    exec\('\/usr\/bin\/fwconsole userman --syncall --force 2>&1', \\\$output, \\\$status\);\n    if \(\\\$status === 0\) \{\n        require_once __DIR__ \. '\/libCTIDomainGroups\.php';\n        ctiDomainGroupsSync\(\);/", $usersAdmin) === 1, 'the synchronous synchronization must import the groups');
+    check(preg_match("/function usersAdminRunSynchronization\(\): array\n\{\n    exec\('\/usr\/bin\/fwconsole userman --syncall --force --lock-timeout=60 2>&1', \\\$output, \\\$status\);\n    if \(\\\$status === 0\) \{\n        require_once __DIR__ \. '\/libCTIDomainGroups\.php';\n        ctiDomainGroupsSync\(\);/", $usersAdmin) === 1, 'the synchronous synchronization must import the groups');
     $script = file_get_contents("$rest/lib/domainGroupsSync.php");
     check(str_contains($script, "exit(ctiDomainGroupsSync() ? 0 : 1);") && USERS_ADMIN_DOMAIN_GROUPS_SCRIPT === '/var/www/html/freepbx/rest/lib/domainGroupsSync.php', 'the import script must run the import');
     $admins = file_get_contents("$rest/lib/domainAdminsSync.php");
