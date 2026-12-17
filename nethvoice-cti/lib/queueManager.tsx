@@ -12,6 +12,11 @@ import { handleNetworkError } from './utils'
 import { intervalToDuration, format } from 'date-fns'
 import { openShowOperatorDrawer } from '../lib/operators'
 import {
+  DEFAULT_CALLS_SORT_ORDER,
+  normalizeCallsSortOrder,
+  sortQueueCallsByTime,
+} from './queuesLib'
+import {
   AMBER_600_SHADOW,
   BLUE_600_SHADOW,
   CYAN_600_SHADOW,
@@ -152,6 +157,7 @@ export const retrieveAndFilterQueueCalls = async (
   selectedQueues: string[],
   numHours: number,
   pageSize: number = PAGE_SIZE,
+  sortOrder: string = DEFAULT_CALLS_SORT_ORDER,
 ) => {
   try {
     // this api doesn't support text filter, so we need to retrieve a large page of elements, then filter results and keep only PAGE_SIZE elements
@@ -162,9 +168,12 @@ export const retrieveAndFilterQueueCalls = async (
       `/astproxy/qmanager_queue_recall/${numHours}/${queues}/${outcomeFilter}`,
     )
 
-    const allFilteredCalls = data.rows.filter((call: any) => {
-      return searchStringInCall(call, textFilter)
-    })
+    const allFilteredCalls = sortQueueCallsByTime(
+      data.rows.filter((call: any) => {
+        return searchStringInCall(call, textFilter)
+      }),
+      sortOrder,
+    )
     data.count = allFilteredCalls.length
     data.totalPages = Math.ceil(allFilteredCalls.length / pageSize)
 
@@ -637,7 +646,10 @@ export const getExpandedSummaryValue = (currentUsername: string) => {
 export const getFilterValues = (currentUsername: string) => {
   const outcome = loadPreference('queuesOutcomeFilter', currentUsername) || DEFAULT_OUTCOME_FILTER
   const selectedQueues = loadPreference('queueManagerSelectedQueues', currentUsername) || []
-  return { outcome, selectedQueues }
+  const sortOrder = normalizeCallsSortOrder(
+    loadPreference('queueManagerCallsSortOrder', currentUsername),
+  )
+  return { outcome, selectedQueues, sortOrder }
 }
 
 export const getFilterValuesQueuesManagement = (currentUsername: string) => {
