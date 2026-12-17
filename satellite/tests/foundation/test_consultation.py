@@ -1651,6 +1651,8 @@ async def test_reason_tool_repeats_farewell_policy_only_when_hangup_is_enabled(h
     try:
         result = await call.tools.invoke('reason-policy', REASON_TOOL['name'], {})
         assert result['outcome'] == 'reason_prompt_requested'
+        assert 'invoke the transfer tool with that reason' in result['message']
+        assert 'only for a question from the colleague' in result['message']
         assert ('caller_request' in result['message']) is hangup_enabled
         assert ('quoted farewell' in result['message']) is hangup_enabled
         assert 'nv_telephony_hangup_v1' not in result['message']

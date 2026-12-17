@@ -139,7 +139,10 @@ class Transfer:
         if (not call.media_connected or call.terminal or call.caller_left
                 or call.ending_by_agent or call.transfer_target or call.consultation):
             return {'error': 'tool_unavailable'}
-        message = 'Internal only. Stay silent until the reason question cue. Wait for the next caller turn.'
+        message = ('Internal only. Stay silent until the reason question cue. Wait for the next caller turn. '
+                   'No colleague has been contacted yet. If the caller supplies the reason and still wants '
+                   'the confirmed destination, invoke the transfer tool with that reason. '
+                   'The clarification answer tool is only for a question from the colleague.')
         closing = call.tools.hangup_context('the available hangup tool')
         if closing:
             message += ' On the next caller turn, resolve an explicit farewell first. ' + closing
