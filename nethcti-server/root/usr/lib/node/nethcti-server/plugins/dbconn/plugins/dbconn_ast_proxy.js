@@ -1625,6 +1625,20 @@ function getAgentsStatsByList(members, cb, qlist) {
     var key = 'agentsstats|' + agents.slice().sort().join(',');
     sharedQuery(key, CACHE_ENABLED ? CACHE_TIMEOUT : 0, function (done) {
       logger.log.info(IDLOG, 'getAgentsStatsByList CACHE MISS for queue agent stats');
+      // the pause and login status when the queries start: the running pause
+      // or login is added to the durations only if the snapshot has it too,
+      // otherwise a new pause would start from the time of the previous one
+      var memberStatus = {};
+      var mu, mq;
+      for (mu in members) {
+        memberStatus[mu] = {};
+        for (mq in members[mu]) {
+          memberStatus[mu][mq] = {
+            isInPause: !!(members[mu][mq] && members[mu][mq].isInPause === true),
+            isLoggedIn: !!(members[mu][mq] && members[mu][mq].isLoggedIn === true)
+          };
+        }
+      }
       var functs = {
         calls_stats: getAgentsStatsCalls(agents),
         pause_unpause: getAgentsStatsPauseUnpause(agents),
@@ -1635,7 +1649,12 @@ function getAgentsStatsByList(members, cb, qlist) {
         logon_durations: getAgentsLogonDurations(agents),
         recall_time_stats: getRecallTimeStats()
       };
-      async.parallel(functs, done);
+      async.parallel(functs, function (err, results) {
+        if (!err && results) {
+          results.member_status = memberStatus;
+        }
+        done(err, results);
+      });
     }, function (err, sharedData) {
       try {
         if (err) {
@@ -1721,6 +1740,12 @@ function getAgentsStatsByList(members, cb, qlist) {
           }
           // pause durations
           var nowtime = Math.round(new Date().getTime() / 1000);
+          // in pause (or logged in) now and when the shared data was read
+          var stillIn = function (user, queue, prop) {
+            return members[user] && members[user][queue] && members[user][queue][prop] === true &&
+              data.member_status && data.member_status[user] && data.member_status[user][queue] &&
+              data.member_status[user][queue][prop] === true;
+          };
           for (u in data.pause_durations) {
             if (!ret[u]) {
               ret[u] = {};
@@ -1732,7 +1757,7 @@ function getAgentsStatsByList(members, cb, qlist) {
               ret[u][q].time_in_pause = data.pause_durations[u][q];
               // check if the agent is currently in pause: in this case add
               // current time passed from the last pause
-              if (members[u] && members[u][q] && members[u][q].isInPause === true) {
+              if (stillIn(u, q, 'isInPause')) {
                 ret[u][q].time_in_pause += nowtime - data.pause_unpause[u][q].last_paused_time;
               }
             }
@@ -1749,7 +1774,7 @@ function getAgentsStatsByList(members, cb, qlist) {
               ret[u][q].time_in_logon = data.logon_durations[u][q];
               // check if the agent is currently logged-in: in this case add
               // current time passed from the last logon
-              if (members[u] && members[u][q] && members[u][q].isLoggedIn === true) {
+              if (stillIn(u, q, 'isLoggedIn')) {
                 ret[u][q].time_in_logon += nowtime - data.login_logout[u][q].last_login_time;
               }
               // pause percentage of logon time

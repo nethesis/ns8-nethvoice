@@ -331,5 +331,59 @@ function objectKeyCallers() {
     deq(r['6003'], { min_recall_time: 240, max_recall_time: 240, avg_recall_time: 240 });
     deq(t.errors, []);
     console.log('PASS: callers named like object keys are matched');
+
+    memberStatusSnapshot();
+  });
+}
+
+// The running pause and login are added to the durations only if the shared data was read
+// with the same status: a pause started after it does not start at the previous pause.
+function memberStatusSnapshot() {
+  const t = createDb();
+  const got = [];
+  const status = (isInPause, isLoggedIn) => ({ 'LT 1': { '6000': { isInPause, isLoggedIn } } });
+  const answerAll = (pauseRows) => {
+    t.answer('`calls_taken`', null, []);
+    t.answer('"PAUSE","UNPAUSE"', null, pauseRows);
+    t.answer('"REMOVEMEMBER","ADDMEMBER"', null, [
+      { last_time: 50000, queuename: '6000', agent: 'LT 1', event: 'ADDMEMBER' }
+    ]);
+    t.answer('RINGNOANSWER', null, []);
+    t.answer('b.event = "UNPAUSE"', null, [{ agent: 'LT 1', queue: '6000', secs: 60 }]);
+    t.answer('b.event = "REMOVEMEMBER"', null, [{ agent: 'LT 1', queue: '6000', secs: 10 }]);
+    t.answer('AS caller', null, []);
+    t.findAll[t.findAll.length - 1].resolve([]);
+  };
+  // read while logged in and not in pause (the 60 s pause ended at 160 s); now is 1000 s
+  t.db.getAgentsStatsByList(status(false, true), (err, res) => got.push({ err, res }), ['6000']);
+  answerAll([
+    { last_time: 100000, queuename: '6000', agent: 'LT 1', event: 'PAUSE' },
+    { last_time: 160000, queuename: '6000', agent: 'LT 1', event: 'UNPAUSE' }
+  ]);
+  setImmediate(() => {
+    const at = (i) => got[i].res['LT 1']['6000'];
+    assert.strictEqual(at(0).time_in_pause, 60);
+    assert.strictEqual(at(0).time_in_logon, 10 + 950);
+    // a new pause within the cache lifetime: the shared data has not its start
+    t.db.getAgentsStatsByList(status(true, true), (err, res) => got.push({ err, res }), ['6000']);
+    assert.strictEqual(t.queries.length, 0);
+    assert.strictEqual(at(1).time_in_pause, 60);
+    assert.strictEqual(at(1).time_in_logon, 960);
+    // logged out since: the running login is not added
+    t.db.getAgentsStatsByList(status(false, false), (err, res) => got.push({ err, res }), ['6000']);
+    assert.strictEqual(at(2).time_in_logon, 10);
+    // new data with the pause started at 990 s: its time is added
+    t.advance(20000);
+    t.db.getAgentsStatsByList(status(true, true), (err, res) => got.push({ err, res }), ['6000']);
+    answerAll([
+      { last_time: 990000, queuename: '6000', agent: 'LT 1', event: 'PAUSE' },
+      { last_time: 160000, queuename: '6000', agent: 'LT 1', event: 'UNPAUSE' }
+    ]);
+    setImmediate(() => {
+      assert.strictEqual(at(3).time_in_pause, 60 + 30);
+      assert.strictEqual(at(3).time_in_logon, 10 + 970);
+      deq(t.errors, []);
+      console.log('PASS: running pauses and logins are added only with the status of the shared data');
+    });
   });
 }
