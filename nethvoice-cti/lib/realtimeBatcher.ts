@@ -204,12 +204,17 @@ export const createRealtimeBatcher = ({
     // updated only for the queues it already holds, independently of the other one)
     const queuesPayloads: any[] = []
     const queueManagerPayloads: any[] = []
-    queuesToProcess.forEach(({ queueData }, queueId) => {
+    // the seq of the queue update applied to each store
+    const queuesApplied = new Map<string, number>()
+    const queueManagerApplied = new Map<string, number>()
+    queuesToProcess.forEach(({ queueData, seq: queueSeq }, queueId) => {
       if (knownQueues[queueId]) {
         queuesPayloads.push({ queueData, username, mainextension, operators })
+        queuesApplied.set(queueId, queueSeq)
       }
       if (knownQueueManagerQueues[queueId]) {
         queueManagerPayloads.push({ queueData, username, mainextension, operators })
+        queueManagerApplied.set(queueId, queueSeq)
       }
     })
     if (queuesPayloads.length) {
@@ -220,17 +225,25 @@ export const createRealtimeBatcher = ({
     }
 
     // queue member updates: a member update older than a full update of its queue in
-    // the same batch is already included in that update
-    const members: any[] = []
+    // the same batch is already included in that update, but only in the stores that
+    // received it (a queue of the queue manager may be missing from the queues store)
+    const queuesMembers: any[] = []
+    const queueManagerMembers: any[] = []
     membersToProcess.forEach(({ memberData, seq: memberSeq }) => {
-      const queueUpdate = queuesToProcess.get(memberData?.queue)
-      if (!queueUpdate || memberSeq > queueUpdate.seq) {
-        members.push(memberData)
+      const queuesSeq = queuesApplied.get(memberData?.queue)
+      if (queuesSeq === undefined || memberSeq > queuesSeq) {
+        queuesMembers.push(memberData)
+      }
+      const queueManagerSeq = queueManagerApplied.get(memberData?.queue)
+      if (queueManagerSeq === undefined || memberSeq > queueManagerSeq) {
+        queueManagerMembers.push(memberData)
       }
     })
-    if (members.length) {
-      doDispatch(() => dispatch.queues.setQueueMemberBatch(members))
-      doDispatch(() => dispatch.queueManagerQueues.setQueueMemberBatch(members))
+    if (queuesMembers.length) {
+      doDispatch(() => dispatch.queues.setQueueMemberBatch(queuesMembers))
+    }
+    if (queueManagerMembers.length) {
+      doDispatch(() => dispatch.queueManagerQueues.setQueueMemberBatch(queueManagerMembers))
     }
 
     // connected calls of the queues, computed from the conversations of all operators
