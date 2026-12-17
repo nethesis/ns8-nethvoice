@@ -299,3 +299,79 @@ func TestLoadProfiles_FallbackPopulatesProfiles(t *testing.T) {
 		t.Fatalf("expected embedded defaults to populate profiles, found %d", got)
 	}
 }
+
+// FreePBX writes users.json with PHP json_encode(): when no user has a CTI
+// profile the map is empty and PHP encodes it as "[]" instead of "{}".
+// That must load as "no users", not as a parse error.
+func TestEmptyJSONArrayLoadsAsEmptyMap(t *testing.T) {
+	profFile := writeTempFile(t, "profiles.json", `{ "1": {"id":"1","name":"Base","macro_permissions": {}} }`)
+
+	for _, content := range []string{"[]", " [ ]\n", "[\n\n]"} {
+		usersFile := writeTempFile(t, "users.json", content)
+		if err := InitProfiles(profFile, usersFile); err != nil {
+			t.Fatalf("InitProfiles must accept empty array users file %q: %v", content, err)
+		}
+		if UserExists("anyone") {
+			t.Fatalf("expected no users for %q", content)
+		}
+	}
+}
+
+// When the last user loses the CTI profile, FreePBX rewrites users.json as
+// "[]". The reload must drop that user instead of keeping the previous data,
+// otherwise the user stays authorized until the middleware restarts.
+func TestReloadWithEmptyArrayUsersRemovesLastUser(t *testing.T) {
+	profFile := writeTempFile(t, "profiles.json", `{ "1": {"id":"1","name":"Base","macro_permissions": {}} }`)
+	usersFile := writeTempFile(t, "users.json", `{ "alice": {"profile_id":"1"} }`)
+
+	if err := InitProfiles(profFile, usersFile); err != nil {
+		t.Fatalf("InitProfiles failed: %v", err)
+	}
+	if !UserExists("alice") {
+		t.Fatalf("expected alice to exist before reload")
+	}
+
+	if err := os.WriteFile(usersFile, []byte("[]"), 0o644); err != nil {
+		t.Fatalf("failed to write users file: %v", err)
+	}
+	stats, err := ReloadProfiles()
+	if err != nil {
+		t.Fatalf("ReloadProfiles failed: %v", err)
+	}
+	if stats.UsersLoaded != 0 {
+		t.Fatalf("expected 0 users after reload, got %d", stats.UsersLoaded)
+	}
+	if UserExists("alice") {
+		t.Fatalf("expected alice to be removed after users.json became []")
+	}
+}
+
+// FreePBX writes profiles.json as "[]" only when it fails to read the profiles
+// from the database: that must stay an error, so the reload keeps the
+// previous profiles and users.
+func TestReloadWithEmptyArrayProfilesKeepsPreviousProfiles(t *testing.T) {
+	profFile := writeTempFile(t, "profiles.json", `{ "1": {"id":"1","name":"Base","macro_permissions": {}} }`)
+	usersFile := writeTempFile(t, "users.json", `{ "alice": {"profile_id":"1"} }`)
+
+	if err := InitProfiles(profFile, usersFile); err != nil {
+		t.Fatalf("InitProfiles failed: %v", err)
+	}
+
+	if err := os.WriteFile(profFile, []byte("[]"), 0o644); err != nil {
+		t.Fatalf("failed to write profiles file: %v", err)
+	}
+	if _, err := ReloadProfiles(); err != nil {
+		t.Fatalf("ReloadProfiles failed: %v", err)
+	}
+	if _, err := GetUserProfile("alice"); err != nil {
+		t.Fatalf("expected alice to keep the profile after profiles.json became []: %v", err)
+	}
+}
+
+// A non-empty array is still a malformed users file and must be rejected.
+func TestNonEmptyJSONArrayUsersIsRejected(t *testing.T) {
+	usersFile := writeTempFile(t, "users.json", `[{"profile_id":"1"}]`)
+	if _, err := loadUsers(usersFile, map[string]*ProfileData{}); err == nil {
+		t.Fatalf("expected parse error for non-empty array users file")
+	}
+}
