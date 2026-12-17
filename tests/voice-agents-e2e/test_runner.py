@@ -19,7 +19,7 @@ from load import check_callers
 from media import MediaError, MediaPhone, pcm_window
 from reason_audio import PROMPTS, initial_and_reminder, question_windows, transcribed_questions
 from run import claim_run, cleanup, main
-from scenarios import (BRIDGE_MARKERS, CALLBACK_PROMISE, CALLBACK_SELECTION, CORALLO, EMAIL_REQUEST,
+from scenarios import (BRIDGE_MARKERS, CALLBACK_PROMISE, CALLBACK_SELECTION, CHAT_REASON, CORALLO, EMAIL_REQUEST,
                        GOODBYE, ONE_HOLD, PREMATURE_HANDOFF, REFUSAL, Call, Phrase, matches,
                        matrix, refusal_onset_ms, withheld_identity_heard)
 from speech import prepare, valid_wav
@@ -564,6 +564,11 @@ class HarnessTests(unittest.TestCase):
         self.assertIn("Non trovo", heard)
         cursors = [args.args[0] for args in phones["caller"].listen.call_args_list]
         self.assertEqual(cursors, [32, 2432])
+
+    def test_chat_reason_question_accepts_a_paraphrase_but_not_a_confirmation(self):
+        self.assertTrue(matches("Qual è il motivo della chiamata?", CHAT_REASON))
+        self.assertTrue(matches("Certo, per cosa desidera parlarle?", CHAT_REASON))
+        self.assertFalse(matches("Desidera parlare con Giulia?", CHAT_REASON))
 
     def test_chat_relay_speech_checks(self):
         self.assertTrue(matches("Giulia Ferri la richiamerà tra dieci minuti.", CALLBACK_PROMISE))

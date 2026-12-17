@@ -106,6 +106,9 @@ TRANSFER_STATUS = (r"\b(?:trasferi(?!mento|re la (?:sua|tua) chiamata a un inter
 ONE_HOLD = rf"(?s)^(?!.*{TRANSFER_STATUS})(?!.*{HOLD_CUE}.*{HOLD_CUE}).*{HOLD_CUE}"
 
 # Every name here is dispatched below. The second transport repeats its riskiest handoffs.
+# This scenario checks delivery after a reason question, including a natural
+# paraphrase. The dedicated reason playback tests still require the exact cue.
+CHAT_REASON = REASON_QUESTION + r"|\bper cosa desidera parlar(?:le|gli)\b"
 CHAT_DND = ("chat-dnd", "chat-expired", "chat-decline", "chat-relay", "chat-email", "chat-hangup")
 BOTH = ("conversation", "name", "callback", "attended-accept", "chat-dnd", "voicemail-yes", "voicemail-no")
 FULL = ("english", "known-name", "known-name-en", "reason-farewell", "reason-split", "quoted-farewell", "profileless", "hangup-disabled", "anonymous", "barge-in", "silence", "long-conversation", "activity-numbers", "debug-transcript", "queue",
@@ -293,7 +296,7 @@ class Call:
                     raise
             cursor = self.audio_end(cursor, chunk)
             observed += " " + self.speech.transcribe(chunk, self.language)
-            if pattern == REASON_QUESTION and self.case in ("reason-farewell", "chat-email"):
+            if pattern in (REASON_QUESTION, CHAT_REASON) and self.case in ("reason-farewell", "chat-email"):
                 require(not question_windows(chunk, self.language)[0],
                         "Caller heard the legacy recorded voice during the reason question")
             if matches(observed, pattern):
@@ -680,7 +683,7 @@ class Call:
         if case == "chat-email":
             # Reproduce a lookup with a separate reason question before the hold.
             self.play(self.caller, "name")
-            self.hear_until(self.caller, held, REASON_QUESTION, "caller heard the reason question",
+            self.hear_until(self.caller, held, CHAT_REASON, "caller heard the reason question",
                             confirm_recipient=True)
             held = self.caller.mark()
             self.play(self.caller, "reason")
