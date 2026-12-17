@@ -343,6 +343,31 @@ function nethcti3_configure_local_names($ext, $users) {
     }
 }
 
+/*
+ * Return the dialplan context and extension that Core generates for an
+ * inbound route, so hooks are spliced where the route actually is.
+ * A CallerID-only route goes in ext-did-0001 when "CID Priority Route"
+ * is enabled, otherwise in ext-did-0002.
+ */
+function nethcti3_did_dialplan_target($did) {
+    $exten = trim($did['extension']);
+    $cidnum = trim($did['cidnum']);
+    if ($cidnum != '' && $exten == '') {
+        $pricid = !empty($did['pricid']);
+    } else if (($cidnum != '' && $exten != '') || ($cidnum == '' && $exten == '')) {
+        $pricid = true;
+    } else {
+        $pricid = false;
+    }
+    if ($exten == '') {
+        $exten = 's';
+    }
+    if ($cidnum != '') {
+        $exten .= '/'.$cidnum;
+    }
+    return [($pricid ? 'ext-did-0001' : 'ext-did-0002'), $exten];
+}
+
 function nethcti3_get_config_late($engine) {
     global $ext;
     global $amp_conf;
@@ -432,23 +457,7 @@ function nethcti3_get_config_late($engine) {
         if (!empty($dids)) {
             $ext->splice('macro-user-callerid', 's','cnum', new ext_gotoif('$["${CDR(cnam)}" != ""]', 'cnum'),"",-2);
             foreach($dids as $did) {
-                $exten = trim($did['extension']);
-                $cidnum = trim($did['cidnum']);
-                if ($cidnum != '' && $exten == '') {
-                    $exten = 's';
-                    $pricid = ($did['pricid']) ? true:false;
-                } else if (($cidnum != '' && $exten != '') || ($cidnum == '' && $exten == '')) {
-                    $pricid = true;
-                } else {
-                    $pricid = false;
-                }
-                $context = ($pricid) ? "ext-did-0001":"ext-did-0002";
-                if (function_exists('empty_freepbx')) {
-                    $exten = (empty_freepbx($exten)?"s":$exten);
-                } else {
-                    $exten = (empty($exten)?"s":$exten);
-                }
-                $exten = $exten.(empty($cidnum)?"":"/".$cidnum); //if a CID num is defined, add it
+                [$context, $exten] = nethcti3_did_dialplan_target($did);
                 $ext->splice($context, $exten, 'did-cid-hook', new ext_agi('/var/lib/asterisk/agi-bin/lookup.php,in,${CALLERID(number)}'),"inbound-lookup",1);
                 $ext->splice($context, $exten, 'inbound-lookup', new ext_setvar('__REAL_CNAM','${CDR(cnam)}'),"",1);
                 $ext->splice($context, $exten, 'inbound-lookup', new ext_setvar('__REAL_CCOMPANY','${CDR(ccompany)}'),"",1);
@@ -513,21 +522,7 @@ function nethcti3_get_config_late($engine) {
         $routes = FreePBX::Core()->getAllDIDs();
         foreach ($routes as $did) {
             /*add off-hour agi for each inbound routes*/
-            if($did['extension'] && $did['cidnum'])
-                $exten = $did['extension']."/".$did['cidnum'];
-            else if (!$did['extension'] && $did['cidnum'])
-                $exten = "s/".$did['cidnum'];
-            else if ($did['extension'] && !$did['cidnum'])
-                $exten = $did['extension'];
-            else if (!$did['extension'] && !$did['cidnum'])
-                $exten = "s";
-
-            if (($did['cidnum'] != '' && $did['extension'] != '') || ($did['cidnum'] == '' && $did['extension'] == '')) {
-                $pricid = true;
-            } else {
-                $pricid = false;
-            }
-            $context = ($pricid) ? "ext-did-0001":"ext-did-0002";
+            [$context, $exten] = nethcti3_did_dialplan_target($did);
             $ext->splice($context, $exten, "did-cid-hook", new ext_userevent('CallIn', 'value: ${FROM_DID}'),'cti-event',2);
             $ext->splice($context, $exten, "did-cid-hook", new ext_agi('offhour.php,'.$did['cidnum'].','.$did['extension']),'offhour',3);
             /*Execute custom agi when call arrives*/
