@@ -343,15 +343,22 @@ function memberStatusSnapshot() {
   const t = createDb();
   const got = [];
   const status = (isInPause, isLoggedIn) => ({ 'LT 1': { '6000': { isInPause, isLoggedIn } } });
-  const answerAll = (pauseRows) => {
+  const answerAll = (pauseRows, pauseStart) => {
     t.answer('`calls_taken`', null, []);
     t.answer('"PAUSE","UNPAUSE"', null, pauseRows);
     t.answer('"REMOVEMEMBER","ADDMEMBER"', null, [
       { last_time: 50000, queuename: '6000', agent: 'LT 1', event: 'ADDMEMBER' }
     ]);
     t.answer('RINGNOANSWER', null, []);
-    t.answer('b.event = "UNPAUSE"', null, [{ agent: 'LT 1', queue: '6000', secs: 60 }]);
-    t.answer('b.event = "REMOVEMEMBER"', null, [{ agent: 'LT 1', queue: '6000', secs: 10 }]);
+    const pauses = [{ agent: 'LT 1', queue: '6000', secs: 60, start: 100 }];
+    if (pauseStart) {
+      pauses.push({ agent: 'LT 1', queue: '6000', secs: null, start: pauseStart });
+    }
+    t.answer('b.event = "UNPAUSE"', null, pauses);
+    t.answer('b.event = "REMOVEMEMBER"', null, [
+      { agent: 'LT 1', queue: '6000', secs: 10, start: 30 },
+      { agent: 'LT 1', queue: '6000', secs: null, start: 50 }
+    ]);
     t.answer('AS caller', null, []);
     t.findAll[t.findAll.length - 1].resolve([]);
   };
@@ -379,7 +386,7 @@ function memberStatusSnapshot() {
     answerAll([
       { last_time: 990000, queuename: '6000', agent: 'LT 1', event: 'PAUSE' },
       { last_time: 160000, queuename: '6000', agent: 'LT 1', event: 'UNPAUSE' }
-    ]);
+    ], 990);
     setImmediate(() => {
       assert.strictEqual(at(3).time_in_pause, 60 + 30);
       assert.strictEqual(at(3).time_in_logon, 10 + 970);
@@ -410,8 +417,9 @@ function snapshotTotals() {
     t.answer('"PAUSE","UNPAUSE"', null, rows(pauseUnpause));
     t.answer('"REMOVEMEMBER","ADDMEMBER"', null, rows(loginLogout));
     t.answer('RINGNOANSWER', null, []);
-    t.answer('b.event = "UNPAUSE"', null, pauseSecs.map(secs => ({ agent: 'LT 1', queue: '6000', secs })));
-    t.answer('b.event = "REMOVEMEMBER"', null, logonSecs.map(secs => ({ agent: 'LT 1', queue: '6000', secs })));
+    // the running interval (null) started with the last PAUSE or ADDMEMBER
+    t.answer('b.event = "UNPAUSE"', null, pauseSecs.map(secs => ({ agent: 'LT 1', queue: '6000', secs, start: secs === null ? pauseUnpause.PAUSE : 1 })));
+    t.answer('b.event = "REMOVEMEMBER"', null, logonSecs.map(secs => ({ agent: 'LT 1', queue: '6000', secs, start: secs === null ? loginLogout.ADDMEMBER : 1 })));
     t.answer('AS caller', null, []);
     t.findAll[t.findAll.length - 1].resolve([]);
   };
@@ -474,8 +482,8 @@ function snapshotTotals() {
       t2.answer('"PAUSE","UNPAUSE"', null, [{ last_time: 900000, queuename: '6000', agent: 'LT 1', event: 'PAUSE' }]);
       t2.answer('"REMOVEMEMBER","ADDMEMBER"', null, [{ last_time: 800000, queuename: '6000', agent: 'LT 1', event: 'ADDMEMBER' }]);
       t2.answer('RINGNOANSWER', null, []);
-      t2.answer('b.event = "UNPAUSE"', null, [{ agent: 'LT 1', queue: '6000', secs: null }]);
-      t2.answer('b.event = "REMOVEMEMBER"', null, [{ agent: 'LT 1', queue: '6000', secs: null }]);
+      t2.answer('b.event = "UNPAUSE"', null, [{ agent: 'LT 1', queue: '6000', secs: null, start: 900 }]);
+      t2.answer('b.event = "REMOVEMEMBER"', null, [{ agent: 'LT 1', queue: '6000', secs: null, start: 800 }]);
       t2.answer('AS caller', null, []);
       t2.findAll[0].resolve([]);
       setImmediate(() => {
@@ -489,7 +497,56 @@ function snapshotTotals() {
         deq(t.errors, []);
         deq(t2.errors, []);
         console.log('PASS: totals at the snapshot time never drop and never count twice');
+
+        endBetweenReads();
       });
+    });
+  });
+}
+
+// A pause (or login) that ends between the statements is not counted twice: the last-event
+// statement still sees it running while the durations statement already has its end.
+function endBetweenReads() {
+  ['pause', 'login'].forEach((kind) => {
+    const t = createDb();
+    const got = [];
+    const m = { isInPause: kind === 'pause', isLoggedIn: true, pauseVersion: 1, loginVersion: 2 };
+    const read = () => {
+      t.db.getAgentsStatsByList({ 'LT 1': { '6000': Object.assign({}, m) } }, (err, res) => got.push(res), ['6000']);
+      return got[got.length - 1] && got[got.length - 1]['LT 1']['6000'];
+    };
+    // now 1000 s: in pause (or logged in) since 199 s
+    read();
+    t.answer('`calls_taken`', null, []);
+    t.answer('"PAUSE","UNPAUSE"', null, kind === 'pause' ? [{ last_time: 199000, queuename: '6000', agent: 'LT 1', event: 'PAUSE' }] : []);
+    t.answer('"REMOVEMEMBER","ADDMEMBER"', null, [{ last_time: kind === 'login' ? 199000 : 100000, queuename: '6000', agent: 'LT 1', event: 'ADDMEMBER' }]);
+    t.answer('RINGNOANSWER', null, []);
+    // unpause (or logout) at 1000 s, written before the durations statements read
+    if (kind === 'pause') {
+      m.isInPause = false; m.pauseVersion = 3;
+    } else {
+      m.isInPause = false; m.isLoggedIn = false; m.loginVersion = 3;
+    }
+    t.answer('b.event = "UNPAUSE"', null, kind === 'pause' ? [{ agent: 'LT 1', queue: '6000', secs: 801, start: 199 }] : []);
+    t.answer('b.event = "REMOVEMEMBER"', null, [kind === 'login'
+      ? { agent: 'LT 1', queue: '6000', secs: 801, start: 199 }
+      : { agent: 'LT 1', queue: '6000', secs: null, start: 100 }]);
+    t.answer('AS caller', null, []);
+    t.findAll[0].resolve([]);
+    setImmediate(() => {
+      const prop = kind === 'pause' ? 'time_in_pause' : 'time_in_logon';
+      assert.strictEqual(got[0]['LT 1']['6000'][prop], 801, kind + ': the first request');
+      // a request after the end, from the shared data
+      t.advance(5000);
+      assert.strictEqual(read()[prop], 801, kind + ': a request after the end');
+      t.advance(10000);
+      assert.strictEqual(read()[prop], 801, kind + ': a later cache hit');
+      if (kind === 'pause') {
+        assert.ok(got[2]['LT 1']['6000'].pause_percent <= 100, 'pause percentage');
+      }
+      assert.strictEqual(t.queries.length, 0, kind + ': all from the shared data');
+      deq(t.errors, []);
+      console.log('PASS: a ' + kind + ' ended between the statements is counted once');
     });
   });
 }

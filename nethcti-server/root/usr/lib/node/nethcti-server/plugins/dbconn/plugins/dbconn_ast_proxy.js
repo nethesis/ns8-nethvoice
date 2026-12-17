@@ -807,6 +807,51 @@ WHERE event IN ("DID","ENTERQUEUE","COMPLETEAGENT","COMPLETECALLER","ABANDON","E
 }
 
 /**
+ * Sum the intervals (pauses or logins) of the agents read by one statement:
+ * the closed ones are added to the totals, the open one (no end, "secs" is
+ * null) gives the start of the running interval. Both come from the same
+ * read, so an interval is never closed in one and open in the other.
+ *
+ * @method intervalTotals
+ * @param {array} rows The rows with agent, queue, secs and start
+ * @return {object} The totals in seconds and the start of the running
+ *   intervals, both by agent and queue: { totals: {}, open: {} }
+ * @private
+ */
+function intervalTotals(rows) {
+  var totals = {};
+  var open = {};
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (!totals[r.agent]) {
+      totals[r.agent] = {};
+    }
+    if (!totals[r.agent][r.queue]) {
+      totals[r.agent][r.queue] = 0;
+    }
+    if (r.secs === null || r.secs === undefined) {
+      var start = Number(r.start);
+      if (start > 0) {
+        if (!open[r.agent]) {
+          open[r.agent] = {};
+        }
+        if (!(open[r.agent][r.queue] >= start)) {
+          open[r.agent][r.queue] = start;
+        }
+      }
+    } else {
+      totals[r.agent][r.queue] += Number(r.secs);
+    }
+  }
+  for (var u in totals) {
+    for (var q in totals[u]) {
+      totals[u][q] = Math.round(totals[u][q]);
+    }
+  }
+  return { totals: totals, open: open };
+}
+
+/**
  * Return function to have the time spent into pause queues.
  *
  * @method getAgentsPauseDurations
@@ -823,7 +868,8 @@ function getAgentsPauseDurations(agents) {
         var query = `
 SELECT a.agent AS agent,
   a.queuename AS queue,
-  UNIX_TIMESTAMP(MIN(b.time)) - UNIX_TIMESTAMP(a.time) AS secs
+  UNIX_TIMESTAMP(MIN(b.time)) - UNIX_TIMESTAMP(a.time) AS secs,
+  UNIX_TIMESTAMP(a.time) AS start
 FROM asteriskcdrdb.queue_log a LEFT JOIN asteriskcdrdb.queue_log b
   ON b.agent = a.agent
   AND b.queuename = a.queuename
@@ -840,26 +886,10 @@ GROUP BY agent, queue, a.time`;
           try {
             if (results && results.length !== 0) {
               logger.log.info(IDLOG, 'get pause duration of queue agents "' + agents + '" has been successful');
-              let resdata = {};
-              for (let i = 0; i < results.length; i++) {
-                if (!resdata[results[i].agent]) {
-                  resdata[results[i].agent] = {};
-                }
-                if (!resdata[results[i].agent][results[i].queue]) {
-                  resdata[results[i].agent][results[i].queue] = results[i].secs;
-                } else {
-                  resdata[results[i].agent][results[i].queue] += results[i].secs;
-                }
-              }
-              for (let u in resdata) {
-                for (let q in resdata[u]) {
-                  resdata[u][q] = Math.round(resdata[u][q]);
-                }
-              }
-              callback(null, resdata);
+              callback(null, intervalTotals(results));
             } else {
               logger.log.info(IDLOG, 'get pause duration of agents "' + agents + '": not found');
-              callback(null, {});
+              callback(null, { totals: {}, open: {} });
             }
           } catch (error) {
             logger.log.error(IDLOG, error.stack);
@@ -896,7 +926,8 @@ function getAgentsLogonDurations(agents) {
 SELECT
   a.agent AS agent,
   a.queuename AS queue,
-  UNIX_TIMESTAMP(MIN(b.time)) - UNIX_TIMESTAMP(a.time) AS secs
+  UNIX_TIMESTAMP(MIN(b.time)) - UNIX_TIMESTAMP(a.time) AS secs,
+  UNIX_TIMESTAMP(a.time) AS start
 FROM asteriskcdrdb.queue_log a LEFT JOIN asteriskcdrdb.queue_log b
   ON b.agent = a.agent
   AND b.queuename = a.queuename
@@ -911,26 +942,10 @@ GROUP BY agent, queue, a.time`;
           try {
             if (results && results.length !== 0) {
               logger.log.info(IDLOG, 'get logon duration of queue agents "' + agents + '" has been successful');
-              let resdata = {};
-              for (let i = 0; i < results.length; i++) {
-                if (!resdata[results[i].agent]) {
-                  resdata[results[i].agent] = {};
-                }
-                if (!resdata[results[i].agent][results[i].queue]) {
-                  resdata[results[i].agent][results[i].queue] = results[i].secs;
-                } else {
-                  resdata[results[i].agent][results[i].queue] += results[i].secs;
-                }
-              }
-              for (let u in resdata) {
-                for (let q in resdata[u]) {
-                  resdata[u][q] = Math.round(resdata[u][q]);
-                }
-              }
-              callback(null, resdata);
+              callback(null, intervalTotals(results));
             } else {
               logger.log.info(IDLOG, 'get logon duration of agents "' + agents + '": not found');
-              callback(null, {});
+              callback(null, { totals: {}, open: {} });
             }
           } catch (error) {
             logger.log.error(IDLOG, error.stack);
@@ -1640,6 +1655,9 @@ function getAgentsStatsByList(members, cb, qlist) {
           };
         }
       }
+      // the time the member status was taken and the queries start: the
+      // snapshot time, see runningTime below
+      var snapshotTime = Math.round(new Date().getTime() / 1000);
       var functs = {
         calls_stats: getAgentsStatsCalls(agents),
         pause_unpause: getAgentsStatsPauseUnpause(agents),
@@ -1653,8 +1671,12 @@ function getAgentsStatsByList(members, cb, qlist) {
       async.parallel(functs, function (err, results) {
         if (!err && results) {
           results.member_status = memberStatus;
-          // the time of the durations read: the snapshot time
-          results.snapshot_time = Math.round(new Date().getTime() / 1000);
+          // the closed intervals and the running ones of the same read
+          results.pause_open = results.pause_durations.open;
+          results.pause_durations = results.pause_durations.totals;
+          results.logon_open = results.logon_durations.open;
+          results.logon_durations = results.logon_durations.totals;
+          results.snapshot_time = snapshotTime;
           // the time added since the snapshot to each running pause and login
           results.reported = {};
         }
@@ -1747,21 +1769,24 @@ function getAgentsStatsByList(members, cb, qlist) {
           var nowtime = Math.round(new Date().getTime() / 1000);
           /*
            * The time of the pause (or login) running at the snapshot time,
-           * to add to the closed ones of the shared data: the totals are
+           * to add to the closed ones of the shared data. Its start comes from
+           * the same statement as the closed ones: an end written between two
+           * reads can not make it both closed and running. The totals are
            * computed at the snapshot time and only the time since then
            * changes. That is added while the same pause (or login) is still
            * running; once it ends, or another one starts, the totals stay at
            * the last value returned until the next data, that has the exact
            * values: they never go back and nothing is counted twice.
            */
-          var runningTime = function (user, queue, prop, versionProp, lastIn, lastOut) {
+          var runningTime = function (user, queue, prop, versionProp, open) {
             var then = data.member_status && data.member_status[user] && data.member_status[user][queue];
+            var start = open && open[user] && open[user][queue];
             // running at the snapshot for the member status and for the database too
-            if (!then || then[prop] !== true || !(lastIn > 0) || lastOut > lastIn) {
+            if (!then || then[prop] !== true || !(start > 0)) {
               return 0;
             }
             var snapshotTime = data.snapshot_time || nowtime;
-            var time = Math.max(0, snapshotTime - lastIn);
+            var time = Math.max(0, Math.round(snapshotTime - start));
             var reported = sharedData.reported || (sharedData.reported = {});
             var key = user + '\u0000' + queue + '\u0000' + prop;
             var now = members[user] && members[user][queue];
@@ -1783,11 +1808,7 @@ function getAgentsStatsByList(members, cb, qlist) {
               }
               ret[u][q].time_in_pause = data.pause_durations[u][q];
               // the pause running at the snapshot time
-              var pauses = data.pause_unpause[u] && data.pause_unpause[u][q];
-              if (pauses) {
-                ret[u][q].time_in_pause += runningTime(u, q, 'isInPause', 'pauseVersion',
-                  pauses.last_paused_time, pauses.last_unpaused_time);
-              }
+              ret[u][q].time_in_pause += runningTime(u, q, 'isInPause', 'pauseVersion', data.pause_open);
             }
           }
           // logon durations
@@ -1801,11 +1822,7 @@ function getAgentsStatsByList(members, cb, qlist) {
               }
               ret[u][q].time_in_logon = data.logon_durations[u][q];
               // the login running at the snapshot time
-              var logins = data.login_logout[u] && data.login_logout[u][q];
-              if (logins) {
-                ret[u][q].time_in_logon += runningTime(u, q, 'isLoggedIn', 'loginVersion',
-                  logins.last_login_time, logins.last_logout_time);
-              }
+              ret[u][q].time_in_logon += runningTime(u, q, 'isLoggedIn', 'loginVersion', data.logon_open);
               // pause percentage of logon time
               if (ret[u][q].time_in_pause && ret[u][q].time_in_logon) {
                 var cp = (ret[u][q].time_in_pause * 100) / ret[u][q].time_in_logon;
