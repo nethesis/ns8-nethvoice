@@ -3212,13 +3212,13 @@ function initializePjsipExten(err, results) {
     // new asterisk connection: the details of each extension take seconds with many extensions,
     // so the status of the list and the conversations are read and notified first (the events
     // received meanwhile keep the conversations updated, as after the initialization)
+    // The channel list is requested by the channels refresh, which sends it again when the
+    // response is an error or is lost: the initialization goes on when the list is applied,
+    // or after CHANNELS_REFRESH_STALE_MAX at most, while the refresh keeps trying
     if (resync && arrSeries.length > 0) {
       arrSeries.unshift(callback => {
-        astProxy.doCmd({
-          command: 'listChannels'
-        }, function (err, resp) {
+        waitAllExtensConversations(resyncId, () => {
           try {
-            updateConversationsForAllExten(err, resp);
             if (resyncId === resyncSeq && resyncSnapshot) {
               emitChangedExtensions(resyncSnapshot, 'status and conversations read on the new asterisk connection');
             }
@@ -3647,6 +3647,101 @@ function scheduleAllExtensConversationsUpdate() {
 }
 
 /**
+ * The initializations on a new asterisk connection waiting for the
+ * conversations of all the extensions. Each one has the number of the
+ * first channel list request that updates all the extensions (_seq_),
+ * the initialization (_resyncId_), its _callback_ and its _timer_.
+ *
+ * @property allExtensWaiters
+ * @type array
+ * @private
+ */
+var allExtensWaiters = [];
+
+/**
+ * Updates the conversations of all the extensions with the channels
+ * refresh, and calls the callback when the channel list is applied, or
+ * after CHANNELS_REFRESH_STALE_MAX if no list is received: the refresh
+ * keeps sending the request again until a list is applied. The waits of
+ * the initializations started before _resyncId_ are dropped, since those
+ * initializations are replaced by the newer one.
+ *
+ * @method waitAllExtensConversations
+ * @param {number} resyncId The number of the initialization
+ * @param {function} cb The function called once
+ * @private
+ */
+function waitAllExtensConversations(resyncId, cb) {
+  var state = channelsRefresh;
+  var now = Date.now();
+  allExtensWaiters = allExtensWaiters.filter(function (w) {
+    if (w.resyncId < resyncId) {
+      clearTimeout(w.timer);
+      return false;
+    }
+    return true;
+  });
+  // a request sent on this connection that updates all the extensions is enough
+  var seq = state.inFlight && state.inFlightBatch && state.inFlightBatch.allExtens ? state.seq : state.seq + 1;
+  var waiter = { seq: seq, resyncId: resyncId, callback: cb };
+  waiter.timer = setTimeout(function () {
+    try {
+      logger.warn(IDLOG, 'no channel list received in ' + CHANNELS_REFRESH_STALE_MAX +
+        ' msec on the new asterisk connection: go on with the initialization');
+      releaseAllExtensWaiter(waiter);
+    } catch (err) {
+      logger.error(IDLOG, err.stack);
+    }
+  }, CHANNELS_REFRESH_STALE_MAX);
+  allExtensWaiters.push(waiter);
+  state.allExtens = true;
+  if (!state.since) {
+    state.since = now;
+  }
+  if (!state.inFlight && !state.paused) {
+    // nothing to collect: the list is requested at once
+    if (state.timer) {
+      clearTimeout(state.timer);
+      state.timer = undefined;
+    }
+    runChannelsRefresh();
+  } else {
+    armChannelsRefresh(now);
+  }
+}
+
+/**
+ * Removes a waiter of _waitAllExtensConversations_ and calls its callback.
+ *
+ * @method releaseAllExtensWaiter
+ * @param {object} waiter The waiter
+ * @private
+ */
+function releaseAllExtensWaiter(waiter) {
+  var i = allExtensWaiters.indexOf(waiter);
+  if (i < 0) {
+    return;
+  }
+  allExtensWaiters.splice(i, 1);
+  clearTimeout(waiter.timer);
+  waiter.callback();
+}
+
+/**
+ * Calls the waiters of _waitAllExtensConversations_ whose channel list
+ * request has been applied.
+ *
+ * @method releaseAllExtensWaiters
+ * @param {number} seq The number of the channel list request applied
+ * @private
+ */
+function releaseAllExtensWaiters(seq) {
+  allExtensWaiters.filter(function (w) {
+    return w.seq <= seq;
+  }).forEach(releaseAllExtensWaiter);
+}
+
+/**
  * Schedules the update of the conversations of a single trunk.
  *
  * @method scheduleTrunkConversationsUpdate
@@ -3849,6 +3944,11 @@ function runChannelsRefresh() {
       }
       // a late response also sets the wait of the newer pending request
       armChannelsRefresh(Date.now());
+      try {
+        releaseAllExtensWaiters(seq);
+      } catch (err2) {
+        logger.error(IDLOG, err2.stack);
+      }
     });
     armChannelsRefresh(now);
   } catch (err) {

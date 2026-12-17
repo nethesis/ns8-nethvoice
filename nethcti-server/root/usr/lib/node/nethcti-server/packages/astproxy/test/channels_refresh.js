@@ -435,6 +435,9 @@ console.log('PASS: asterisk reconnection notifies the extensions changed during 
   proxy.pending.splice(0, proxy.pending.length);
   list.callback(null, [{ ext: '201' }, { ext: '202' }]);
   proxy.pending.splice(0, proxy.pending.length);
+  // the new connection discards the requests of the previous one
+  proxy.logic.resetRefreshRequests();
+  proxy.logic.resumeRefreshRequests();
   proxy.logic.start();
   answerInit(proxy, { '201': 'online', '202': 'online' }, {});
   assert.deepStrictEqual(proxy.changed(), ['201']);
@@ -478,6 +481,108 @@ console.log('PASS: reload notifies the extensions changed');
   assert.strictEqual(proxy.count('listQueues'), 3);
 }
 console.log('PASS: asterisk reconnections initialize queues once each');
+
+// Starts with a call between 201 and 202, then a new asterisk connection while the call
+// hangs up: returns the proxy with the extension list of the new connection answered.
+function reconnectAfterHangup() {
+  const proxy = createProxy();
+  proxy.logic.setStaticDataExtens({ names: { '201': 'A', '202': 'B' } });
+  proxy.logic.start();
+  answerInit(proxy, { '201': 'busy', '202': 'busy' }, callChannels);
+  proxy.logic.setAllExtensionsUsername({ '201': 'a', '202': 'b' });
+  assert.strictEqual(proxy.context.extensions['201'].conversationCount(), 1);
+  assert.strictEqual(proxy.count('listQueues'), 1);
+  proxy.events.length = 0;
+  proxy.logic.resetRefreshRequests();
+  proxy.logic.resumeRefreshRequests();
+  proxy.logic.start();
+  answerInit(proxy, { '201': 'online', '202': 'online' }, {}, 'listChannels');
+  assert.strictEqual(proxy.pending[0].args.command, 'listChannels');
+  return proxy;
+}
+
+// The answer to the details and channel list commands of a resync, with no call.
+function answerResync(proxy) {
+  answerInit(proxy, { '201': 'online', '202': 'online' }, {});
+}
+
+// An error response to the channel list of a new asterisk connection: the list is requested
+// again, the ended call is removed and the queues are initialized.
+{
+  const proxy = reconnectAfterHangup();
+  proxy.pending.shift().callback(new Error('Permission denied'));
+  answerResync(proxy);
+  assert.strictEqual(proxy.context.extensions['201'].conversationCount(), 1);
+  proxy.advance(5000);
+  answerResync(proxy);
+  assert.strictEqual(proxy.context.extensions['201'].conversationCount(), 0);
+  assert.strictEqual(proxy.context.extensions['202'].conversationCount(), 0);
+  const last201 = proxy.events.filter(e => e.name === 'extenChanged' && e.data.getExten() === '201').pop();
+  assert.strictEqual(last201.data.getStatus(), 'online');
+  assert.strictEqual(last201.data.conversationCount(), 0);
+  assert.strictEqual(proxy.count('listQueues'), 2);
+  proxy.advance(65000);
+  assert.strictEqual(proxy.context.extensions['201'].conversationCount(), 0);
+  assert.deepStrictEqual(proxy.errors, []);
+}
+console.log('PASS: an error on the channel list of a new connection is requested again');
+
+// A lost response to the channel list of a new asterisk connection: the list is requested
+// again and the initialization, queues included, completes.
+{
+  const proxy = reconnectAfterHangup();
+  proxy.pending.shift();
+  answerResync(proxy);
+  assert.strictEqual(proxy.count('listQueues'), 1);
+  proxy.advance(5000);
+  answerResync(proxy);
+  assert.strictEqual(proxy.context.extensions['201'].conversationCount(), 0);
+  assert.strictEqual(proxy.count('listQueues'), 2);
+  assert.deepStrictEqual(proxy.errors, []);
+}
+console.log('PASS: a lost channel list of a new connection is requested again');
+
+// Asterisk never answers the channel list of a new connection: the initialization goes on
+// after a while and the list keeps being requested.
+{
+  const proxy = reconnectAfterHangup();
+  for (let t = 0; t < 60000; t += 1000) {
+    proxy.pending.splice(0, proxy.pending.length, ...proxy.pending.filter(p => p.args.command !== 'listChannels'));
+    proxy.advance(1000);
+  }
+  answerInit(proxy, { '201': 'online', '202': 'online' }, {}, 'listChannels');
+  proxy.pending.splice(0, proxy.pending.length, ...proxy.pending.filter(p => p.args.command !== 'listChannels'));
+  answerResync(proxy);
+  assert.strictEqual(proxy.count('listQueues'), 2);
+  proxy.advance(60000);
+  answerResync(proxy);
+  assert.strictEqual(proxy.context.extensions['201'].conversationCount(), 0);
+  assert.deepStrictEqual(proxy.errors, []);
+}
+console.log('PASS: the initialization goes on when the channel list never arrives');
+
+// The late channel list of an older initialization is ignored by the newer one.
+{
+  const proxy = reconnectAfterHangup();
+  // the connection is lost again before the answer: the request of the first initialization is late
+  const late = proxy.pending.shift();
+  proxy.pending.length = 0;
+  proxy.logic.resetRefreshRequests();
+  proxy.logic.resumeRefreshRequests();
+  proxy.logic.start();
+  answerResync(proxy);
+  assert.strictEqual(proxy.context.extensions['201'].conversationCount(), 0);
+  assert.strictEqual(proxy.count('listQueues'), 2);
+  const queues = proxy.count('listQueues');
+  const changed = proxy.changed().length;
+  late.callback(null, JSON.parse(JSON.stringify(callChannels)));
+  answerResync(proxy);
+  assert.strictEqual(proxy.context.extensions['201'].conversationCount(), 0);
+  assert.strictEqual(proxy.changed().length, changed);
+  assert.strictEqual(proxy.count('listQueues'), queues);
+  assert.deepStrictEqual(proxy.errors, []);
+}
+console.log('PASS: the late channel list of an older initialization is ignored');
 
 // A lost response is sent again with its updates and the late response is discarded.
 {
