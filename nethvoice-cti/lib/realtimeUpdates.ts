@@ -90,7 +90,15 @@ const refreshOperatorsInBackground = async () => {
   let endpoints: any
   let extensions: any
   try {
-    ;[endpoints, extensions] = await Promise.all([getUserEndpointsAll(), getExtensions()])
+    ;[endpoints, extensions] = await Promise.all([
+      // the presence of the response is compared with the other reads when it arrives,
+      // not when the extensions arrive too: a user info read started before it and
+      // answered meanwhile is older (see realtimeBatcher.presenceToStore)
+      getUserEndpointsAll().then((response: any) =>
+        generation === refreshGeneration ? withNewestPresence(response, presenceRead) : response,
+      ),
+      getExtensions(),
+    ])
   } catch (e) {
     tracker.stop()
     throw e

@@ -190,8 +190,10 @@ export const createRealtimeBatcher = ({
    * The main presence of an operator to store from the response of a request started
    * with startPresenceRead(): the one of the response, or the newest one if a presence
    * event of the operator arrived, or the response of a request started later was
-   * stored, while it was pending. The server does not send an unchanged presence again,
-   * so an older one would stay.
+   * received, while it was pending. The server does not send an unchanged presence again,
+   * so an older one would stay. The presence of the response, when it is the newest, is
+   * also applied to the operators and to the user (see flushOperators), so that all the
+   * stores show it whatever request stores the response.
    */
   const presenceToStore = (operatorName: string, read: number, mainPresence: string) => {
     if (!operatorName || mainPresence === undefined || mainPresence === null) {
@@ -202,6 +204,7 @@ export const createRealtimeBatcher = ({
       return newest.mainPresence
     }
     newestPresence.set(operatorName, { seq: read, mainPresence })
+    queueMainPresence(operatorName, mainPresence)
     return mainPresence
   }
 
@@ -321,8 +324,22 @@ export const createRealtimeBatcher = ({
       })
     }
 
-    // the main presence of the operators and of the user endpoints they are built from
-    mainPresence.forEach((presence, operatorName) => {
+    // the main presence of the operators and of the user endpoints they are built from:
+    // always the newest one, also for the events of a tracker replayed after a newer
+    // presence (see presenceToStore)
+    const state = getState() || {}
+    const currentUser = state.user?.username || state.authentication?.username
+    mainPresence.forEach((queued, operatorName) => {
+      const presence = newestPresence.get(operatorName)?.mainPresence ?? queued
+      if (
+        operatorName === currentUser &&
+        state.user &&
+        state.user.mainPresence !== presence &&
+        dispatch.user?.updateMainPresence
+      ) {
+        // the top bar shows the same presence
+        doDispatch(() => dispatch.user.updateMainPresence(presence))
+      }
       const op = storeOperators[operatorName]
       const userEndpoint = storeUserEndpoints[operatorName]
       if (
