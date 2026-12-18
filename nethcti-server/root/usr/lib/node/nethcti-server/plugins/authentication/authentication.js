@@ -468,13 +468,47 @@ function config(path) {
  * @method start
  */
 async function start() {
+  await loadPersistentTokens(1);
+}
+
+/**
+ * The timer of the next attempt to load the saved tokens.
+ *
+ * @property loadTokensTimer
+ * @type object
+ * @private
+ */
+var loadTokensTimer = null;
+
+/**
+ * Load the tokens saved in the database, so the sessions opened before a
+ * restart keep working. When the database does not answer, try again after a
+ * wait that doubles at each failure, up to 30 seconds: without the tokens
+ * every client already logged in is refused.
+ *
+ * @method loadPersistentTokens
+ * @param {number} attempt The number of this attempt, from 1
+ * @private
+ */
+async function loadPersistentTokens(attempt) {
+  loadTokensTimer = null;
   try {
     const list = await compDbconn.getAllTokens();
     list.forEach(token => {
-      persistentTokens.set(token.user, token);
+      // a login done while the database was not answering is newer
+      if (!persistentTokens.has(token.user)) {
+        persistentTokens.set(token.user, token);
+      }
     });
+    if (attempt > 1) {
+      logger.log.warn(IDLOG, `saved tokens loaded at attempt ${attempt}`);
+    }
   } catch (err) {
-    logger.log.error(IDLOG, err.stack);
+    const delay = Math.min(1000 * Math.pow(2, attempt - 1), 30 * 1000);
+    logger.log.error(IDLOG, `loading saved tokens failed, trying again in ${delay / 1000}s: ${err && err.toString()}`);
+    loadTokensTimer = setTimeout(function () {
+      loadPersistentTokens(attempt + 1);
+    }, delay);
   }
 }
 
@@ -488,6 +522,10 @@ function reset() {
   try {
     clearInterval(intervalRemoveExpiredTokens);
     intervalRemoveExpiredTokens = null;
+    if (loadTokensTimer) {
+      clearTimeout(loadTokensTimer);
+      loadTokensTimer = null;
+    }
     persistentTokens.clear();
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
