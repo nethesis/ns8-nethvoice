@@ -65,6 +65,29 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   const dispatch = useDispatch<Dispatch>()
   const sideDrawer = useSelector((state: RootState) => state.sideDrawer)
   const toast = useSelector((state: RootState) => state.toast)
+  const toastContainerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const root = document.documentElement
+    const container = toastContainerRef.current
+    if (!toast?.isShown || !container) {
+      root.style.removeProperty('--pi-alert-toast-top')
+      return
+    }
+    const update = () => {
+      root.style.setProperty(
+        '--pi-alert-toast-top',
+        `${Math.ceil(container.getBoundingClientRect().bottom)}px`,
+      )
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(container)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty('--pi-alert-toast-top')
+    }
+  }, [toast?.isShown])
   const operatorsStore: any = useSelector((state: RootState) => state.operators)
   const [firstRenderOperators, setFirstRenderOperators] = useState(true)
   const [firstRenderGlobalSearchListener, setFirstRenderGlobalSearchListener] = useState(true)
@@ -1688,7 +1711,7 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
 
             {/* Secondary column (hidden on smaller screens) */}
             <UserNavBar />
-            <div className='absolute top-6 right-9 z-50'>
+            <div ref={toastContainerRef} className='absolute top-6 right-9 z-50'>
               {toast?.isShown && (
                 <div>
                   <Toast
