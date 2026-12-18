@@ -25,12 +25,13 @@ function fakeMysql(created) {
         connect(cb) { c.connectCb = cb; },
         on(ev, cb) { handlers[ev] = cb; },
         ping(cb) { c.pings++; cb(c.pingError); },
-        destroy() { c.destroyed = true; },
-        end() { c.ended = true; },
+        destroy() { c.destroyed = true; c.failed = true; },
+        // mysql2 emits a fatal error at once when a failed connection is closed
+        end() { c.ended = true; if (c.failed) { handlers.error({ message: "Can't add new command when connection is in closed state", fatal: true }); } },
         query() {},
         execute() {},
         open() { c.connectCb(null); },
-        fail(code) { c.connectCb({ code, fatal: true }); },
+        fail(code) { c.failed = true; c.connectCb({ message: 'connect ' + code, code, fatal: true }); },
         emit(err) { handlers.error(err); }
       };
       created.push(c);
@@ -53,7 +54,8 @@ function fakeTimers() {
 function load(tables) {
   const created = [];
   const timers = fakeTimers();
-  const log = { info() {}, warn() {}, error() {} };
+  const lines = [];
+  const log = { info() {}, warn() {}, error: (id, text) => lines.push(text) };
   const stubs = {
     fs, path, pg: {}, async: {}, mssql: {}, events: require('node:events'),
     sequelize: function () { return { import() {}, close() {} }; },
@@ -72,12 +74,14 @@ function load(tables) {
   vm.runInContext(source, sandbox, { filename: file });
   sandbox.logger = { log };
   sandbox.sequelize = { close() {} };
-  tables.forEach(name => {
+  // config() reads the JSON files: set what it would read
+  sandbox.configure = () => tables.forEach(name => {
     sandbox.dbConfig[name] = {
       dbtype: 'mysql', dbhost: '127.0.0.1', dbport: '20040', dbuser: 'u', dbpassword: 'p', dbname: 'nethcti3'
     };
   });
-  return { m: sandbox, created, timers };
+  sandbox.configure();
+  return { m: sandbox, created, timers, lines };
 }
 
 test('a connection that fails to open is opened again', () => {
@@ -142,6 +146,38 @@ test('a failed ping reconnects a connection the server closed', () => {
   assert.equal(m.exports.dbConn.pin, created[1], 'the other connection is kept');
 });
 
+test('a reset of a failed connection plans no new attempt', () => {
+  const { created, timers, m } = load(['auth']);
+  m.initConnections();
+  created[0].fail('ETIMEDOUT');
+  m.reset();
+  assert.ok(created[0].ended, 'the connection is closed');
+  assert.equal(timers.timeouts.length, 0, 'closing it plans nothing');
+  m.configure(); // reload(): reset(), config(), start()
+  m.initConnections();
+  created[1].fail('ETIMEDOUT');
+  assert.deepEqual(timers.run(), [1000], 'the new connection starts from 1 s');
+});
+
+test('no ping and one log line while a reconnect is planned', () => {
+  const { created, timers, m, lines } = load(['auth']);
+  m.initConnections();
+  created[0].fail('ETIMEDOUT');
+  created[0].emit({ message: 'connect ETIMEDOUT', code: 'ETIMEDOUT', fatal: true });
+  timers.tick();
+  assert.equal(created[0].pings, 0, 'the closed connection is not pinged');
+  assert.deepEqual(lines, ['opening mysql connection "auth": connect ETIMEDOUT']);
+});
+
+test('the error lines carry the message and the code', () => {
+  const { m } = load([]);
+  assert.equal(m.describeMysqlError({ message: 'read ECONNRESET', code: 'ECONNRESET' }), 'read ECONNRESET');
+  assert.equal(m.describeMysqlError({ message: 'Connection lost', code: 'PROTOCOL_CONNECTION_LOST' }),
+    'Connection lost (PROTOCOL_CONNECTION_LOST)');
+  assert.equal(m.describeMysqlError(new Error("Can't add new command when connection is in closed state")),
+    "Can't add new command when connection is in closed state");
+});
+
 test('a reset cancels the planned attempt', () => {
   const { created, timers, m } = load(['auth']);
   m.initConnections();
@@ -199,5 +235,22 @@ test('a reset stops the attempts to load the saved tokens', async () => {
   await m.exports.start();
   assert.equal(timers.timeouts.length, 1);
   m.reset(); // called by reload()
+  assert.equal(timers.timeouts.length, 0);
+});
+
+test('a reload during a pending read leaves one series of attempts', async () => {
+  let failFirst;
+  const pending = new Promise((resolve, reject) => { failFirst = reject; });
+  const { m, timers } = loadAuth([]);
+  m.compDbconn.getAllTokens = function () {
+    return this.calls++ === 0 ? pending : Promise.reject('connect ETIMEDOUT');
+  };
+  const first = m.exports.start();
+  m.reset(); // reload(): reset() then start()
+  await m.exports.start();
+  failFirst('connect ETIMEDOUT');
+  await first;
+  assert.equal(timers.timeouts.length, 1, 'only the new start plans an attempt');
+  m.reset();
   assert.equal(timers.timeouts.length, 0);
 });

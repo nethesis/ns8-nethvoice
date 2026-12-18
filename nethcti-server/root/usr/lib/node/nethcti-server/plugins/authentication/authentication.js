@@ -468,7 +468,7 @@ function config(path) {
  * @method start
  */
 async function start() {
-  await loadPersistentTokens(1);
+  await loadPersistentTokens(1, loadTokensRound);
 }
 
 /**
@@ -481,6 +481,16 @@ async function start() {
 var loadTokensTimer = null;
 
 /**
+ * Incremented by each reset: an attempt started before a reset does not plan
+ * another one.
+ *
+ * @property loadTokensRound
+ * @type number
+ * @private
+ */
+var loadTokensRound = 0;
+
+/**
  * Load the tokens saved in the database, so the sessions opened before a
  * restart keep working. When the database does not answer, try again after a
  * wait that doubles at each failure, up to 30 seconds: without the tokens
@@ -488,9 +498,10 @@ var loadTokensTimer = null;
  *
  * @method loadPersistentTokens
  * @param {number} attempt The number of this attempt, from 1
+ * @param {number} round The value of loadTokensRound when the loading started
  * @private
  */
-async function loadPersistentTokens(attempt) {
+async function loadPersistentTokens(attempt, round) {
   loadTokensTimer = null;
   try {
     const list = await compDbconn.getAllTokens();
@@ -504,10 +515,14 @@ async function loadPersistentTokens(attempt) {
       logger.log.warn(IDLOG, `saved tokens loaded at attempt ${attempt}`);
     }
   } catch (err) {
+    // the component was reset while the database was being read
+    if (round !== loadTokensRound) {
+      return;
+    }
     const delay = Math.min(1000 * Math.pow(2, attempt - 1), 30 * 1000);
     logger.log.error(IDLOG, `loading saved tokens failed, trying again in ${delay / 1000}s: ${err && err.toString()}`);
     loadTokensTimer = setTimeout(function () {
-      loadPersistentTokens(attempt + 1);
+      loadPersistentTokens(attempt + 1, round);
     }, delay);
   }
 }
@@ -522,6 +537,7 @@ function reset() {
   try {
     clearInterval(intervalRemoveExpiredTokens);
     intervalRemoveExpiredTokens = null;
+    loadTokensRound++;
     if (loadTokensTimer) {
       clearTimeout(loadTokensTimer);
       loadTokensTimer = null;
