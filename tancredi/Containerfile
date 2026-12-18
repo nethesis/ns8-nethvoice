@@ -1,5 +1,5 @@
 
-FROM docker.io/library/php:8.3.37-apache-bookworm@sha256:353569a793b80b5e7e90bd750f5939e21b9f2a96b22cf77d6fa86cb0fc23570f
+FROM docker.io/library/php:8.3.38-apache-bookworm@sha256:51b3ad7e358589246e2b0bc3b6b6ad4c29d955fe23bd327c3d74232ac80e1c0d
 
 COPY etc /etc
 COPY usr /usr
