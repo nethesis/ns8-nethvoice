@@ -263,7 +263,7 @@ RUN apt-get update && \
 
 FROM ${NODE_IMAGE} AS node_runtime
 
-FROM docker.io/library/php:8.3.37-apache-trixie@sha256:28e8ffe3a7265b554113c252d42f1367edcc7f2d4d925f87c31b8529e1e58fcd
+FROM docker.io/library/php:8.3.38-apache-trixie@sha256:68a7541a07f31681246742fa828af0c0867fdede9db36101c3d944704642f865
 WORKDIR /var/lib/asterisk
 ARG DEBIAN_FRONTEND=noninteractive
 RUN groupadd -g 991 -r asterisk && \
