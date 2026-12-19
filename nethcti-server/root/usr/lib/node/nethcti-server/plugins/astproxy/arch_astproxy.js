@@ -161,7 +161,10 @@ module.exports = function(options, imports, register) {
           }
           allAgents[temp[m].getName()][q] = {
             isInPause: temp[m].isInPause(),
-            isLoggedIn: temp[m].isLoggedIn()
+            isLoggedIn: temp[m].isLoggedIn(),
+            // tell a running pause or login from a new one
+            pauseVersion: temp[m].getPauseVersion(),
+            loginVersion: temp[m].getLoginVersion()
           };
         }
       }
@@ -230,6 +233,11 @@ module.exports = function(options, imports, register) {
         }
       }
       compDbconn.getQCallsStatsHist(nullCallPeriod, function (err1, result, len) {
+        if (err1) {
+          // not cached: the next request tries again
+          cb(err1);
+          return;
+        }
         var now = moment().tz(timezone);
         var dd = now.format('DD');
         var HH = now.format('HH');
@@ -239,7 +247,7 @@ module.exports = function(options, imports, register) {
         qCallsStatsHist.len = len;
         qCallsStatsHist.last = dd + '-' + HH + ':' + mm;
         logger.log.info(IDLOG, 'return updated history of queues calls stats');
-        cb(err1, qCallsStatsHist.data, len);
+        cb(null, qCallsStatsHist.data, len);
       });
     } catch (error) {
       logger.log.error(IDLOG, error.stack);

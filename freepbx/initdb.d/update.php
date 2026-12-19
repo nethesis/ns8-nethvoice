@@ -224,4 +224,12 @@ if ((int) ($res['required_tables'] ?? 0) === 2) {
 
 // Release any pending result sets from the core multi-statement update.
 $stmt->closeCursor();
+
+// Asterisk closes an AMI session whose events can not be written within
+// writetimeout. NethCTI used 100 ms: a short stall of its event loop dropped the
+// connection and each reconnection reloads all extensions (NethServer/dev#8403).
+// The FreePBX reload at every start writes the value to manager_additional.conf.
+$stmt = $db->prepare("UPDATE `asterisk`.`manager` SET `writetimeout` = 5000 WHERE `name` = 'proxycti' AND (`writetimeout` IS NULL OR `writetimeout` < 5000)");
+$stmt->execute();
+
 // The NS8 preview setup action owns the optional Agents schema and accounts.

@@ -9,7 +9,7 @@
     "lib"
   ],
   "scripts": {
-    "test": "node test/initialization.js"
+    "test": "node test/initialization.js && node test/channels_refresh.js"
   },
   "repository": {
     "type": "git",

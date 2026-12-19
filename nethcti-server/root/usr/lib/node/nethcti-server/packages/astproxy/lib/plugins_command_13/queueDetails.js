@@ -166,9 +166,12 @@ var IDLOG = '[queueDetails]';
             // all events has been received
           } else if (map[data.actionid] && data.event === 'QueueStatusComplete') {
             map[data.actionid](null, list[data.actionid]); // callback execution
+          } else if (map[data.actionid] && data.response === 'Error') {
+            map[data.actionid](new Error(data.message || 'error'));
           }
 
-          if (data.event === 'QueueStatusComplete') {
+          if (data.event === 'QueueStatusComplete' ||
+            (map[data.actionid] && data.response === 'Error')) {
             delete list[data.actionid]; // empty the list for the requested ActionID
             delete map[data.actionid]; // remove association ActionID-callback
           }

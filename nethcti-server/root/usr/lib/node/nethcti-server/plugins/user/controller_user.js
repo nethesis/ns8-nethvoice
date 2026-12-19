@@ -190,6 +190,32 @@ var emitter = new EventEmitter();
 var users = {};
 
 /**
+ * The index of the extensions (main and secondary) to the username,
+ * used by _getUserFromExten_. It is built on the first use and it is
+ * set to null each time the users or their endpoints change.
+ *
+ * @property extenUsernameIndex
+ * @type {Map}
+ * @private
+ * @default null
+ */
+var extenUsernameIndex = null;
+
+/**
+ * The last main presence emitted for each user with the
+ * _EVT\_USER\_MAIN\_PRESENCE\_CHANGED_ event. The keys are the
+ * usernames and the values are objects with _status_ and _to_ keys.
+ * It is used to emit the event only when the main presence changes.
+ * It is kept on reload: at the end of the reload the event is emitted
+ * for the users whose main presence differs from the last one emitted.
+ *
+ * @property lastEmittedMainPresence
+ * @type {Map}
+ * @private
+ */
+var lastEmittedMainPresence = new Map();
+
+/**
  * The configuration status.
  *
  * @property configured
@@ -292,6 +318,7 @@ function config(path, ROBPath) {
       newuser.setFirstname(json[userid].firstname);
       newuser.setLastname(json[userid].lastname);
       users[userid] = newuser;
+      invalidateExtenUsernameIndex();
       logger.log.info(IDLOG, 'new user "' + newuser.getUsername() + '" has been created');
     }
     logger.log.info(IDLOG, Object.keys(users).length + ' users has been created');
@@ -318,6 +345,9 @@ function config(path, ROBPath) {
       logger.log.info(IDLOG, 'emit event "' + EVT_RELOADED + '"');
       emitter.emit(EVT_RELOADED);
       reloading = false;
+      // the main presence is computed again without emitting events during
+      // the reload: the clients get the ones that changed
+      emitChangedMainPresences();
     }
     configured = true;
     logger.log.info(IDLOG, 'configuration done by ' + USERS_CONF_FILEPATH);
@@ -362,6 +392,7 @@ function reset() {
     }
     users = undefined;
     users = {};
+    invalidateExtenUsernameIndex();
     logger.log.info(IDLOG, 'reset');
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
@@ -621,18 +652,46 @@ function evtExtenCfVmChanged(data) {
  */
 function getUserFromExten(extenId) {
   try {
-    var u, i, allext;
-    for (u in users) {
-      allext = getAllUserExtensions(u);
-      for (i = 0; i < allext.length; i++) {
-        if (allext[i] === extenId) {
-          return u;
-        }
-      }
+    if (extenUsernameIndex === null) {
+      buildExtenUsernameIndex();
     }
+    return extenUsernameIndex.get(extenId);
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
   }
+}
+
+/**
+ * Builds the index of the extensions to the username used by _getUserFromExten_.
+ * When an extension belongs to more users, the first user in the
+ * _users_ order wins, as with the scan of all the users.
+ *
+ * @method buildExtenUsernameIndex
+ * @private
+ */
+function buildExtenUsernameIndex() {
+  var index = new Map();
+  var u, i, allext;
+  for (u in users) {
+    allext = getAllUserExtensions(u);
+    for (i = 0; i < allext.length; i++) {
+      if (!index.has(allext[i])) {
+        index.set(allext[i], u);
+      }
+    }
+  }
+  extenUsernameIndex = index;
+}
+
+/**
+ * Invalidates the index of the extensions to the username. It must be
+ * called each time a user or an extension endpoint is added or removed.
+ *
+ * @method invalidateExtenUsernameIndex
+ * @private
+ */
+function invalidateExtenUsernameIndex() {
+  extenUsernameIndex = null;
 }
 
 /**
@@ -2388,12 +2447,16 @@ function updateUserMainPresence(exten) {
       throw new Error('wrong parameters: ' + JSON.stringify(arguments));
     }
     const username = getUserFromExten(exten)
+    if (username === undefined) {
+      // the extension is not associated with any user
+      return
+    }
     const userExtensions = getAllEndpointsExtension(username)
     const customPresence = users[username].getPresence()
     const astExtensions = new Map()
     for (const ext in userExtensions) {
-      const astExtension = compAstProxy.getJSONExtension(ext)
-      astExtensions.set(ext, astExtension)
+      // only the status is used: the full JSON of the extension is not needed
+      astExtensions.set(ext, { status: compAstProxy.getExtenStatus(ext) })
     }
     const extensionsPresence = retrieveExtensionsPresence(astExtensions)
     const newMainPresence = retrieveMainPresence(customPresence, extensionsPresence)
@@ -2403,22 +2466,73 @@ function updateUserMainPresence(exten) {
     users[username].setMainPresence(newMainPresence);
 
     if (!reloading) {
-      const mainPresence = users[username].getMainPresence()
-      const mainExtId = getEndpointMainExtension(username).getId()
-      const cfval = compAstProxy.getExtenCfValue(mainExtId)
-
-      // emit the ws main presence update event
-      logger.log.info(IDLOG, 'emit event "' + EVT_USER_MAIN_PRESENCE_CHANGED + '"')
-      emitter.emit(EVT_USER_MAIN_PRESENCE_CHANGED, {
-        mainPresence: {
-          username: username,
-          status: mainPresence,
-          to: (mainPresence ===  userMainPresence.STATUS.callforward && cfval) ? cfval : undefined
-        }
-      })
+      emitMainPresenceIfChanged(username)
     }
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
+  }
+}
+
+/**
+ * Emits the _EVT\_USER\_MAIN\_PRESENCE\_CHANGED_ event for the user only
+ * when its main presence differs from the last one emitted.
+ *
+ * @method emitMainPresenceIfChanged
+ * @param {string} username The username
+ * @return {boolean} True if the event has been emitted.
+ * @private
+ */
+function emitMainPresenceIfChanged(username) {
+  const mainPresence = users[username].getMainPresence()
+  const mainExt = getEndpointMainExtension(username)
+  if (!mainExt || typeof mainExt.getId !== 'function') {
+    // the main presence of the users without a main extension is never emitted
+    return false
+  }
+  const cfval = compAstProxy.getExtenCfValue(mainExt.getId())
+  const to = (mainPresence ===  userMainPresence.STATUS.callforward && cfval) ? cfval : undefined
+  const last = lastEmittedMainPresence.get(username)
+  if (last !== undefined && last.status === mainPresence && last.to === to) {
+    return false
+  }
+  lastEmittedMainPresence.set(username, { status: mainPresence, to: to })
+  logger.log.info(IDLOG, 'emit event "' + EVT_USER_MAIN_PRESENCE_CHANGED + '"')
+  emitter.emit(EVT_USER_MAIN_PRESENCE_CHANGED, {
+    mainPresence: {
+      username: username,
+      status: mainPresence,
+      to: to
+    }
+  })
+  return true
+}
+
+/**
+ * Emits the _EVT\_USER\_MAIN\_PRESENCE\_CHANGED_ event for each user whose
+ * main presence differs from the last one emitted. It is called at the end
+ * of a reload, since the main presence is computed again without events
+ * (e.g. the extensions are initialized again on a new asterisk connection).
+ * The users that no longer exist are forgotten.
+ *
+ * @method emitChangedMainPresences
+ * @private
+ */
+function emitChangedMainPresences() {
+  try {
+    let n = 0
+    for (const username in users) {
+      if (emitMainPresenceIfChanged(username)) {
+        n++
+      }
+    }
+    for (const username of Array.from(lastEmittedMainPresence.keys())) {
+      if (!users[username]) {
+        lastEmittedMainPresence.delete(username)
+      }
+    }
+    logger.log.warn(IDLOG, 'reload: main presence changed for ' + n + ' users, notified to the clients')
+  } catch (err) {
+    logger.log.error(IDLOG, err.stack)
   }
 }
 
@@ -2562,6 +2676,20 @@ function updateUserPresenceOnBusy(username) {
 }
 
 /**
+ * Computes again the main presence of all users and emits the
+ * _EVT\_USER\_MAIN\_PRESENCE\_CHANGED_ event for the ones that changed.
+ * The main presence is updated by the websocket component on each extension
+ * change: it is called when that component starts listening, since the
+ * extension changes received before are not reflected in the main presence.
+ *
+ * @method updateAllUsersMainPresence
+ * @public
+ */
+function updateAllUsersMainPresence() {
+  initializeUsersMainPresence();
+}
+
+/**
  * Initialize the mainPresence of all users.
  *
  * @method initializeUsersMainPresence
@@ -2621,6 +2749,7 @@ function addEndpointsToUser(userid, endpoType, obj) {
         continue;
       }
       users[userid].addEndpoint(endpoType, id, obj[id]);
+      invalidateExtenUsernameIndex();
       logger.log.info(IDLOG, 'added endpoint "' + endpoType + ' ' + id + '" to user "' + users[userid].getUsername() + '"');
     }
   } catch (err) {
@@ -3453,6 +3582,7 @@ exports.setNethLinkTimeStamp = setNethLinkTimeStamp;
 exports.getNethLinkTimeStamp = getNethLinkTimeStamp;
 exports.getPresenceListOnBusy = getPresenceListOnBusy;
 exports.updateUserMainPresence = updateUserMainPresence;
+exports.updateAllUsersMainPresence = updateAllUsersMainPresence;
 exports.getPresenceOnUnavailable = getPresenceOnUnavailable;
 exports.setPresenceOnUnavailable = setPresenceOnUnavailable;
 exports.getPresenceCallforwardTo = getPresenceCallforwardTo;

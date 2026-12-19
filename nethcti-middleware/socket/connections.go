@@ -7,6 +7,7 @@ package socket
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -25,17 +26,38 @@ type UserConnection struct {
 	JWTToken              string
 	TranscriptionEnabled  bool
 	TranscriptionUniqueID string
-	writeMutex            sync.Mutex
 }
 
 // ConnectionManager manages all active WebSocket connections
 type ConnectionManager struct {
 	connections map[*websocket.Conn]*UserConnection
-	mutex       sync.RWMutex
+	// one write lock per websocket, kept apart from the user data so that
+	// writes are serialized also before the login and across re-logins
+	writeLocks map[*websocket.Conn]*sync.Mutex
+	mutex      sync.RWMutex
 }
 
-var connManager = &ConnectionManager{
-	connections: make(map[*websocket.Conn]*UserConnection),
+var connManager = newConnectionManager()
+
+func newConnectionManager() *ConnectionManager {
+	return &ConnectionManager{
+		connections: make(map[*websocket.Conn]*UserConnection),
+		writeLocks:  make(map[*websocket.Conn]*sync.Mutex),
+	}
+}
+
+// errConnectionNotTracked is returned when writing to a websocket that is not
+// (or no longer) tracked by the manager
+var errConnectionNotTracked = errors.New("websocket connection not tracked")
+
+// TrackConnection makes a websocket writable through WriteMessage before any
+// user is bound to it, e.g. right after the upgrade
+func (cm *ConnectionManager) TrackConnection(conn *websocket.Conn) {
+	cm.mutex.Lock()
+	defer cm.mutex.Unlock()
+	if _, exists := cm.writeLocks[conn]; !exists {
+		cm.writeLocks[conn] = &sync.Mutex{}
+	}
 }
 
 // AddConnection adds a new connection to the manager
@@ -44,6 +66,9 @@ func (cm *ConnectionManager) AddConnection(conn *websocket.Conn, user *UserConne
 	defer cm.mutex.Unlock()
 	user.Conn = conn
 	cm.connections[conn] = user
+	if _, exists := cm.writeLocks[conn]; !exists {
+		cm.writeLocks[conn] = &sync.Mutex{}
+	}
 }
 
 // RemoveConnection removes a connection from the manager
@@ -51,6 +76,7 @@ func (cm *ConnectionManager) RemoveConnection(conn *websocket.Conn) {
 	cm.mutex.Lock()
 	defer cm.mutex.Unlock()
 	delete(cm.connections, conn)
+	delete(cm.writeLocks, conn)
 }
 
 // GetConnection gets connection data for a specific connection
@@ -186,11 +212,19 @@ func (cm *ConnectionManager) BroadcastMQTTMessage(messageType string, data inter
 }
 
 // WriteMessage serializes websocket writes for a connection to avoid concurrent writes.
+// Every writer of a websocket must go through it. Writing to a connection
+// that is not tracked (never tracked or already removed) fails, so that a
+// late writer cannot race with another one without a lock.
 func (cm *ConnectionManager) WriteMessage(conn *websocket.Conn, messageType int, data []byte) error {
-	if user, exists := cm.GetConnection(conn); exists {
-		user.writeMutex.Lock()
-		defer user.writeMutex.Unlock()
+	cm.mutex.RLock()
+	writeLock, exists := cm.writeLocks[conn]
+	cm.mutex.RUnlock()
+	if !exists {
+		return errConnectionNotTracked
 	}
+
+	writeLock.Lock()
+	defer writeLock.Unlock()
 	return conn.WriteMessage(messageType, data)
 }
 
