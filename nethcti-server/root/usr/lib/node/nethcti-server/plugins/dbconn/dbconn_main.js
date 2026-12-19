@@ -236,6 +236,35 @@ var dbConnCustCard = {};
 var dbConn = {};
 
 /**
+ * The pending reconnection timers of the mysql2 connections, by name.
+ *
+ * @property mysqlRetryTimers
+ * @type object
+ * @private
+ */
+var mysqlRetryTimers = {};
+
+/**
+ * The number of failed attempts in a row of each mysql2 connection, by name.
+ *
+ * @property mysqlRetryCount
+ * @type object
+ * @private
+ */
+var mysqlRetryCount = {};
+
+/**
+ * The longest wait between two attempts to open a mysql2 connection, in
+ * milliseconds.
+ *
+ * @property MYSQL_RETRY_MAX_DELAY
+ * @type number
+ * @private
+ * @final
+ */
+const MYSQL_RETRY_MAX_DELAY = 30 * 1000;
+
+/**
  * It contains the sequelize models.
  *
  * @property models
@@ -700,13 +729,17 @@ function initConnections() {
             dbConn[k] &&
             dbConn[k].db_type &&
             dbConn[k].db_type === 'mysql' &&
-            migratedTables.includes(k)
+            migratedTables.includes(k) &&
+            !mysqlRetryTimers[k]
           ) {
-            dbConn[k].ping(function (err) {
-              if (err) {
-                logger.log.error(IDLOG, err.stack);
-              }
-            });
+            (function (name, connection) {
+              connection.ping(function (err) {
+                if (err) {
+                  logger.log.error(IDLOG, 'ping of mysql connection "' + name + '" failed: ' + err.toString());
+                  reconnectMysql(name, connection);
+                }
+              });
+            })(k, dbConn[k]);
           }
         }
       } catch (err) {
@@ -760,32 +793,87 @@ function initMysqlConn(name) {
         return originalExecute.call(this, sql, values, callback);
       };
     }
+    // set before the connection opens, so the keep alive ping also checks a
+    // connection that failed to open
+    connection.db_type = 'mysql';
+    dbConn[name] = connection;
     connection.connect(err => {
       if (err) {
-        logger.log.error(IDLOG, JSON.stringify(err, 2, null));
+        if (dbConn[name] === connection && !mysqlRetryTimers[name]) {
+          logger.log.error(IDLOG, `opening mysql connection "${name}": ${describeMysqlError(err)}`);
+        }
+        reconnectMysql(name, connection);
         return;
       }
-      connection.db_type = 'mysql';
+      mysqlRetryCount[name] = 0;
       logger.log.info(IDLOG, `${dbConfig[name].dbtype} db conn ${dbConfig[name].dbname} ${dbConfig[name].dbhost}:${dbConfig[name].dbport} initialized`);
     });
     connection.on('error', function(err) {
-      logger.log.error(IDLOG, JSON.stringify(err, 2, null));
-      // Connection to the MySQL server is usually
-      // lost due to either server restart, or a
-      // connnection idle timeout (the wait_timeout
-      // server variable configures this)
-      if(err.code === 'PROTOCOL_CONNECTION_LOST') {
-        if (connection.destroy) {
-          connection.destroy();
-        }
-        if (dbConn[name]) {
-          delete dbConn[name];
-        }
-        logger.log.info(IDLOG, 'reconnecting to mysql ' + name);
-        initMysqlConn(name);
+      // the failure that already planned a reconnect is logged once
+      if (dbConn[name] === connection && !mysqlRetryTimers[name]) {
+        logger.log.error(IDLOG, `mysql connection "${name}": ${describeMysqlError(err)}`);
+      }
+      // a fatal error closes the connection: the server restarted, the
+      // connection was idle for too long (wait_timeout) or the server did
+      // not answer in time
+      if (err.fatal) {
+        reconnectMysql(name, connection);
       }
     });
-    dbConn[name] = connection;
+  } catch (err) {
+    logger.log.error(IDLOG, err.stack);
+  }
+}
+
+/**
+ * Describe a mysql2 error: its message and code.
+ *
+ * @method describeMysqlError
+ * @param {object} err The error
+ * @return {string} The description.
+ * @private
+ */
+function describeMysqlError(err) {
+  if (!err) {
+    return 'unknown error';
+  }
+  const text = err.message || err.toString();
+  return err.code && text.indexOf(err.code) === -1 ? `${text} (${err.code})` : text;
+}
+
+/**
+ * Close a mysql2 connection that failed and open a new one after a wait that
+ * grows at each failure in a row, up to MYSQL_RETRY_MAX_DELAY. Does nothing
+ * when the connection is no longer the one in use, or a new attempt is
+ * already planned, so one failure reported by more callbacks reconnects once.
+ *
+ * @method reconnectMysql
+ * @param {string} name The table name
+ * @param {object} connection The connection that failed
+ * @private
+ */
+function reconnectMysql(name, connection) {
+  try {
+    if (dbConn[name] !== connection || mysqlRetryTimers[name]) {
+      return;
+    }
+    try {
+      connection.destroy();
+    } catch (err) {
+      logger.log.warn(IDLOG, `closing mysql connection "${name}": ${describeMysqlError(err)}`);
+    }
+    const attempt = (mysqlRetryCount[name] || 0) + 1;
+    mysqlRetryCount[name] = attempt;
+    const delay = Math.min(1000 * Math.pow(2, attempt - 1), MYSQL_RETRY_MAX_DELAY);
+    logger.log.warn(IDLOG, `reconnecting to mysql "${name}" in ${delay / 1000}s (attempt ${attempt})`);
+    mysqlRetryTimers[name] = setTimeout(function () {
+      delete mysqlRetryTimers[name];
+      // the component was reset in the meantime
+      if (dbConn[name] !== connection) {
+        return;
+      }
+      initMysqlConn(name);
+    }, delay);
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
   }
@@ -1122,9 +1210,21 @@ function reset() {
     logger.log.info(IDLOG, `sequelize connections closed`);
     Object.keys(dbConn).forEach(function(k) {
       if (dbConn[k].db_type === 'mysql' && migratedTables.includes(k)) {
+        if (mysqlRetryTimers[k]) {
+          clearTimeout(mysqlRetryTimers[k]);
+          delete mysqlRetryTimers[k];
+        }
+        mysqlRetryCount[k] = 0;
         logger.log.info(IDLOG, `destroy mysql connection for "${k}"`);
-        dbConn[k].end();
+        // out of dbConn first: closing a connection that already failed
+        // emits an error, which must not plan a new attempt
+        const connection = dbConn[k];
         delete dbConn[k];
+        try {
+          connection.end();
+        } catch (err) {
+          logger.log.warn(IDLOG, `closing mysql connection "${k}": ${describeMysqlError(err)}`);
+        }
       } else if (dbConn[k].db_type === 'postgres') {
         (function(id) {
           dbConn[id].end(function(err) {
