@@ -10,6 +10,8 @@
 @layer base {
   html {
     font-family: 'Poppins', system-ui, sans-serif;
+    --pi-alert-toast-top: 4rem;
+    --pi-alert-toast-max-width: calc(100vw - 1rem);
     @apply h-full;
   }
   body {
