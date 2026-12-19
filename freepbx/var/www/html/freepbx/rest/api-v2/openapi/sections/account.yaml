@@ -1,0 +1,1078 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+tags:
+- name: Account
+  description: 'Account of the signed-in administrator: password, profile picture, two-factor authentication and personal API keys. Every route acts only on the signed-in administrator and is refused to API keys. Two-factor authentication protects the administration interface only: it is separate from the one of NethVoice CTI and NethLink, which these routes never change.'
+paths:
+  /me/password:
+    get:
+      summary: Tell whether the signed-in administrator can change the password here
+      operationId: getOwnPasswordStatus
+      tags:
+      - Account
+      description: '`reason` is `external` when the user domain is managed outside NethVoice. Refused to API keys.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      password:
+                        $ref: '#/components/schemas/V2AccountPasswordStatus'
+                    required:
+                    - password
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      summary: Change the password of the signed-in administrator in the user domain
+      operationId: changeOwnPassword
+      tags:
+      - Account
+      description: 'Validation codes: `current_password` `incorrect_password`; `new_password` `password_same`, `password_complexity`, `password_history`, `password_minimum_age`, `password_rejected`. `data.type`: `domain_not_manageable` (409), `too_many_attempts` (429, shared with the sign-in limits), `domain_unavailable` and `throttle_unavailable` (503). Refused to API keys.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: &id001
+                    nullable: true
+                    type: object
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/V2AccountPasswordInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/V2AccountDomainConflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2AccountPasswordChange'
+  /me/avatar:
+    get:
+      summary: Read the profile picture of the signed-in administrator
+      operationId: getOwnAvatar
+      tags:
+      - Account
+      description: The picture is base64 in the envelope, null when there is none. Refused to API keys.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      avatar:
+                        type: object
+                        allOf:
+                        - $ref: '#/components/schemas/V2AccountAvatar'
+                        nullable: true
+                    required:
+                    - avatar
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      summary: Replace the profile picture of the signed-in administrator
+      operationId: saveOwnAvatar
+      tags:
+      - Account
+      description: 'Validation code `image_invalid`; a picture over the size limit answers 413 `payload_too_large` with the field error `image`: `image_too_large`. Refused to API keys.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id001
+        '400':
+          $ref: '#/components/responses/V2AccountAvatarInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                image:
+                  type: string
+                  format: byte
+                  description: PNG, JPEG or WebP image, base64, at most 200 KiB and 512x512 pixels.
+              required:
+              - image
+    delete:
+      summary: Remove the profile picture of the signed-in administrator
+      operationId: deleteOwnAvatar
+      tags:
+      - Account
+      description: Refused to API keys.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id001
+        '400':
+          $ref: '#/components/responses/V2AccountNoBodyInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /me/two-factor:
+    get:
+      summary: Tell whether two-factor authentication is enabled for the signed-in administrator
+      operationId: getOwnTwoFactor
+      tags:
+      - Account
+      description: '`required`: it cannot be disabled (always for the NethVoice administrator). `setup_required`: the session must enable it before reaching any other route. `data.type` `two_factor_unavailable` (503). Refused to API keys.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      two_factor:
+                        type: object
+                        properties:
+                          enabled:
+                            type: boolean
+                          required:
+                            type: boolean
+                          setup_required:
+                            type: boolean
+                        required:
+                        - enabled
+                        - required
+                        - setup_required
+                    required:
+                    - two_factor
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    put:
+      summary: Enable two-factor authentication with a code of the authenticator
+      operationId: enableTwoFactor
+      tags:
+      - Account
+      description: 'Validation code `otp` `invalid_otp`. On success the session gets a new key, returned in `secretkey`: the client must send it as `Secretkey` from now on, the previous one stops working. A session that had to enroll becomes fully usable. `data.type`: `session_expired` (401, the `Secretkey` of the request is no longer the key of the session; two-factor authentication stays enabled, sign in again with a code). `data.type`: `setup_required`, `already_enabled` (409; a session that has to enroll signs in again with a code), `too_many_attempts` (429), `two_factor_unavailable` (503). Refused to API keys.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      recovery_codes:
+                        type: array
+                        items:
+                          type: string
+                        description: Shown once.
+                      secretkey:
+                        type: string
+                        description: The new key of the session, to send as `Secretkey` from now on.
+                    required:
+                    - recovery_codes
+                    - secretkey
+        '400':
+          $ref: '#/components/responses/V2AccountTwoFactorEnableInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/V2AccountTwoFactorEnableConflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                otp:
+                  type: string
+                  maxLength: 64
+              required:
+              - otp
+    delete:
+      summary: Disable two-factor authentication with the password and a code
+      operationId: disableTwoFactor
+      tags:
+      - Account
+      description: 'Validation codes: `password` `incorrect_password`, `otp` `invalid_otp`. `data.type`: `two_factor_required` (403, mandatory for the account), `not_enabled`, `setup_required` (409), `too_many_attempts` (429), `two_factor_unavailable`, `domain_unavailable` (503). Refused to API keys.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id001
+        '400':
+          $ref: '#/components/responses/V2AccountTwoFactorDisableInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/V2AccountTwoFactorDisableConflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                  format: password
+                otp:
+                  type: string
+                  maxLength: 64
+              required:
+              - password
+              - otp
+  /me/two-factor/setup:
+    post:
+      summary: Start the setup of two-factor authentication
+      operationId: startTwoFactorSetup
+      tags:
+      - Account
+      description: 'The only answer with the authenticator secret: it is returned to its owner while two-factor authentication is not enabled yet, to configure the authenticator. `data.type`: `already_enabled` (409), `two_factor_unavailable` (503). Refused to API keys.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      setup:
+                        type: object
+                        properties:
+                          url:
+                            type: string
+                            description: otpauth:// URL for the QR code.
+                          key:
+                            type: string
+                            description: Authenticator secret to type by hand.
+                        required:
+                        - url
+                        - key
+                    required:
+                    - setup
+        '400':
+          $ref: '#/components/responses/V2AccountNoBodyInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/V2AccountTwoFactorSetupConflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /me/api-keys:
+    get:
+      summary: List the API keys of the signed-in administrator
+      operationId: listOwnApiKeys
+      tags:
+      - Account
+      description: Never the secrets. Refused to API keys.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      api_keys:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2AccountApiKey'
+                    required:
+                    - api_keys
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      summary: Create an API key for the signed-in administrator
+      operationId: createApiKey
+      tags:
+      - Account
+      description: 'The token is returned once and never again. Validation codes: `mode` `write_not_allowed` (read-only administrators), `password` `incorrect_password`. `data.type` `max_keys_reached` (409) with the limit in `data.details.limit`. Refused to API keys.'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      api_key:
+                        allOf:
+                        - $ref: '#/components/schemas/V2AccountApiKey'
+                        type: object
+                        required:
+                        - token
+                        properties:
+                          token:
+                            type: string
+                            description: nvk_<public>.<secret>, returned only here.
+                    required:
+                    - api_key
+        '400':
+          $ref: '#/components/responses/V2AccountApiKeyCreateInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/V2AccountApiKeyLimitConflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2AccountApiKeyCreate'
+  /me/api-keys/{id}:
+    patch:
+      summary: Revoke an API key of the signed-in administrator
+      operationId: revokeApiKey
+      tags:
+      - Account
+      description: Revoking a revoked key changes nothing. A key cannot be restored. Refused to API keys.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      api_key:
+                        $ref: '#/components/schemas/V2AccountApiKey'
+                    required:
+                    - api_key
+        '400':
+          $ref: '#/components/responses/V2AccountApiKeyRevokeInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: API key id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                revoked:
+                  type: boolean
+                  enum:
+                  - true
+              required:
+              - revoked
+    delete:
+      summary: Remove a revoked or expired API key of the signed-in administrator
+      operationId: deleteApiKey
+      tags:
+      - Account
+      description: 'The key disappears from the list; its audit events stay. `data.type` `key_active` (409) for a key that is still valid: revoke it first. Refused to API keys.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id001
+        '400':
+          $ref: '#/components/responses/V2AccountApiKeyDeleteInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/V2AccountApiKeyActiveConflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: API key id.
+components:
+  schemas:
+    V2AccountPasswordStatus:
+      type: object
+      properties:
+        manageable:
+          type: boolean
+        reason:
+          type: string
+          nullable: true
+          enum:
+          - external
+          - null
+      required:
+      - manageable
+      - reason
+    V2AccountPasswordChange:
+      type: object
+      properties:
+        current_password:
+          type: string
+          format: password
+          maxLength: 256
+        new_password:
+          type: string
+          format: password
+          maxLength: 256
+      required:
+      - current_password
+      - new_password
+    V2AccountAvatar:
+      type: object
+      properties:
+        mime:
+          type: string
+          enum:
+          - image/png
+          - image/jpeg
+          - image/webp
+        image:
+          type: string
+          format: byte
+      required:
+      - mime
+      - image
+    V2AccountApiKey:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        key_public:
+          type: string
+          description: Public part of the key, shown to recognize it.
+        mode:
+          type: string
+          enum:
+          - read
+          - write
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_used_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_used_ip:
+          type: string
+          nullable: true
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - id
+      - name
+      - key_public
+      - mode
+      - expires_at
+      - last_used_at
+      - last_used_ip
+      - revoked_at
+      - created_at
+    V2AccountApiKeyCreate:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        mode:
+          type: string
+          enum:
+          - read
+          - write
+        expires_in_days:
+          type: integer
+          minimum: 1
+          maximum: 365
+          description: 90 when absent.
+        password:
+          type: string
+          format: password
+          description: Password of the signed-in administrator.
+      required:
+      - name
+      - mode
+      - password
+  responses:
+    V2AccountPasswordInvalid:
+      description: 'The password is not changed. `data.type` `validation_error` with `data.errors[]` codes: `current_password`: `required`, `too_long`, `incorrect_password`; `new_password`: `required`, `too_long`, `password_same`, `password_complexity`, `password_history`, `password_minimum_age`, `password_rejected` (policy of the user domain); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            IncorrectPassword:
+              summary: the current password is wrong
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: current_password
+                    message: incorrect_password
+            PasswordComplexity:
+              summary: the new password is too simple for the user domain
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: new_password
+                    message: password_complexity
+            PasswordSame:
+              summary: the new password is the current one
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: new_password
+                    message: password_same
+            InvalidBody: &id002
+              summary: the body is not a JSON object
+              value:
+                code: 400
+                message: invalid request body
+                data:
+                  type: bad_request
+    V2AccountDomainConflict:
+      description: 'The user domain is managed outside NethVoice: `data.type` `domain_not_manageable`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            DomainNotManageable:
+              summary: the password is changed where the user domain is managed
+              value:
+                code: 409
+                message: The user domain cannot be managed from NethVoice
+                data:
+                  type: domain_not_manageable
+    V2AccountAvatarInvalid:
+      description: 'The picture is not saved. `data.type` `validation_error` with `data.errors[]` codes: `image`: `required`, `image_invalid` (not a PNG, JPEG or WebP image); any other field: `unknown_field`. A picture over the size limit answers 413 `payload_too_large` with the field error `image`: `image_too_large`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ImageRequired:
+              summary: no picture
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: image
+                    message: required
+            ImageInvalid:
+              summary: not a PNG, JPEG or WebP image
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: image
+                    message: image_invalid
+            InvalidBody: *id002
+    V2AccountNoBodyInvalid:
+      description: 'The route takes no body: any field is `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownField: &id006
+              summary: the route takes no body fields
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: force
+                    message: unknown_field
+            InvalidBody: *id002
+    V2AccountTwoFactorEnableInvalid:
+      description: 'Two-factor authentication is not enabled. `data.type` `validation_error` with `data.errors[]` codes: `otp`: `required`, `invalid_format`, `invalid_otp`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            OtpRequired: &id003
+              summary: no verification code
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: otp
+                    message: required
+            OtpInvalidFormat: &id004
+              summary: not a code of six digits
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: otp
+                    message: invalid_format
+            InvalidOtp: &id005
+              summary: the authenticator code is wrong
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: otp
+                    message: invalid_otp
+            InvalidBody: *id002
+    V2AccountTwoFactorEnableConflict:
+      description: 'The two-factor state does not allow the change. `data.type`: `setup_required`, `already_enabled`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            SetupRequired:
+              summary: no setup was started
+              value:
+                code: 409
+                message: Start the two-factor authentication setup first
+                data:
+                  type: setup_required
+            AlreadyEnabled:
+              summary: two-factor authentication is already enabled
+              value:
+                code: 409
+                message: Two-factor authentication is already enabled
+                data:
+                  type: already_enabled
+    V2AccountTwoFactorDisableInvalid:
+      description: 'Two-factor authentication is not disabled. `data.type` `validation_error` with `data.errors[]` codes: `password`: `required`, `too_long`, `incorrect_password`; `otp`: `required`, `invalid_format`, `invalid_otp`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            IncorrectPassword:
+              summary: the password is wrong
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: password
+                    message: incorrect_password
+            OtpRequired: *id003
+            OtpInvalidFormat: *id004
+            InvalidOtp: *id005
+            InvalidBody: *id002
+    V2AccountTwoFactorDisableConflict:
+      description: 'The two-factor state does not allow the change. `data.type`: `not_enabled`, `setup_required`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            NotEnabled:
+              summary: two-factor authentication is not enabled
+              value:
+                code: 409
+                message: Two-factor authentication is not enabled
+                data:
+                  type: not_enabled
+            SetupRequired:
+              summary: the authenticator is not configured
+              value:
+                code: 409
+                message: Start the two-factor authentication setup first
+                data:
+                  type: setup_required
+    V2AccountTwoFactorSetupConflict:
+      description: 'The two-factor state does not allow the change. `data.type`: `already_enabled`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            AlreadyEnabled:
+              summary: two-factor authentication is already enabled
+              value:
+                code: 409
+                message: Two-factor authentication is already enabled
+                data:
+                  type: already_enabled
+    V2AccountApiKeyCreateInvalid:
+      description: 'The key is not created. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `invalid_format`, `too_long`, `already_exists` (another active key of the administrator has this name, case ignored); `mode`: `required`, `invalid_format`, `write_not_allowed` (read-only administrators create only read keys); `expires_in_days`: `invalid_format`, `out_of_range` (1-365); `password`: `required`, `incorrect_password`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            WriteNotAllowed:
+              summary: a read-only administrator asks for a write key
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: mode
+                    message: write_not_allowed
+            ExpiryOutOfRange:
+              summary: the lifetime is outside 1-365 days
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: expires_in_days
+                    message: out_of_range
+                    value: '400'
+            NameInUse:
+              summary: another active key has this name
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: name
+                    message: already_exists
+                    value: deploy
+                  details:
+                    message: an active api key with this name already exists
+            IncorrectPassword:
+              summary: the password is wrong
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: password
+                    message: incorrect_password
+            InvalidBody: *id002
+    V2AccountApiKeyLimitConflict:
+      description: 'The administrator has the maximum number of keys: `data.type` `max_keys_reached`, the limit in `data.details.limit`. Delete a key first.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MaxKeysReached:
+              summary: the limit of keys is reached
+              value:
+                code: 409
+                message: You have reached the maximum number of API keys
+                data:
+                  type: max_keys_reached
+                  details:
+                    limit: 5
+    V2AccountApiKeyRevokeInvalid:
+      description: 'The key is not revoked. `data.type` `validation_error` with `data.errors[]` codes: `revoked`: `required`, `invalid_format` (only `true` is accepted: a key cannot be restored); any other field: `unknown_field`. An invalid key id or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            RevokedRequired:
+              summary: nothing to change
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: revoked
+                    message: required
+            RestoreRefused:
+              summary: a key cannot be restored
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: revoked
+                    message: invalid_format
+                    value: 'false'
+            InvalidKeyId: &id007
+              summary: the key id in the path is not a UUID
+              value:
+                code: 400
+                message: invalid api key id
+                data:
+                  type: bad_request
+            InvalidBody: *id002
+    V2AccountApiKeyDeleteInvalid:
+      description: 'The route takes no body: any field is `unknown_field`. An invalid key id or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownField: *id006
+            InvalidKeyId: *id007
+            InvalidBody: *id002
+    V2AccountApiKeyActiveConflict:
+      description: 'The key is still valid: `data.type` `key_active`. Revoke it first.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            KeyActive:
+              summary: the key is still valid
+              value:
+                code: 409
+                message: revoke the api key before removing it
+                data:
+                  type: key_active

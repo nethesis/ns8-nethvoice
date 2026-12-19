@@ -1,0 +1,62 @@
+{
+  "about": [
+    "Intent of the REST API v2 routes of the admins section (api-v2/routes/admins.php), keyed METHOD /v2/pattern; same rules as routes.json.",
+    "Every v2 route is domain_only: the REST API v2 serves only the new UI, which never accepts local accounts."
+  ],
+  "routes": {
+    "GET /v2/admins": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": [
+        "ui:admin-control"
+      ],
+      "reason": "Lists the NethVoice administrator and the users granted access with their permissions; it decides who manages the PBX.",
+      "domain_only": true
+    },
+    "GET /v2/admins/candidates": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": [
+        "ui:admin-control"
+      ],
+      "reason": "Searches the users of the user domain that can be granted access: only the NethVoice administrator grants access.",
+      "domain_only": true
+    },
+    "POST /v2/admins": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": [
+        "ui:admin-control"
+      ],
+      "reason": "Grants access to a user of the user domain, or creates it, in the administrators file: only the NethVoice administrator grants access.",
+      "domain_only": true
+    },
+    "PUT /v2/admins/{username}": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": [
+        "ui:admin-control"
+      ],
+      "reason": "Replaces the access of a granted user in the administrators file: only the NethVoice administrator grants access.",
+      "domain_only": true
+    },
+    "DELETE /v2/admins/{username}": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": [
+        "ui:admin-control"
+      ],
+      "reason": "Revokes the access of a granted user, its sessions and API keys.",
+      "domain_only": true
+    },
+    "DELETE /v2/admins/{username}/two-factor": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": [
+        "ui:admin-control"
+      ],
+      "reason": "Resets the two-factor authentication of a granted user who lost the device.",
+      "domain_only": true
+    }
+  }
+}

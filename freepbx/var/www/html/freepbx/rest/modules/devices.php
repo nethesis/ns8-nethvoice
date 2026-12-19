@@ -26,6 +26,8 @@ require_once(__DIR__. '/../lib/modelRetrieve.php');
 require_once(__DIR__. '/../../admin/modules/core/functions.inc.php');
 include_once(__DIR__. '/../lib/gateway/functions.inc.php');
 include_once(__DIR__. '/../lib/libExtensions.php');
+include_once(__DIR__. '/../lib/libSecurity.php');
+include_once(__DIR__. '/../lib/libGateways.php');
 
 /*
 *  Launch a scan: POST/devices/scan
@@ -50,52 +52,7 @@ $app->get('/devices/{mac}/brand', function (Request $request, Response $response
 
 $app->get('/devices/gateways/list/{id}', function (Request $request, Response $response, $args) {
     try {
-        $route = $request->getAttribute('route');
-        $id = $route->getArgument('id');
-        $gateways = array();
-
-        // Retrieve configured gateways
-        $query = 'SELECT `gateway_config`.*,'.
-          ' `gateway_config`.model_id AS model,'.
-          ' `gateway_models`.manufacturer'.
-          ' FROM `gateway_config`'.
-          ' LEFT JOIN `gateway_models` ON `gateway_models`.id = `gateway_config`.model_id';
-        $res = sql($query, "getAll", \PDO::FETCH_ASSOC);
-
-        if ($res) {
-            foreach ($res as $gateway) {
-                $gateway['isConfigured'] = true;
-
-            // Add trunks info
-            $trunksMeta = array(
-              'fxo' => array('`gateway_config_fxo`.trunk AS linked_trunk', '`gateway_config_fxo`.number'),
-              'fxs' => array('`gateway_config_fxs`.extension AS linked_extension'),
-              'pri' => array('`gateway_config_pri`.trunk AS linked_trunk'),
-              'isdn' => array('`gateway_config_isdn`.trunk AS name', '`gateway_config_isdn`.protocol AS type'),
-            );
-
-                foreach ($trunksMeta as $trunkPrefix=>$trunkAttr) {
-                    $sql = 'SELECT '. implode(',', $trunksMeta[$trunkPrefix]).
-                           ' FROM `gateway_config`'.
-                           ' JOIN `gateway_config_'. $trunkPrefix. '` ON `gateway_config_'. $trunkPrefix. '`.config_id = `gateway_config`.id'.
-                           ' WHERE `gateway_config`.mac = "' . $gateway['mac'] . '"';
-                    $obj = sql($sql, "getAll", \PDO::FETCH_ASSOC);
-
-                    if ($obj) {
-                        $gateway['trunks_'. $trunkPrefix] = $obj;
-                    }
-                }
-
-                $gateway['isConnected'] = array_key_exists($gateway['mac'], $gateways);
-
-            // Merge results in list
-            $gateways[$gateway['mac']] = $gateway['isConnected'] ?
-              array_merge($gateways[$gateway['mac']], $gateway) :
-              $gateway;
-            }
-        }
-
-        return jsonResponse($response, array_values($gateways), 200);
+        return jsonResponse($response, gatewaysList(), 200);
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);
@@ -206,6 +163,9 @@ $app->get('/devices/phones/list', function (Request $request, Response $response
             );
             $res[] = $phone;
         }
+        if (!nethvoiceRequestIsSuperadmin($request)) {
+            $res = nethvoiceWithoutLineSecrets($res);
+        }
         return jsonResponse($response, $res,200);
     } catch (Exception $e) {
         error_log($e->getMessage());
@@ -250,19 +210,7 @@ $app->get('/devices/phones/manufacturers', function (Request $request, Response 
 });
 
 $app->get('/devices/gateways/manufacturers', function (Request $request, Response $response, $args) {
-    $dbh = FreePBX::Database();
-    $sql = "SELECT * FROM gateway_models";
-    $models = $dbh->sql($sql, "getAll", \PDO::FETCH_ASSOC);
-    $res=array();
-    foreach ($models as $model) {
-        if (!array_key_exists($model['manufacturer'], $res)) {
-            $res[$model['manufacturer']] = array();
-        }
-        $model['proxy'] = 'sip:'.$_ENV['PROXY_IP'].':'.$_ENV['PROXY_PORT'].';lr';
-        $model['ipv4_green'] = $_ENV['NETHVOICE_HOST'];
-        array_push($res[$model['manufacturer']], $model);
-    }
-    return jsonResponse($response, $res, 200);
+    return jsonResponse($response, gatewayModelsByManufacturer(), 200);
 });
 
 $app->post('/devices/phones/reload/{extension:[0-9]+}', function (Request $request, Response $response, $args) {
@@ -320,7 +268,16 @@ $app->post('/devices/gateways', function (Request $request, Response $response, 
     $result = array('status' => false, 'errors' => array('Unable to save gateway'));
     try {
         $params = $request->getParsedBody();
-        $result = addEditGateway($params);
+        $controls = false;
+        if (is_array($params)) {
+            array_walk_recursive($params, function ($value) use (&$controls) {
+                $controls = $controls || (is_string($value) && preg_match('/[\x00-\x1F\x7F]/', $value) === 1);
+            });
+        }
+        if ($controls && !nethvoiceRequestIsSuperadmin($request)) {
+            return jsonResponse($response, array('status' => false, 'errors' => array('Invalid control character'), 'warnings' => array(), 'infos' => array()), 400);
+        }
+        $result = addEditGateway($params, !nethvoiceRequestIsSuperadmin($request));
         if ($result['status']) {
             return jsonResponse($response, $result,200);
         }
@@ -330,6 +287,34 @@ $app->post('/devices/gateways', function (Request $request, Response $response, 
     } catch (Throwable $e) {
         error_log($e->getMessage());
         return jsonResponse($response, $result,500);
+    }
+});
+
+$app->put('/devices/gateways/{id}', function (Request $request, Response $response, $args) {
+    $result = array('status' => false, 'errors' => array('Unable to save gateway'));
+    try {
+        $id = $request->getAttribute('route')->getArgument('id');
+        if (preg_match('/^[0-9]+$/D', (string) $id) !== 1) {
+            return jsonResponse($response, array('status' => false, 'errors' => array('Gateway configuration not found'), 'warnings' => array(), 'infos' => array()), 404);
+        }
+        $params = $request->getParsedBody();
+        if (!is_array($params)) {
+            return jsonResponse($response, array('status' => false, 'errors' => array('Invalid gateway configuration'), 'warnings' => array(), 'infos' => array()), 400);
+        }
+        $controls = false;
+        array_walk_recursive($params, function ($value) use (&$controls) {
+            $controls = $controls || (is_string($value) && preg_match('/[\x00-\x1F\x7F]/', $value) === 1);
+        });
+        if ($controls) {
+            return jsonResponse($response, array('status' => false, 'errors' => array('Invalid control character'), 'warnings' => array(), 'infos' => array()), 400);
+        }
+        $result = updateGateway($id, $params, !nethvoiceRequestIsSuperadmin($request));
+        $httpStatus = $result['status'] ? 200 : ($result['http_status'] ?? 500);
+        unset($result['http_status']);
+        return jsonResponse($response, $result, $httpStatus);
+    } catch (Throwable $e) {
+        error_log($e->getMessage());
+        return jsonResponse($response, $result, 500);
     }
 });
 
@@ -368,33 +353,9 @@ $app->delete('/devices/gateways/{id}', function (Request $request, Response $res
     try {
         $route = $request->getAttribute('route');
         $id = $route->getArgument('id');
-        $sql = "SELECT `name`,`mac` FROM `gateway_config` WHERE `id` = ?";
-        $sth = FreePBX::Database()->prepare($sql);
-        $sth->execute(array($id));
-        $res = $sth->fetch(\PDO::FETCH_ASSOC);
-        if ($res === false) {
+        if (gatewayDelete($id) === false) {
             return jsonResponse($response, array('status' => 'Gateway configuration not found'), 404);
         }
-        system("php /var/www/html/freepbx/rest/lib/tftpDeleteConfig.php ".escapeshellarg($res['name'])." ".escapeshellarg($res['mac']), $ret);
-        if ($ret !== 0) {
-            throw new RuntimeException('Unable to delete gateway provisioning files');
-        }
-        //get all trunks for this gateway
-        $sql = "SELECT `trunk` FROM `gateway_config_fxo` WHERE `config_id` = ? UNION SELECT `physical_extension` FROM `gateway_config_fxs` WHERE `config_id` = ? UNION SELECT `trunk` FROM `gateway_config_isdn` WHERE `config_id` = ? UNION SELECT `trunk` FROM `gateway_config_pri` WHERE `config_id` = ?";
-        $sth = FreePBX::Database()->prepare($sql);
-        $sth->execute(array($id,$id,$id,$id));
-        while ($row = $sth->fetch(\PDO::FETCH_ASSOC)) {
-            \FreePBX::Core()->deleteTrunk($row['trunk']);
-	    \FreePBX::Core()->deleteTrunkDialRulesByID($row['trunk']);
-	    $routing = new \FreePBX\modules\Core\Components\Outboundrouting();
-	    $routing->deleteTrunkRouteById($row['trunk']);
-            deletePhysicalExtension($row['trunk']);
-            deleteExtension($row['trunk']);
-        }
-
-        $sql = "DELETE IGNORE FROM `gateway_config` WHERE `id` = ?";
-        $sth = FreePBX::Database()->prepare($sql);
-        $sth->execute(array($id));
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
         return jsonResponse($response, array('status' => true), 200);
     } catch (Throwable $e) {

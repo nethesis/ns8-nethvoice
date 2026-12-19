@@ -156,8 +156,9 @@ def apply(*, transcription_only=False):
     if historical_postgresql is None:
         historical_postgresql = has_transcription_history(env)
     postgresql = historical_postgresql or flags[2]
-    needed = agents or transcription
     passwords = agent.read_envfile('passwords.env')
+    # Text to speech in the CTI needs only the Satellite API and the Deepgram key.
+    needed = agents or transcription or bool(passwords.get('DEEPGRAM_API_KEY'))
     if agents:
         try:
             allocate_agent_ports(env)

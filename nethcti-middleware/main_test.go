@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"mime/multipart"
 	"net"
 	"net/http"
@@ -1393,3 +1394,66 @@ func TestRouterLogsKeepPathParametersOut(t *testing.T) {
 		}
 	}
 }
+
+// ** Text to speech Tests **
+
+// TestTTSRoutesRequireCTI checks that text to speech needs the CTI permission
+// too, and that the message text does not end up in the log.
+func TestTTSRoutesRequireCTI(t *testing.T) {
+	previousSecret := configuration.Config.Secret_jwt
+	configuration.Config.Secret_jwt = "test-tts-secret"
+	middleware.ResetJWTMiddleware()
+	previousLogger := logs.Logs
+	var logBuffer bytes.Buffer
+	logs.Logs = log.New(&logBuffer, "", 0)
+	t.Cleanup(func() {
+		configuration.Config.Secret_jwt = previousSecret
+		middleware.ResetJWTMiddleware()
+		logs.Logs = previousLogger
+	})
+
+	store.UserSessionInit()
+	profilesJSON := `{
+		"cti_off": {"id": "cti_off", "name": "CTI off", "macro_permissions": {
+			"nethvoice_cti": {"value": false, "permissions": [{"id": "1", "name": "text_to_speech", "value": true}]}
+		}},
+		"cti_on": {"id": "cti_on", "name": "CTI on", "macro_permissions": {
+			"nethvoice_cti": {"value": true, "permissions": [{"id": "1", "name": "text_to_speech", "value": true}]}
+		}}
+	}`
+	usersJSON := `{"ctioff": {"profile_id": "cti_off"}, "ction": {"profile_id": "cti_on"}}`
+	if err := store.InitProfiles(writeTempFileForTest(t, "profiles.json", profilesJSON), writeTempFileForTest(t, "users.json", usersJSON)); err != nil {
+		t.Fatalf("InitProfiles failed: %v", err)
+	}
+
+	router := createRouter()
+	for username, expected := range map[string]int{"ctioff": http.StatusForbidden, "ction": http.StatusBadRequest} {
+		store.UserSessions[username] = &models.UserSession{Username: username}
+		token, err := generateTestJWTWithCapabilities(username)
+		assert.NoError(t, err)
+		store.UserSessions[username].JWTTokens = []string{token}
+
+		// No voice: a user allowed to generate gets a validation error
+		req, _ := http.NewRequest("POST", "/tts/generate", strings.NewReader(`{"text":"Private greeting"}`))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		assert.Equal(t, expected, w.Code, username+": "+w.Body.String())
+
+		req, _ = http.NewRequest("GET", "/tts/voices", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		w = httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if username == "ctioff" {
+			assert.Equal(t, http.StatusForbidden, w.Code, username)
+		} else {
+			assert.NotEqual(t, http.StatusForbidden, w.Code, username)
+		}
+	}
+
+	assert.Contains(t, logBuffer.String(), "POST /tts/generate")
+	assert.NotContains(t, logBuffer.String(), "Private greeting")
+}
+
+// ** End of Text to speech Tests **

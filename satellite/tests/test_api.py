@@ -624,6 +624,16 @@ class TestGetSpeech:
         assert models
         assert all(model.endswith("-it") for model in models)
 
+    def test_get_models_reports_tts_availability(self, client):
+        with patch("api.DEEPGRAM_API_KEY", "key"):
+            response = client.get("/api/get_models")
+        assert response.status_code == 200
+        assert response.json()["tts_available"] is True
+
+        with patch("api.DEEPGRAM_API_KEY", ""):
+            response = client.get("/api/get_models")
+        assert response.json()["tts_available"] is False
+
     def test_get_models_auth_enabled_requires_token(self, client):
         with patch.dict(os.environ, {"API_TOKEN": "secret"}):
             response = client.get("/api/get_models")

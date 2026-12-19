@@ -239,6 +239,9 @@ function getCTIPermissionProfiles($profileId=false, $minified=false, $printnull=
             $sql = 'SELECT `macro_permission_id` FROM `rest_cti_profiles_macro_permissions` WHERE `profile_id` = '.$id;
             $profile_macro_permissions = $dbh->sql($sql,"getAll",\PDO::FETCH_COLUMN);
             $results[$id] = array('id' => $id, 'name' => $profile['name'], 'macro_permissions' => array());
+            // Permissions enabled for this profile, read once for all its macro permissions.
+            $sql = 'SELECT `permission_id` FROM `rest_cti_profiles_permissions` WHERE `profile_id` = '.$id;
+            $enabled_permissions = $dbh->sql($sql,"getAll",\PDO::FETCH_COLUMN);
             foreach ($macro_permissions as $macro_permission) {
                 // Write macro permission name
                 $results[$id]['macro_permissions'][$macro_permission['name']] = array();
@@ -255,9 +258,6 @@ function getCTIPermissionProfiles($profileId=false, $minified=false, $printnull=
 		    $results[$id]['macro_permissions'][$macro_permission['name']]['description'] = $macro_permission['description'];
                 }
                 // write permissions in this macro permission
-                $sql = 'SELECT `permission_id` FROM `rest_cti_profiles_permissions` WHERE `profile_id` = '.$id;
-                $enabled_permissions = $dbh->sql($sql,"getAll",\PDO::FETCH_COLUMN);
-
                 foreach ($macro_permissions_permissions[$macro_permission['id']] as $macro_permissions_permission) {
                     $results[$id]['macro_permissions'][$macro_permission['name']]['permissions'][$macro_permissions_permission] = $permissions[$macro_permissions_permission];
                     if (in_array($macro_permissions_permission, $enabled_permissions)) {
@@ -467,6 +467,10 @@ function postCTIProfile($profile, $id=false){
             //Get id
             $sql = 'SELECT LAST_INSERT_ID()';
             $id = $dbh->sql($sql,"getOne");
+        } elseif (isset($profile['name'])) {
+            $sql = 'UPDATE `rest_cti_profiles` SET `name` = ? WHERE `id` = ?';
+            $sth = $dbh->prepare($sql);
+            $sth->execute(array($profile['name'], $id));
         }
 
         $profile['id'] = $id;
@@ -653,7 +657,7 @@ function setCustomContextPermissions($profile){
     // Get context data
     $context = customcontexts_customcontexts_get($context_name);
     // Set permissions
-    customcontexts_customcontexts_edit($context[0],$context[0],$context[1],$context[2],$context[3],$context[4],$context[5],$context[6]);
+    customcontexts_customcontexts_edit($context[0],$context[0],addslashes($context[1]),$context[2],$context[3],$context[4],$context[5],$context[6]);
     uasort($context_permissions,'context_permission_compare');
     customcontexts_customcontexts_editincludes($context[0],$context_permissions,$context[0]);
 }

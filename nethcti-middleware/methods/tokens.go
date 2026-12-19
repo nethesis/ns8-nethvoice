@@ -23,12 +23,7 @@ import (
 // has been revoked) while issuing a token.
 var errSessionNotFound = errors.New("user session not found")
 
-var allowedIntegrationAudiences = map[string]struct{}{
-	"phone-island": {},
-	"mobile-app":   {},
-	"nethlink":     {},
-	"chat-island":  {},
-}
+var allowedIntegrationAudiences = store.IntegrationAudiences
 
 // -----------------------------------------------------------------------------
 // LEGACY COMPATIBILITY SECTION
@@ -237,6 +232,7 @@ func revokeSessionIntegrationTokens(username string, audience string) error {
 			filtered = append(filtered, token)
 		}
 		userSession.JWTTokens = filtered
+		delete(userSession.IntegrationLastUsed, audience)
 	})
 	return store.SaveSessions()
 }

@@ -1,0 +1,130 @@
+{
+  "about": [
+    "Intent of the REST API v2 routes of the routes section (api-v2/routes/routes.php), keyed METHOD /v2/pattern; same rules as routes.json.",
+    "Every v2 route is domain_only: the REST API v2 serves only the new UI, which never accepts local accounts."
+  ],
+  "routes": {
+    "GET /v2/outbound-routes": {
+      "intent": "lookup",
+      "callers": [
+        "ui:routes",
+        "ui:trunks",
+        "ui:setup",
+        "ui:settings"
+      ],
+      "reason": "Outbound routes with their trunks, read by several screens.",
+      "domain_only": true
+    },
+    "GET /v2/outbound-routes/templates": {
+      "intent": "lookup",
+      "callers": [
+        "ui:routes",
+        "ui:setup",
+        "ui:settings",
+        "ui:phones"
+      ],
+      "reason": "Countries with default outbound routes and the trunks they can use; the countries are also offered by the settings and phones screens.",
+      "domain_only": true
+    },
+    "POST /v2/outbound-routes/defaults": {
+      "intent": "routes",
+      "callers": [
+        "ui:routes",
+        "ui:setup"
+      ],
+      "reason": "Creates the default outbound routes of a country when there are no outbound routes.",
+      "domain_only": true
+    },
+    "PUT /v2/outbound-routes/defaults": {
+      "intent": "routes",
+      "callers": [
+        "ui:setup"
+      ],
+      "reason": "Replaces the outbound routes with the default routes of a country, keeping the trunks of each kind; modified routes are replaced only on request.",
+      "domain_only": true
+    },
+    "PUT /v2/outbound-routes/{id}/trunks": {
+      "intent": "routes",
+      "callers": [
+        "ui:routes",
+        "ui:setup"
+      ],
+      "reason": "Replaces the trunks of one outbound route.",
+      "domain_only": true
+    },
+    "GET /v2/inbound-routes": {
+      "intent": "lookup",
+      "callers": [
+        "ui:routes",
+        "ui:trunks",
+        "ui:setup"
+      ],
+      "reason": "Inbound routes with the descriptions of their destinations, read by several screens.",
+      "domain_only": true
+    },
+    "DELETE /v2/inbound-routes": {
+      "intent": "routes",
+      "callers": [
+        "ui:routes"
+      ],
+      "reason": "Deletes the inbound route of a number and caller id, with its visual plan layout.",
+      "domain_only": true
+    },
+    "GET /v2/visual-plan": {
+      "intent": "routes",
+      "callers": [
+        "ui:routes",
+        "ui:setup"
+      ],
+      "reason": "Reads the call flow objects shown by the visual plan.",
+      "domain_only": true
+    },
+    "POST /v2/visual-plan/changes": {
+      "intent": "routes",
+      "callers": [
+        "ui:routes",
+        "ui:setup"
+      ],
+      "reason": "Creates and changes inbound routes, queues, IVRs, time conditions and the other call flow objects of the visual plan, then reloads the dialplan: everything the routes section offers, so the writable routes section is enough.",
+      "domain_only": true
+    },
+    "PUT /v2/visual-plan/layout": {
+      "intent": "routes",
+      "callers": [
+        "ui:routes",
+        "ui:setup"
+      ],
+      "reason": "Saves the canvas layout of an inbound route from the editable visual plan, for the writable routes section.",
+      "domain_only": true
+    },
+    "POST /v2/recordings": {
+      "intent": "routes",
+      "callers": [
+        "ui:routes",
+        "ui:setup"
+      ],
+      "reason": "Uploads a system recording for an IVR or an announcement of the editable visual plan, for the writable routes section.",
+      "domain_only": true
+    },
+    "GET /v2/settings/language": {
+      "intent": "lookup",
+      "callers": [
+        "ui:routes",
+        "ui:phones",
+        "ui:setup",
+        "ui:settings"
+      ],
+      "reason": "Default and available PBX languages, read by several screens.",
+      "domain_only": true
+    },
+    "POST /v2/freepbx-sessions": {
+      "intent": "superadmin",
+      "callers": [
+        "ui:routes"
+      ],
+      "reason": "Opens a FreePBX GUI session for the advanced pages, which gives full access to the PBX.",
+      "session_only": true,
+      "domain_only": true
+    }
+  }
+}

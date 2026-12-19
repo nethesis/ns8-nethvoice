@@ -110,6 +110,149 @@ if ((int)$db->query($sql)->fetchColumn() === 0) {
 	$db->exec('ALTER TABLE `roomsdb`.`room_groups` ADD UNIQUE KEY `unique_fias_guest_group_number` (`fias_guest_group_number`)');
 }
 
+$sql = "SELECT COUNT(*)
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = 'asterisk' AND TABLE_NAME = 'rest_cti_profiles_paramurl'
+          AND COLUMN_NAME = 'name'";
+if ((int)$db->query($sql)->fetchColumn() === 0) {
+	$db->exec("ALTER TABLE `asterisk`.`rest_cti_profiles_paramurl` ADD COLUMN `name` varchar(50) NOT NULL DEFAULT '' AFTER `only_queues`");
+}
+require_once '/var/www/html/freepbx/rest/lib/libParamUrls.php';
+nethvoiceFillParamUrlNames($db);
+
+$sql = "SELECT COUNT(*)
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = 'asterisk' AND TABLE_NAME = 'rest_cti_streaming'
+          AND COLUMN_NAME = 'guard_addresses'";
+if ((int)$db->query($sql)->fetchColumn() === 0) {
+	$db->exec("ALTER TABLE `asterisk`.`rest_cti_streaming` ADD COLUMN `guard_addresses` tinyint(1) NOT NULL DEFAULT '0' AFTER `open`");
+}
+
+$db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_phonebook_imports` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `created_at` int(10) unsigned NOT NULL,
+  `owner` varchar(255) NOT NULL,
+  `filename` varchar(255) DEFAULT NULL,
+  `type` varchar(1024) NOT NULL,
+  `total` int(10) unsigned NOT NULL DEFAULT '0',
+  `imported` int(10) unsigned NOT NULL DEFAULT '0',
+  `skipped` int(10) unsigned NOT NULL DEFAULT '0',
+  `failed` int(10) unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`),
+  KEY `created_at_key` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+$db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_domain_admins` (
+  `username` varchar(190) NOT NULL,
+  `domain` varchar(255) NOT NULL,
+  `created_at` datetime NOT NULL,
+  `synced_at` datetime DEFAULT NULL,
+  `key_issued_at` datetime DEFAULT NULL,
+  `key_used_at` datetime DEFAULT NULL,
+  `two_factor_verified_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+$sql = "SELECT COUNT(*)
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = 'asterisk' AND TABLE_NAME = 'rest_domain_admins'
+          AND COLUMN_NAME = 'key_issued_at'";
+if ((int)$db->query($sql)->fetchColumn() === 0) {
+	$db->exec("ALTER TABLE `asterisk`.`rest_domain_admins` ADD COLUMN `key_issued_at` datetime DEFAULT NULL AFTER `synced_at`");
+}
+
+// When the current key of the session was issued with a verified second factor (NULL: password only)
+$sql = "SELECT COUNT(*)
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = 'asterisk' AND TABLE_NAME = 'rest_domain_admins'
+          AND COLUMN_NAME = 'two_factor_verified_at'";
+if ((int)$db->query($sql)->fetchColumn() === 0) {
+	$db->exec("ALTER TABLE `asterisk`.`rest_domain_admins` ADD COLUMN `two_factor_verified_at` datetime DEFAULT NULL AFTER `key_issued_at`");
+}
+
+// Last use of the session key, saved at most every few minutes (NULL: not used since the sign-in)
+$sql = "SELECT COUNT(*)
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = 'asterisk' AND TABLE_NAME = 'rest_domain_admins'
+          AND COLUMN_NAME = 'key_used_at'";
+if ((int)$db->query($sql)->fetchColumn() === 0) {
+	$db->exec("ALTER TABLE `asterisk`.`rest_domain_admins` ADD COLUMN `key_used_at` datetime DEFAULT NULL AFTER `key_issued_at`");
+}
+
+$db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_api_keys` (
+  `id` char(36) NOT NULL,
+  `username` varchar(190) NOT NULL,
+  `name` varchar(255) NOT NULL,
+  `key_public` varchar(64) NOT NULL,
+  `key_secret_sha256` varchar(161) NOT NULL,
+  `mode` enum('read','write') NOT NULL,
+  `expires_at` datetime NOT NULL,
+  `last_used_at` datetime DEFAULT NULL,
+  `last_used_ip` varchar(64) DEFAULT NULL,
+  `revoked_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `key_public` (`key_public`),
+  KEY `username` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+$db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_api_key_audit` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `api_key_id` char(36) DEFAULT NULL,
+  `username` varchar(190) DEFAULT NULL,
+  `event` varchar(32) NOT NULL,
+  `reason` varchar(32) DEFAULT NULL,
+  `key_name` varchar(255) DEFAULT NULL,
+  `key_mode` varchar(10) DEFAULT NULL,
+  `ip` varchar(64) DEFAULT NULL,
+  `method` varchar(10) DEFAULT NULL,
+  `path` text,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `username_created` (`username`, `created_at`),
+  KEY `key_created` (`api_key_id`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+$db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_admin_avatars` (
+  `username` varchar(190) NOT NULL,
+  `mime` varchar(16) NOT NULL,
+  `image` mediumblob NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+$db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_cti_domain_groups` (
+  `domain_id` varchar(190) NOT NULL,
+  `domain_name` varchar(190) NOT NULL,
+  `group_id` int(10) unsigned DEFAULT NULL,
+  `state` varchar(16) NOT NULL,
+  `members` mediumtext NOT NULL,
+  `created_at` datetime NOT NULL,
+  `synced_at` datetime NOT NULL,
+  PRIMARY KEY (`domain_id`),
+  KEY `group_id` (`group_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+$db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_setup_completion` (
+  `id` tinyint(3) unsigned NOT NULL,
+  `completed_by` varchar(16) NOT NULL,
+  `completed_at` datetime NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+$db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_users_origin` (
+  `username` varchar(190) NOT NULL,
+  `origin` varchar(16) NOT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+$db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_legacy_wizard_usage` (
+  `username` varchar(190) NOT NULL,
+  `used_at` datetime NOT NULL,
+  PRIMARY KEY (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
 # Create hotel cti context if not exist and NETHVOICE_HOTEL environment variable is set
 # check if hotel profile exists
 $sql = 'SELECT id FROM `asterisk`.`rest_cti_profiles` WHERE name = "Hotel"';
@@ -190,6 +333,19 @@ foreach ([
 // (update.php runs on every start and is idempotent) ensures the rename is
 // applied everywhere.
 $stmt = $db->prepare("UPDATE `asterisk`.`rest_cti_permissions` SET `displayname` = 'Transcription and Summary', `description` = 'Calls transcription and summary' WHERE `id` = 5000 AND `displayname` = 'Speech-To-Text'");
+$stmt->execute();
+
+// Add the Text to Speech CTI permission to existing installations, linked to
+// the NethVoice CTI macro permission. Matched by name: the id is assigned by
+// the database because dynamic permissions (queues, groups) may already use
+// the ids after 5000.
+$stmt = $db->prepare("SELECT `id` FROM `asterisk`.`rest_cti_permissions` WHERE `name` = 'text_to_speech'");
+$stmt->execute();
+if ($stmt->fetchColumn() === false) {
+	$stmt = $db->prepare("INSERT INTO `asterisk`.`rest_cti_permissions` (`name`, `displayname`, `description`) VALUES ('text_to_speech', 'Text to Speech', 'Generate announcements and voicemail messages from text')");
+	$stmt->execute();
+}
+$stmt = $db->prepare("INSERT IGNORE INTO `asterisk`.`rest_cti_macro_permissions_permissions` (`macro_permission_id`, `permission_id`) SELECT 12, `id` FROM `asterisk`.`rest_cti_permissions` WHERE `name` = 'text_to_speech'");
 $stmt->execute();
 
 // Update outbound routes notification_on field

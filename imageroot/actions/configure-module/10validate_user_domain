@@ -10,6 +10,7 @@ import sys
 import os
 import re
 import agent
+import nethvoice_user_domain
 from agent.ldapproxy import Ldapproxy
 
 agent.set_weight(os.path.basename(__file__), 0) # Validation step, no task progress at all
@@ -32,4 +33,13 @@ if not 'host' in domparams or domparams['host'] == '' or \
    not 'base_dn' in domparams or domparams['base_dn'] == '':
 	agent.set_status('validation-failed')
 	json.dump([{'field':'domain', 'parameter':'domparams','value': domparams, 'error':'nbdomain_pattern'}], fp=sys.stdout)
+	sys.exit(2)
+
+# A user domain belongs to one NethVoice instance: refuse a domain already
+# used by another instance, unless this instance keeps its current domain
+# (restore runs configure-module after restoring USER_DOMAIN)
+current = os.getenv('USER_DOMAIN', '')
+if nethvoice_user_domain.conflicts(domain, current, nethvoice_user_domain.in_use(os.environ['MODULE_ID'])):
+	agent.set_status('validation-failed')
+	json.dump(nethvoice_user_domain.validation(domain), fp=sys.stdout)
 	sys.exit(2)

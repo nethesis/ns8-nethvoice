@@ -48,14 +48,15 @@ export const DeviceMenu: React.FC<DeviceMenuProps> = ({
         <>
           <div
             className={classNames(
-              'relative text-left cursor-pointer px-5 py-2 text-sm flex items-center gap-3 w-full text-dropdownText dark:text-dropdownTextDark',
+              'relative text-left cursor-pointer px-4 py-2 text-sm flex items-center gap-2 w-full text-dropdownText dark:text-dropdownTextDark hover:text-gray-900 dark:hover:text-gray-50',
             )}
             onMouseEnter={() => setDeviceMenuOpen(true)}
             onMouseLeave={() => setDeviceMenuOpen(false)}
           >
             <FontAwesomeIcon
               icon={getDeviceIcon(mainDeviceType)}
-              className='ml-[-0.2rem] h-4 w-4 flex justify-center'
+              className='h-5 w-5 shrink-0'
+              aria-hidden='true'
             />
             <span className='text-sm font-normal'>{t('TopBar.Main device')}</span>
             <FontAwesomeIcon icon={faAngleRight} className='ml-auto h-4 w-4 flex justify-center' />
@@ -71,7 +72,7 @@ export const DeviceMenu: React.FC<DeviceMenuProps> = ({
             leaveTo='opacity-0 translate-y-1'
           >
             <PopoverPanel
-              className='absolute sm:mr-[4.788rem] sm:-mt-10 right-0 z-10 w-screen max-w-xs sm:-translate-x-1/2 transform px-0.5 sm:px-1 xs:mr-[6rem]'
+              className='absolute sm:-mt-10 right-0 sm:right-full sm:-mr-1 z-10 w-screen max-w-xs transform px-0.5 sm:px-1 xs:mr-[calc(6rem*var(--density))] whitespace-normal'
               onMouseEnter={() => setDeviceMenuOpen(true)}
               onMouseLeave={() => setDeviceMenuOpen(false)}
             >

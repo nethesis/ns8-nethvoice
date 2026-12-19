@@ -1,0 +1,62 @@
+{
+  "about": [
+    "Request-level checks of the REST API v2 routes of the shell section; same format as the rest entries of scenarios.json."
+  ],
+  "rest": [
+    {
+      "name": "the local admin of the previous wizard is not a user of the new UI",
+      "as": "admin",
+      "method": "GET",
+      "path": "/v2/me",
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: invalid user"
+      ]
+    },
+    {
+      "name": "a read-only administrator reads itself through v2",
+      "as": "readall",
+      "method": "GET",
+      "path": "/v2/me",
+      "expect": 200
+    },
+    {
+      "name": "an API key cannot read the signed-in administrator through v2",
+      "as": "bossreadkey",
+      "method": "GET",
+      "path": "/v2/me",
+      "expect": 403
+    },
+    {
+      "name": "a read-only administrator signs out through v2",
+      "as": "readall",
+      "method": "DELETE",
+      "path": "/v2/sessions/current",
+      "expect": 200
+    },
+    {
+      "name": "an API key cannot sign out through v2",
+      "as": "bosswritekey",
+      "method": "DELETE",
+      "path": "/v2/sessions/current",
+      "expect": 403
+    },
+    {
+      "name": "a read-only administrator opens the administrator phone through v2",
+      "as": "readall",
+      "method": "POST",
+      "path": "/v2/admin-phone/sessions",
+      "expect": 200
+    },
+    {
+      "name": "the local admin of the previous wizard cannot open the administrator phone through v2",
+      "as": "admin",
+      "method": "POST",
+      "path": "/v2/admin-phone/sessions",
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: invalid user"
+      ]
+    }
+  ]
+}

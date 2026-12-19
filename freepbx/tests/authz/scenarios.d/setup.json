@@ -1,0 +1,65 @@
+{
+  "about": [
+    "Request-level checks of the REST API v2 routes of the setup section; same format as the rest entries of scenarios.json."
+  ],
+  "rest": [
+    {
+      "name": "a routes administrator reads the setup state through v2",
+      "as": "router",
+      "method": "GET",
+      "path": "/v2/setup",
+      "expect": 200
+    },
+    {
+      "name": "a routes administrator cannot save a setup step through v2",
+      "as": "router",
+      "method": "PUT",
+      "path": "/v2/setup",
+      "body": {
+        "step": 4
+      },
+      "expect": 403
+    },
+    {
+      "name": "a routes administrator cannot save the setup country through v2",
+      "as": "router",
+      "method": "PUT",
+      "path": "/v2/setup/country",
+      "body": {
+        "country": "it"
+      },
+      "expect": 403
+    },
+    {
+      "name": "a routes administrator cannot complete the setup through v2",
+      "as": "router",
+      "method": "POST",
+      "path": "/v2/setup/complete",
+      "expect": 403
+    },
+    {
+      "name": "the superadmin completes the setup through v2",
+      "as": "boss",
+      "method": "POST",
+      "path": "/v2/setup/complete",
+      "expect": 200
+    },
+    {
+      "name": "the local admin of the previous wizard keeps the setup state of v1 only",
+      "as": "admin",
+      "method": "GET",
+      "path": "/v2/setup",
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: invalid user"
+      ]
+    },
+    {
+      "name": "a read API key reads the setup state through v2",
+      "as": "bossreadkey",
+      "method": "GET",
+      "path": "/v2/setup",
+      "expect": 200
+    }
+  ]
+}

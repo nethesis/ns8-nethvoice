@@ -50,6 +50,10 @@
             "description": "Domain where the user accessing NethVoice are stored",
             "type": "string"
         },
+        "admin_user": {
+            "description": "NethVoice administrator: username of a user of user_domain, superadmin of the administration interface at /pbx. Omit it to keep the current value; it can be changed but not cleared once set",
+            "type": "string"
+        },
         "app_brand_id": {
             "description": "Mobile app brand ID used for push proxy",
             "type": "string"

@@ -9,19 +9,28 @@ import json
 import subprocess
 import os
 import sys
+import time
 import agent
+import nethvoice_admin_facts
+import nethvoice_usage_facts
+import nethvoice_registration_facts
+import nethvoice_feature_facts
+import nethvoice_chat_facts
+import nethvoice_integration_facts
 from agent.ldapproxy import Ldapproxy
 
-MARIADB_ROOT_PASSWORD = agent.read_envfile("passwords.env")['MARIADB_ROOT_PASSWORD']
+PASSWORDS = agent.read_envfile("passwords.env")
+MARIADB_ROOT_PASSWORD = PASSWORDS['MARIADB_ROOT_PASSWORD']
 AMPDBNAME = os.environ['AMPDBNAME']
 CDRDBNAME = os.environ['CDRDBNAME']
+SQL_TIMEOUT = 20
 
-def sql_rows(db, query):
+def sql_rows(db, query, timeout=None):
     """Run a -BN SQL query inside the mariadb container and return a list of row strings."""
     result = subprocess.run(
         ["podman", "exec", "mariadb", "mariadb", db,
          "-uroot", f"-p{MARIADB_ROOT_PASSWORD}", "-BN", "-e", query],
-        capture_output=True, text=True, check=True,
+        capture_output=True, text=True, check=True, timeout=timeout,
     )
     return [line for line in result.stdout.splitlines() if line != '']
 
@@ -34,8 +43,10 @@ def safe(label, fn, facts):
 
 def collect_users(facts):
     rows = sql_rows(AMPDBNAME,
-        "SELECT COUNT(*) FROM userman_users WHERE default_extension != 'none';")
+        "SELECT COUNT(*) FROM userman_users WHERE default_extension != 'none' "
+        "UNION ALL SELECT COUNT(*) FROM rest_devices_phones WHERE type = 'mobile';")
     facts['nethvoice_users_count'] = int(rows[0])
+    facts['nethvoice_mobile_users_count'] = int(rows[1])
 
 def collect_telephony(facts):
     rows = sql_rows(AMPDBNAME,
@@ -209,6 +220,198 @@ def collect_env_features(facts):
     facts['nethvoice_alerts_enabled'] = os.getenv('NETHVOICE_ALERTS_ENABLED', 'False') == 'True'
 
 
+def collect_admins(facts):
+    facts.update(nethvoice_admin_facts.summarize(
+        nethvoice_admin_facts.read_file(nethvoice_admin_facts.ADMINS_FILE),
+        nethvoice_admin_facts.read_file(nethvoice_admin_facts.TWO_FACTOR_FILE),
+        os.getenv('NETHVOICE_ADMIN_USER', ''),
+    ))
+
+def collect_admins_activity(facts):
+    rows = sql_rows(AMPDBNAME,
+        "SELECT COUNT(*) FROM rest_domain_admins WHERE key_used_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY "
+        "UNION ALL SELECT COUNT(*) FROM rest_api_keys WHERE revoked_at IS NULL AND expires_at > UTC_TIMESTAMP() "
+        "UNION ALL SELECT COUNT(*) FROM rest_api_keys WHERE revoked_at IS NULL AND expires_at > UTC_TIMESTAMP() AND mode = 'write' "
+        "UNION ALL SELECT COUNT(*) FROM rest_api_keys WHERE last_used_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY;")
+    facts['nethvoice_admins_active_last_30d'] = int(rows[0])
+    facts['nethvoice_api_keys_count'] = int(rows[1])
+    facts['nethvoice_api_keys_by_mode'] = {'read': int(rows[1]) - int(rows[2]), 'write': int(rows[2])}
+    facts['nethvoice_api_keys_used_last_30d'] = int(rows[3])
+
+def collect_legacy_wizard(facts):
+    facts.update(nethvoice_usage_facts.legacy_wizard(
+        sql_rows(AMPDBNAME, nethvoice_usage_facts.LEGACY_WIZARD_QUERY, timeout=SQL_TIMEOUT)))
+
+def collect_setup(facts):
+    facts.update(nethvoice_usage_facts.setup(
+        sql_rows(AMPDBNAME, nethvoice_usage_facts.SETUP_QUERY, timeout=SQL_TIMEOUT)[0]))
+
+def collect_users_by_origin(facts):
+    facts.update(nethvoice_usage_facts.users_by_origin(
+        sql_rows(AMPDBNAME, nethvoice_usage_facts.USERS_ORIGIN_QUERY, timeout=SQL_TIMEOUT),
+        nethvoice_admin_facts.read_file(nethvoice_admin_facts.ADMINS_FILE),
+        os.getenv('NETHVOICE_ADMIN_USER', ''),
+    ))
+
+def collect_rebranding(facts):
+    facts.update(nethvoice_usage_facts.rebranding(os.environ))
+
+def collect_mobile_app(facts):
+    facts.update(nethvoice_usage_facts.mobile_app(
+        sql_rows(AMPDBNAME, nethvoice_usage_facts.mobile_app_query(AMPDBNAME, CDRDBNAME), timeout=SQL_TIMEOUT)))
+
+def collect_trunks_registration(facts):
+    facts.update(nethvoice_registration_facts.trunks_registration(
+        nethvoice_registration_facts.asterisk('pjsip show registrations')))
+
+def collect_physical_phones(facts):
+    rows = sql_rows(AMPDBNAME, nethvoice_registration_facts.PHYSICAL_PHONES_QUERY, timeout=SQL_TIMEOUT)
+    facts.update(nethvoice_registration_facts.physical_phones(
+        rows, nethvoice_registration_facts.asterisk('pjsip show contacts') if rows else ''))
+
+def collect_voice_agents(facts):
+    existing = set(sql_rows(AMPDBNAME, nethvoice_feature_facts.tables_query(nethvoice_feature_facts.VOICE_AGENT_TABLES), timeout=SQL_TIMEOUT))
+    facts.update(nethvoice_feature_facts.voice_agents(
+        os.getenv('VOICE_AGENT_ENABLED', '').lower() == 'true', existing,
+        lambda db, query: sql_rows(db, query, timeout=SQL_TIMEOUT), AMPDBNAME, CDRDBNAME))
+
+def collect_phonebook_sources(facts):
+    facts.update(nethvoice_feature_facts.phonebook_sources(
+        nethvoice_feature_facts.freepbx_output(nethvoice_feature_facts.PHONEBOOK_SOURCE_TYPES_SCRIPT)))
+
+def collect_phonebook_sync(facts):
+    phonebook_db = os.getenv('PHONEBOOK_DB_NAME', 'phonebook')
+    existing = set(sql_rows(AMPDBNAME, nethvoice_feature_facts.tables_query(('sync_status',)), timeout=SQL_TIMEOUT))
+    facts.update(nethvoice_feature_facts.phonebook_sync(
+        existing, lambda db, query: sql_rows(db, query, timeout=SQL_TIMEOUT), phonebook_db))
+
+def collect_db_connections(facts):
+    facts.update(nethvoice_feature_facts.db_connections(lambda db, query: sql_rows(db, query, timeout=SQL_TIMEOUT)))
+
+def collect_card_templates(facts):
+    facts.update(nethvoice_feature_facts.card_templates(
+        nethvoice_feature_facts.freepbx_output(nethvoice_feature_facts.CUSTOM_CARD_TEMPLATES_SCRIPT)))
+
+def collect_door_phones(facts):
+    facts.update(nethvoice_feature_facts.door_phones(lambda db, query: sql_rows(db, query, timeout=SQL_TIMEOUT), AMPDBNAME))
+
+def collect_video_gateway(facts):
+    facts.update(nethvoice_feature_facts.video_gateway(os.environ, nethvoice_feature_facts.service_active('mediamtx.service')))
+
+def collect_chat(facts):
+    enabled = os.getenv('CHAT_ENABLED', 'false').lower() == 'true'
+    facts.update(nethvoice_chat_facts.summarize(enabled, {}))
+    if enabled:
+        facts.update(nethvoice_chat_facts.summarize(True,
+            nethvoice_chat_facts.read_databases(nethvoice_chat_facts.since(time.time()))))
+
+def collect_integration_tokens(facts):
+    facts['nethvoice_integration_tokens_by_type'] = None
+    facts['nethvoice_integration_active_last_30d'] = None
+    facts.update(nethvoice_integration_facts.summarize(nethvoice_integration_facts.read_sessions(), time.time()))
+
+
+# Text to speech of the CTI: the usage is counted by nethcti-middleware in
+# nethcti3.ai_usage (username '' is the whole PBX) and limited by
+# nethcti3.ai_limits. The middleware creates both tables at its first start.
+TTS_FEATURE = "'text_to_speech'"
+CURRENT_MONTH = "DATE_FORMAT(NOW(), '%Y-%m')"
+PREVIOUS_MONTH = "DATE_FORMAT(NOW() - INTERVAL 1 MONTH, '%Y-%m')"
+
+def nethcti3_table_exists(table):
+    rows = sql_rows("nethcti3",
+        "SELECT COUNT(*) FROM information_schema.tables "
+        f"WHERE table_schema = 'nethcti3' AND table_name = '{table}';", timeout=SQL_TIMEOUT)
+    return int(rows[0]) > 0
+
+def collect_tts_users(facts):
+    # Satellite generates speech with the Deepgram API key
+    facts['nethvoice_ai_text_to_speech_available'] = PASSWORDS.get('DEEPGRAM_API_KEY', '') != ''
+    rows = sql_rows(AMPDBNAME,
+        "SELECT COUNT(DISTINCT u.user_id) FROM rest_users u "
+        "JOIN rest_cti_profiles_permissions pp ON pp.profile_id = u.profile_id "
+        "JOIN rest_cti_permissions p ON p.id = pp.permission_id "
+        "WHERE p.name = 'text_to_speech';", timeout=SQL_TIMEOUT)
+    facts['nethvoice_ai_text_to_speech_users_count'] = int(rows[0])
+
+def collect_tts_usage(facts):
+    facts['nethvoice_ai_text_to_speech_characters_current_month'] = 0
+    facts['nethvoice_ai_text_to_speech_characters_previous_month'] = 0
+    facts['nethvoice_ai_text_to_speech_active_users_current_month'] = 0
+    facts['nethvoice_ai_text_to_speech_active_users_previous_month'] = 0
+    if not nethcti3_table_exists('ai_usage'):
+        return
+    rows = sql_rows("nethcti3",
+        f"SELECT IFNULL(SUM(amount), 0) FROM ai_usage WHERE feature = {TTS_FEATURE} "
+        f"AND username = '' AND month = {CURRENT_MONTH} "
+        f"UNION ALL SELECT IFNULL(SUM(amount), 0) FROM ai_usage WHERE feature = {TTS_FEATURE} "
+        f"AND username = '' AND month = {PREVIOUS_MONTH} "
+        f"UNION ALL SELECT COUNT(*) FROM ai_usage WHERE feature = {TTS_FEATURE} "
+        f"AND username != '' AND amount > 0 AND month = {CURRENT_MONTH} "
+        f"UNION ALL SELECT COUNT(*) FROM ai_usage WHERE feature = {TTS_FEATURE} "
+        f"AND username != '' AND amount > 0 AND month = {PREVIOUS_MONTH};", timeout=SQL_TIMEOUT)
+    facts['nethvoice_ai_text_to_speech_characters_current_month'] = int(rows[0])
+    facts['nethvoice_ai_text_to_speech_characters_previous_month'] = int(rows[1])
+    facts['nethvoice_ai_text_to_speech_active_users_current_month'] = int(rows[2])
+    facts['nethvoice_ai_text_to_speech_active_users_previous_month'] = int(rows[3])
+
+def collect_tts_limits(facts):
+    # None: no limit (the default)
+    facts['nethvoice_ai_text_to_speech_monthly_limit'] = None
+    facts['nethvoice_ai_text_to_speech_user_monthly_limit'] = None
+    if not nethcti3_table_exists('ai_limits'):
+        return
+    rows = sql_rows("nethcti3",
+        f"SELECT monthly_limit, user_monthly_limit FROM ai_limits WHERE feature = {TTS_FEATURE};", timeout=SQL_TIMEOUT)
+    if rows:
+        pbx, user = rows[0].split('\t')
+        facts['nethvoice_ai_text_to_speech_monthly_limit'] = None if pbx == 'NULL' else int(pbx)
+        facts['nethvoice_ai_text_to_speech_user_monthly_limit'] = None if user == 'NULL' else int(user)
+
+
+# Transcriptions of calls and voicemail, and their summaries, are saved by
+# Satellite in the transcripts table of its PostgreSQL, which runs only when
+# transcription is enabled or was enabled before.
+TRANSCRIPT_MONTHS = {
+    'current_month': "created_at >= date_trunc('month', now())",
+    'previous_month': "created_at >= date_trunc('month', now()) - interval '1 month' "
+        "AND created_at < date_trunc('month', now())",
+}
+
+def pgsql_rows(query):
+    """Run a query inside the satellite-pgsql container and return a list of row strings."""
+    result = subprocess.run(
+        ["podman", "exec", "satellite-pgsql", "psql", "-At", "-F", "\t",
+         "-U", os.getenv('SATELLITE_PGSQL_USER', 'satellite'),
+         "-d", os.getenv('SATELLITE_PGSQL_DB', 'satellite'), "-c", query],
+        capture_output=True, text=True, check=True, timeout=SQL_TIMEOUT,
+    )
+    return [line for line in result.stdout.splitlines() if line != '']
+
+def collect_transcripts(facts):
+    for month in TRANSCRIPT_MONTHS:
+        facts[f'nethvoice_ai_transcriptions_{month}'] = 0
+        facts[f'nethvoice_ai_transcriptions_failed_{month}'] = 0
+        facts[f'nethvoice_ai_transcribed_minutes_{month}'] = 0
+        facts[f'nethvoice_ai_summaries_{month}'] = 0
+    if not nethvoice_feature_facts.service_active('satellite-pgsql.service'):
+        return
+    if pgsql_rows("SELECT to_regclass('public.transcripts') IS NOT NULL;") != ['t']:
+        return
+    for month, period in TRANSCRIPT_MONTHS.items():
+        # Deleted transcripts count too: they were made in that month
+        rows = pgsql_rows(
+            "SELECT COUNT(*), COUNT(*) FILTER (WHERE state = 'failed'), "
+            "ROUND(COALESCE(SUM(duration_seconds), 0) / 60.0), "
+            "COUNT(*) FILTER (WHERE COALESCE(summary, '') != '') "
+            f"FROM transcripts WHERE {period};")
+        count, failed, minutes, summaries = rows[0].split('\t')
+        facts[f'nethvoice_ai_transcriptions_{month}'] = int(count)
+        facts[f'nethvoice_ai_transcriptions_failed_{month}'] = int(failed)
+        facts[f'nethvoice_ai_transcribed_minutes_{month}'] = int(minutes)
+        facts[f'nethvoice_ai_summaries_{month}'] = int(summaries)
+
+
 def collect_user_domain(facts):
     facts['nethvoice_user_domain_type'] = os.getenv('NETHVOICE_LDAP_SCHEMA', '')
     lp = Ldapproxy()
@@ -235,4 +438,26 @@ safe("physical-devices-by-model", collect_physical_devices_by_model, facts)
 safe("env-features", collect_env_features, facts)
 safe("user-domain", collect_user_domain, facts)
 safe("trunks-by-provider", collect_trunks_by_provider, facts)
+safe("admins", collect_admins, facts)
+safe("admins-activity", collect_admins_activity, facts)
+safe("legacy-wizard", collect_legacy_wizard, facts)
+safe("setup", collect_setup, facts)
+safe("users-by-origin", collect_users_by_origin, facts)
+safe("rebranding", collect_rebranding, facts)
+safe("mobile-app", collect_mobile_app, facts)
+safe("trunks-registration", collect_trunks_registration, facts)
+safe("physical-phones", collect_physical_phones, facts)
+safe("voice-agents", collect_voice_agents, facts)
+safe("phonebook-sources", collect_phonebook_sources, facts)
+safe("phonebook-sync", collect_phonebook_sync, facts)
+safe("db-connections", collect_db_connections, facts)
+safe("card-templates", collect_card_templates, facts)
+safe("door-phones", collect_door_phones, facts)
+safe("video-gateway", collect_video_gateway, facts)
+safe("chat", collect_chat, facts)
+safe("integration-tokens", collect_integration_tokens, facts)
+safe("tts-users", collect_tts_users, facts)
+safe("tts-usage", collect_tts_usage, facts)
+safe("tts-limits", collect_tts_limits, facts)
+safe("transcripts", collect_transcripts, facts)
 json.dump(facts, fp=sys.stdout)

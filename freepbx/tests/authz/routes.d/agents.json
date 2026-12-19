@@ -1,0 +1,216 @@
+{
+  "about": [
+    "Intent of the REST API v2 routes of the agents section (api-v2/routes/agents.php), keyed METHOD /v2/pattern; same rules as routes.json.",
+    "Every v2 route is domain_only: the REST API v2 serves only the new UI, which never accepts local accounts. Every agents route is session_only: the voice agents changes need the Agents CSRF token of the session, so API keys never reach them. While the Agents preview is off every route answers 404."
+  ],
+  "routes": {
+    "GET /v2/agents/access": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Returns the CSRF envelope of the voice agents pages for the signed-in administrator; it answers 404 while the Agents preview is off, so it also tells the UI whether to show the section.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "GET /v2/agents/catalog": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Voice agents catalog: tools, defaults, providers, extensions; tells whether provider keys are available in the environment without returning them.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "GET /v2/agents/destinations": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Extensions and queues an agent can transfer to, filtered and paginated by the agents service.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "GET /v2/agents/profiles": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Voice agents list with drafts and published versions; prompts are configuration of the section.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "POST /v2/agents/profiles": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Creates a voice agent; needs the Agents CSRF token and the section with write access.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "GET /v2/agents/profiles/{id}": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "One voice agent with draft, published version and fallback state.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "PUT /v2/agents/profiles/{id}": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Saves the draft of a voice agent with expected_revision; needs the Agents CSRF token and the section with write access.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "DELETE /v2/agents/profiles/{id}": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Deletes a voice agent with expected_revision; built-in agents and agents in use are refused.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "POST /v2/agents/profiles/{id}/publish": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Publishes the draft of a voice agent to the PBX; needs the Agents CSRF token and the section with write access.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "GET /v2/agents/trunks": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Provider trunks of the voice agents; tells whether keys and webhook secrets are configured, never returns them.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "POST /v2/agents/trunks": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Creates a provider trunk with its API key, SIP password or webhook secret; the secrets are stored encrypted and never returned.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "POST /v2/agents/trunks/models": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Tests provider credentials and lists the models; it is a write because it can send a new API key to the provider, and the key travels in the body only.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "PUT /v2/agents/trunks/{id}": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Changes a provider trunk; an omitted secret keeps the stored one.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "DELETE /v2/agents/trunks/{id}": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Deletes a provider trunk not used by any agent and drops its credentials.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "GET /v2/agents/trunks/{id}/voices": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Voices of the provider of a trunk; the stored key is used server side and never returned.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "POST /v2/agents/trunks/{id}/webhook": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Creates or reuses the OpenAI webhook of a trunk with the stored key and stores its signing secret encrypted.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "POST /v2/agents/sync": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Applies pending voice agents changes to the PBX again.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "GET /v2/agents/runs": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Calls handled by the voice agents, filtered and paginated.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "POST /v2/agents/runs/search": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Searches the calls handled by the voice agents; a POST so that phone numbers stay out of URLs and request logs, a read for the permissions.",
+      "domain_only": true,
+      "session_only": true,
+      "read_access": true
+    },
+    "GET /v2/agents/runs/{id}": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "One call handled by a voice agent with events and the retained transcript.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "GET /v2/agents/runs/{id}/trace": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Trace events of a call handled by a voice agent, paginated by cursor.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "GET /v2/agents/monitoring/summary": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Voice agents monitoring rollups of a period.",
+      "domain_only": true,
+      "session_only": true
+    },
+    "GET /v2/agents/monitoring/health": {
+      "intent": "agents",
+      "callers": [
+        "ui:agents"
+      ],
+      "reason": "Freshness of the voice agents monitoring data.",
+      "domain_only": true,
+      "session_only": true
+    }
+  }
+}
