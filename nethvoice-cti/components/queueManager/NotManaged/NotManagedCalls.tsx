@@ -22,7 +22,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import classNames from 'classnames'
 import { formatDateLoc } from '../../../lib/dateTime'
-import { getQueuesCallsLoadPeriod } from '../../../lib/queuesLib'
+import { DEFAULT_CALLS_SORT_ORDER, getQueuesCallsLoadPeriod } from '../../../lib/queuesLib'
 import { NotManagedCallsFilter } from './NotManagedCallsFilter'
 import { useSelector } from 'react-redux'
 import { RootState } from '../../../store'
@@ -70,6 +70,12 @@ export const NotManagedCalls: FC<NotManagedCallsProps> = ({ className }): JSX.El
     setPageNum(1)
   }
 
+  const [sortOrder, setSortOrder] = useState(DEFAULT_CALLS_SORT_ORDER)
+  const updateSortOrder = (newSortOrder: string) => {
+    setSortOrder(newSortOrder)
+    setPageNum(1)
+  }
+
   const [queueManagerFilter, setQueueManagerFilter]: any = useState([])
   // the filter reads the saved queues after the first render: fetching before that
   // shows a first result that is replaced right away
@@ -99,6 +105,7 @@ export const NotManagedCalls: FC<NotManagedCallsProps> = ({ className }): JSX.El
           selectedQueues,
           numHours,
           pageSize,
+          sortOrder,
         )
 
         res.rows = res.rows.map((call: any) => {
@@ -184,6 +191,7 @@ export const NotManagedCalls: FC<NotManagedCallsProps> = ({ className }): JSX.El
     pageSize,
     textFilter,
     outcomeFilter,
+    sortOrder,
     queueManagerFilter,
     authStore?.username,
   ])
@@ -312,6 +320,7 @@ export const NotManagedCalls: FC<NotManagedCallsProps> = ({ className }): JSX.El
           resetTrigger={resetFiltersTrigger}
           updateTextFilter={debouncedUpdateTextFilter}
           updateOutcomeFilter={updateOutcomeFilter}
+          updateSortOrder={updateSortOrder}
           updateQueueManagerFilter={updateQueueManagerFilter}
         />
         <div className='flex items-center justify-end text-sm pb-4 xl:pb-7'>
