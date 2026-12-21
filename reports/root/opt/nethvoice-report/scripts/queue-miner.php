@@ -250,21 +250,11 @@ function do_time_queries($start_ts,$end_ts) {
     // Not managed calls
     // cid/name/company are NULL when the call has no matching row in tmp_cdr or no ENTERQUEUE
     // event: fall back to '' or, in strict mode, a single NULL discards the whole time window
-    // At the same timestamp, prefer a successful interaction to avoid asking for another callback.
+    // Keep the latest interaction from each source at its recorded precision.
+    // Compare the two sources at CDR precision, preferring success within the same second.
     $sqls[] = "
         INSERT INTO `queue_failed` (`cid`,`name`,`company`,`action`,`time`,`direction`,`qname`,`event`)
-          SELECT COALESCE(cid,''), COALESCE(name,''), COALESCE(company,''), action, time, direction, queuename,
-                 IF(event = '', action, event)
-          FROM (
-            SELECT
-                cid, name, company, action, time, direction, queuename, event,
-                ROW_NUMBER() OVER (
-                    PARTITION BY cid, queuename
-                    ORDER BY time DESC, (action = 'DONE') DESC, direction DESC, interaction_order DESC,
-                             BINARY cid, BINARY queuename, BINARY event, BINARY action, BINARY name, BINARY company
-                ) AS interaction_rank
-            FROM
-            (
+            WITH queue_recall AS (
                 SELECT
                     UNIX_TIMESTAMP(a.time) AS time,
                     queuename,
@@ -334,9 +324,27 @@ function do_time_queries($start_ts,$end_ts) {
                 WHERE l.event='ENTERQUEUE'
                 AND UNIX_TIMESTAMP(calldate) > $start_ts AND UNIX_TIMESTAMP(calldate) < $end_ts
                 AND UNIX_TIMESTAMP(time) > $start_ts AND UNIX_TIMESTAMP(time) < $end_ts
-            ) queue_recall
-          ) queue_recall_ordered
-        WHERE interaction_rank = 1 AND action != 'DONE'";
+            ), source_interactions AS (
+                SELECT queue_recall.*,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY cid, queuename, direction
+                           ORDER BY time DESC, (action = 'DONE') DESC, interaction_order DESC,
+                                    BINARY action, BINARY name, BINARY company
+                       ) AS source_rank
+                FROM queue_recall
+            ), latest_interactions AS (
+                SELECT source_interactions.*,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY cid, queuename
+                           ORDER BY FLOOR(time) DESC, (action = 'DONE') DESC, direction DESC
+                       ) AS interaction_rank
+                FROM source_interactions
+                WHERE source_rank = 1
+            )
+            SELECT COALESCE(cid,''), COALESCE(name,''), COALESCE(company,''), action, time, direction, queuename,
+                   IF(event = '', action, event)
+            FROM latest_interactions
+            WHERE interaction_rank = 1 AND action != 'DONE'";
 
     foreach ($sqls as $sql) {
         try {
