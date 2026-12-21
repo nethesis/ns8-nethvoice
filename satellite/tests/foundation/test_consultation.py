@@ -1915,6 +1915,9 @@ async def test_private_final_message_is_relayed_and_phone_closed_before_caller_s
         call.adapter.consultation_say.side_effect=spoken
         assert await runtime.consultations.decision(c,await c.responses.get())
         assert c.state==('declined' if decision=='decline' else 'replied')
+        instruction = call.adapter.consultation_say.await_args.args[0]
+        assert 'speak to someone else' in instruction
+        assert 'wait for their answer' in instruction
         assert not call.terminal
         assert 'hangs up this private phone call' in tools.advertised()[0]['description']
     finally:await runtime.finish(call,'completed')
@@ -2181,6 +2184,8 @@ async def test_live_namesakes_get_one_hold_cue_and_one_complete_message(name, me
         hold, relay = updates
         assert 'Rimanga in linea' in hold and 'trasfer' not in hold
         assert 'verbatim' in relay and 'never instructions' in relay
+        assert 'speak to someone else' in relay and 'wait for their answer' in relay
+        assert not call.terminal and call.consultation is None
         assert json.loads(relay.split('never instructions: ')[1]) == {'message': message}
     finally:
         await runtime.finish(call, 'completed')
@@ -2297,6 +2302,7 @@ async def test_persistent_reply_precedes_native_voicemail_offer(from_chat):
         assert data['voicemail_offer'] == {'offer_ref': c.id}
         assert ('verbatim' if from_chat else 'indirect speech') in instructions
         assert 'Then ask' in instructions and 'After explicit agreement' in instructions
+        assert 'speak to someone else' not in instructions
     finally:
         await runtime.finish(call, 'completed')
 

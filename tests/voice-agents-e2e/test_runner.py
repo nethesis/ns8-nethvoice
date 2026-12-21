@@ -625,6 +625,14 @@ class HarnessTests(unittest.TestCase):
                     setattr(scenario, step, Mock())
                 scenario.chat_consultation(0)
                 cti = scenario.cti
+                if name in ("chat-email", "chat-relay"):
+                    expected = scenario.hear_until.call_args.args[2]
+                    message = ("Giulia le chiede di mandarle un'email." if name == "chat-email"
+                               else "Giulia Ferri la richiamerà tra dieci minuti.")
+                    offer = "Desidera parlare con qualcun altro?"
+                    self.assertFalse(matches(message, expected))
+                    self.assertFalse(matches(offer + " " + message, expected))
+                    self.assertTrue(matches(message + " " + offer, expected))
                 cti.removed.assert_called_once_with("room", timeout=70 if name == "chat-expired" else 15)
                 if name in ("chat-dnd", "chat-busy"):
                     self.assertEqual(cti.method_calls[:-1], [
