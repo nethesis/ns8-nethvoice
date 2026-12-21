@@ -54,6 +54,7 @@ $agentsRoute = function (string $method, string $path, callable $operation) use 
                     $allowed=['expected_revision'];
                     if ($modelDiscovery) $allowed=['provider','binding_id','api_key','credential_mode','test','openai_project_id','webhook_secret'];
                     elseif (str_ends_with($path,'/synchronize')) $allowed=['retry'];
+                    elseif (str_ends_with($path,'/retry-message')) $allowed=['expected_revision'];
                     elseif ($method==='PUT' || ($method==='POST' && !str_ends_with($path,'/publish') && !str_ends_with($path,'/configure-webhook'))) {
                         $field=str_contains($path,'/trunks')?'trunk':'profile';
                         $allowed[]=$field;
@@ -113,3 +114,15 @@ $agentsRoute('GET','/monitoring/summary',fn($s,$a,$i,$q)=>$s->monitoringSummary(
 $agentsRoute('GET','/monitoring/health',fn($s)=>$s->monitoringHealth());
 $agentsRoute('GET','/runs/{id}/trace',fn($s,$a,$i,$q)=>$s->trace($a['id'],$q));
 $agentsRoute('GET','/runs/{id}',fn($s,$a)=>$s->run($a['id']));
+
+$agentsRoute('GET','/profiles/{id}/messaging',fn($s,$a)=>$s->messagingSettings($a['id']));
+$agentsRoute('PUT','/profiles/{id}/messaging',fn($s,$a,$i)=>$s->saveMessagingSettings($a['id'],$i['profile'],$i['expected_revision']));
+$agentsRoute('GET','/messages',function($s,$a,$i,$q) {
+    $page=$q['page']??'1';
+    $state=$q['state']??null;
+    if (!is_scalar($page) || !preg_match('/^[1-9][0-9]{0,4}$/D',(string)$page)
+        || ($state!==null && !is_string($state))) throw new RuntimeException('invalid_filter',422);
+    return $s->messages($state,(int)$page);
+});
+$agentsRoute('GET','/messages/{id}/attempts',fn($s,$a)=>$s->messageAttempts($a['id']));
+$agentsRoute('POST','/messages/{id}/retry-message',fn($s,$a,$i)=>$s->retryMessage($a['id'],$i['expected_revision']));

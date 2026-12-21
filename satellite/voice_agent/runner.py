@@ -130,6 +130,13 @@ def app_from_env():
         from .storage import Storage
         runtime = Runtime(Storage(), AriController(os.environ['ASTERISK_URL'],
             os.environ['ARI_USERNAME'], os.environ['SATELLITE_ARI_PASSWORD'], app='voice-agent'))
+        from .messaging import Messaging
+        from .message_audio import AudioService, PhoneDelivery, VoicemailDelivery
+        runtime.messaging = Messaging(runtime, runtime.consultations.client)
+        if os.getenv('DEEPGRAM_API_KEY'):
+            audio = AudioService(runtime.messaging)
+            runtime.messaging.voicemail = VoicemailDelivery(audio)
+            runtime.messaging.phone = PhoneDelivery(audio, runtime.controller)
     return create_app(os.getenv('VOICE_AGENT_RUNTIME_TOKEN', ''), runtime)
 
 

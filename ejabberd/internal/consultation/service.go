@@ -29,6 +29,7 @@ var identifier = regexp.MustCompile(`^[a-f0-9]{32}$`)
 type Recipient struct {
 	Version   int       `json:"version"`
 	ID        string    `json:"recipient_id"`
+	Account   uint64    `json:"account_id"`
 	Extension string    `json:"mainextension"`
 	Presence  string    `json:"effective_presence"`
 	Device    string    `json:"device_state"`
@@ -124,6 +125,9 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/consultations/{id}/messages", s.send)
 	mux.HandleFunc("GET /v1/consultations/{id}/replies", s.replies)
 	mux.HandleFunc("DELETE /v1/consultations/{id}", s.close)
+	mux.HandleFunc("POST /v1/agent-chats/{agent}/messages", s.direct)
+	mux.HandleFunc("GET /v1/agent-chats/{agent}/messages/{id}", s.direct)
+	mux.HandleFunc("GET /v1/agent-chats/{agent}/replies", s.direct)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if len(s.Token) < 32 || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.Token)) != 1 {

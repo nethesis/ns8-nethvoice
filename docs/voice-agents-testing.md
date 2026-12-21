@@ -101,6 +101,14 @@ python3 tests/voice-agents-e2e/run.py functional --transport live \
   --case chat-relay --case chat-email --case chat-expired --case chat-hangup
 ```
 
+The `chat-busy` case keeps the colleague on a second internal call until
+the assistant asks them to finish it. The `chat-dnd` and `chat-busy` cases
+check the caller audio and require a second acceptance after availability
+changes. The `chat-no-answer` case leaves the chat silent and checks the
+private phone fallback. Run `functional --transport live --case callback-attended`
+to exercise a recent contact with direct dialling disabled and private
+acceptance in chat.
+
 On a SIP-enabled lab, also run `functional --transport realtime --case chat-dnd`.
 Each case checks the invitation, delivery through automatic subscription,
 removal event and empty colleague archive. The `chat-email` case checks for a

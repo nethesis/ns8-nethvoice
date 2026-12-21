@@ -277,6 +277,16 @@ function satellite_build_agent_dialplan() {
         $ext->add('voice-agent-consult',(string)$number,'blocked',new ext_hangup());
     }
     $ext->add('voice-agent-consult','h','',new ext_hangup());
+    // A callback answers only on a provisioned PJSIP device. Authenticate with
+    // the recipient's mailbox PIN before surrendering playback to Satellite.
+    $context='voice-agent-message-callback';
+    // Allow registration checks and up to 49 seconds of audio after authentication.
+    $ext->add($context,'s','',new ext_set('TIMEOUT(absolute)','125'));
+    $ext->add($context,'s','',new ext_gotoif('$["${AGENT_MESSAGE_ID}" = "" | "${AGENT_MESSAGE_MAILBOX}" = ""]','denied'));
+    $ext->add($context,'s','',new ext_vmauthenticate('${AGENT_MESSAGE_MAILBOX}'));
+    $ext->add($context,'s','',new ext_gotoif('$["${AUTH_MAILBOX}@${AUTH_CONTEXT}" != "${AGENT_MESSAGE_MAILBOX}"]','denied'));
+    $ext->add($context,'s','',new ext_stasis('voice-agent','message_callback,${AGENT_MESSAGE_ID}'));
+    $ext->add($context,'s','denied',new ext_hangup());
     // Reciprocal exact IDs and a single attempt token bind both native legs.
     foreach (['voice-agent-handoff','voice-agent-handoff-wait'] as $context) {
         $ext->add($context,'s','',new ext_gotoif('$["${VOICE_AGENT_HANDOFF_TOKEN}" = "" | "${VOICE_AGENT_HANDOFF_SELF}" != "${CHANNEL(uniqueid)}"]','failed'));

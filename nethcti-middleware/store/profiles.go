@@ -305,6 +305,16 @@ func loadProfiles(path string) (map[string]*ProfileData, error) {
 	return result, nil
 }
 
+// unmarshalUsersJSON also accepts "[]", how PHP json_encode() writes an empty
+// users map. Not for profiles.json, where "[]" means a database read error.
+func unmarshalUsersJSON(data []byte, v any) error {
+	var arr []json.RawMessage
+	if err := json.Unmarshal(data, &arr); err == nil && len(arr) == 0 {
+		return nil
+	}
+	return json.Unmarshal(data, v)
+}
+
 // loadUsers loads users into a temporary map without modifying global state
 func loadUsers(path string, profilesMap map[string]*ProfileData) (map[string]*UserProfile, error) {
 	data, err := os.ReadFile(path)
@@ -313,7 +323,7 @@ func loadUsers(path string, profilesMap map[string]*ProfileData) (map[string]*Us
 	}
 
 	raw := make(map[string]*rawUser)
-	if err := json.Unmarshal(data, &raw); err != nil {
+	if err := unmarshalUsersJSON(data, &raw); err != nil {
 		return nil, fmt.Errorf("parse users: %w", err)
 	}
 
