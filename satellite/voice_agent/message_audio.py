@@ -10,12 +10,13 @@ from zoneinfo import ZoneInfo
 
 import aiohttp
 
-from .ari import new_channel_id
+from .ari import CALLBACK_RING_SECONDS, new_channel_id
 from .consultation_transport import ConsultationNotSent, bounded_json, private_url
 from .drain import admit_work
 
 MODELS = {'en': 'aura-2-thalia-en', 'it': 'aura-2-cinzia-it'}
 MAX_WAV = 800044
+CALLBACK_PIN_SECONDS = 38
 
 
 def next_work_time(utc, zone, start, end):
@@ -40,7 +41,7 @@ class AudioService:
         language = snapshot['conversation']['language'].split('-')[0] if snapshot else ''
         model = MODELS.get(language, MODELS['en'] if language == 'auto' else None)
         if not key or not model:
-            raise ConsultationNotSent('tts_unavailable')
+            raise ConsultationNotSent('tts_unconfigured')
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12)) as session:
                 async with session.post('https://api.deepgram.com/v1/speak', json={'text': text},
@@ -48,7 +49,8 @@ class AudioService:
                             'encoding': 'linear16', 'sample_rate': 8000, 'container': 'wav', 'model': model,
                         }) as response:
                     if response.status != 200:
-                        raise ConsultationNotSent('tts_unavailable')
+                        transient = response.status in (408, 429) or response.status >= 500
+                        raise ConsultationNotSent('tts_unavailable' if transient else 'tts_rejected')
                     try:
                         await response.content.readexactly(MAX_WAV+1)
                     except asyncio.IncompleteReadError as error:
@@ -190,7 +192,9 @@ class PhoneDelivery:
                     or current['device_state'] != '0'):
                 raise ConsultationNotSent('recipient_unavailable')
             await self.controller.originate_message_callback(channel, message['id'], extension, mailbox)
-            async with asyncio.timeout(38):
+            # ARI returns at originate. Allow a full authentication window
+            # even if the device answers at the end of the ringing interval.
+            async with asyncio.timeout(CALLBACK_RING_SECONDS + CALLBACK_PIN_SECONDS):
                 while not callback.ready.is_set():
                     try:
                         await race(callback.ready, callback.gone, 2)

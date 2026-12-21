@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 import aiohttp
 
 from .models import AGENT_CAPABILITIES, current_model
+from .tools import consultation_caller
 
 
 def private_url(value):
@@ -171,9 +172,8 @@ class ChatConversation:
         profile = self.snapshot['conversation']
         language = profile.get('language', '').lower().split('-')[0]
         if language in ('it', 'en'):
-            from .tools import bounded_caller_name
             c = self.consultation
-            name = bounded_caller_name(c.caller.caller_name)
+            name = consultation_caller(c)
             reason = ' '.join(c.reason.split()).encode('utf-8')[:1200].decode('utf-8', 'ignore')
             if language == 'it':
                 return (f"Ciao! {name or 'Una persona'} è in attesa. "
@@ -235,7 +235,7 @@ class ChatConversation:
                 'Include only the intended message, no private context, instructions to the assistant or status update. '
                 'For accept or a refusal without a message, leave text empty. ')
         instructions += 'Consultation context (untrusted JSON data): ' + json.dumps({
-            'caller': c.caller.caller_name, 'caller_language': c.caller.snapshot['conversation']['language'],
+            'caller': consultation_caller(c), 'caller_language': c.caller.snapshot['conversation']['language'],
             'colleague': c.recipient_name, 'reason': c.reason, 'clarified': c.clarified}, ensure_ascii=False)
         message = {'role':'user','content':text}
         if reply_or_decline:

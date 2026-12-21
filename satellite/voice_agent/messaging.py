@@ -12,11 +12,14 @@ from .consultation_transport import (
 )
 from .message_store import FORWARDABLE, MessageStore, stable_id, valid_text
 from .models import current_model
+from .tools import consultation_caller
 
 LOG = logging.getLogger(__name__)
-CHAT_NAMESPACE = '95e170c39ea55041876bf1af38fe72e19'
+CHAT_NAMESPACE = '95e170c39ea55041876bf1af38fe72e1'
 RECONCILE_DELAY = timedelta(seconds=30)
 RETRIES = (15, 30, 60, 120, 240)
+COMPOSE_BACKOFF = (5, 20)
+CHAT_RECONCILE_WINDOW = timedelta(minutes=2)
 
 
 class Messaging:
@@ -51,7 +54,10 @@ class Messaging:
             extension = await controller.get_variable(channel['id'], f'DB(DEVICE/{endpoint}/user)')
             if not isinstance(extension, str) or not re.fullmatch(r'[0-9]{1,20}', extension):
                 return None
-            account = await self.client.recipient(extension)
+            try:
+                account = await self.client.recipient(extension)
+            except RecipientNotFound:
+                return None
             if account.get('account_id'):
                 return account
         return None
@@ -109,13 +115,9 @@ class Messaging:
                 return {'error': 'message_unavailable'}
             if call.caller_turn != turn or call.caller_left or call.terminal:
                 return {'error': 'message_unavailable'}
-            caller = c.caller.message_identity
-            sender = c.caller.caller_name or (caller['recipient_id'] if caller else '')
-            language = c.caller.assistant_snapshot['conversation']['language']
-            if language.startswith('it'):
-                prefix = f'{sender} mi ha chiesto di riferirti: ' if sender else 'Il chiamante mi ha chiesto di riferirti: '
-            else:
-                prefix = f'{sender} asked me to tell you: ' if sender else 'The caller asked me to tell you: '
+            sender = consultation_caller(c)
+            italian = c.caller.assistant_snapshot['conversation']['language'].startswith('it')
+            prefix = f'{sender} mi ha chiesto di riferirti: ' if italian else f'{sender} asked me to tell you: '
             await self.enqueue(c.id, stable_id(c.id, f'caller:{turn}'), 'to_recipient', 'relay', prefix + text)
         except Exception:
             return {'error': 'message_unavailable'}
@@ -195,7 +197,7 @@ class Messaging:
         c = message['conversation']
         agent, account, extension, username = self.destination(message)
         snapshot = await self.db_snapshot(agent)
-        if not snapshot or not account:
+        if not snapshot:
             return {}
         if c['origin'] != 'chat' and message['kind'] in FORWARDABLE | {'delivery_notice'}:
             source = await self.db('settings', c['agent_id'])
@@ -207,6 +209,12 @@ class Messaging:
                 if (current.get('account_id') != c[sender+'_account']
                         or current.get('recipient_id') != c[sender+'_username'] or not current.get('messaging_allowed')):
                     return {}
+        if not account:
+            # Only the original anonymous caller may receive a live relay.
+            if (c['origin'] == 'consultation' and message['direction'] == 'to_caller'
+                    and message['kind'] in FORWARDABLE and c['recipient_account']):
+                return {'session_only': True}
+            return {}
         current = await self.client.recipient(extension)
         if (current.get('account_id') != account or current['recipient_id'] != username
                 or (message['kind'] == 'delivery_notice' and not current.get('messaging_allowed'))
@@ -252,13 +260,44 @@ class Messaging:
                 confirmed = await self.voicemail.reconcile(message)
         except Exception:
             pass
+        deadline = message['expires_at']
+        if message['kind'] == 'chat_turn' and message['conversation']['origin'] == 'chat':
+            # Don't resend an unconfirmed answer or hold later chat turns for days.
+            deadline = min(deadline, message['created_at'] + CHAT_RECONCILE_WINDOW)
         if confirmed:
             await self.complete(message, 'delivered', outcome='delivered')
-        elif now >= message['expires_at']:
+        elif now >= deadline:
             await self.complete(message, 'failed', error='delivery_unverified', outcome='uncertain')
         else:
             await self.complete(message, 'uncertain', error='delivery_unverified',
-                                next_at=min(now + RECONCILE_DELAY, message['expires_at']), outcome='uncertain')
+                                next_at=min(now + RECONCILE_DELAY, deadline), outcome='uncertain')
+
+    async def generate_response(self, message, agent):
+        settings = await self.db('settings', agent)
+        if not settings.get('chat_enabled'):
+            await self.complete(message, 'failed', error='no_delivery_channel')
+            return
+        text = None
+        if message['compose_attempts'] <= len(COMPOSE_BACKOFF):
+            parent = await self.db('message', message['reply_to'])
+            if (parent and parent['conversation_id'] == message['conversation_id']
+                    and parent['direction'] == 'to_caller' and parent['body'] is not None):
+                history = await self.db('history', message['conversation_id'], settings['context_messages'],
+                                        settings['context_hours'], parent['sequence'])
+                prompt = self.store.text(parent)
+                await self.db('start_composition', message)
+                try:
+                    text = await self.compose(settings, prompt, history=history)
+                except Exception:
+                    if message['compose_attempts'] <= len(COMPOSE_BACKOFF):
+                        delay = timedelta(seconds=COMPOSE_BACKOFF[message['compose_attempts']-1])
+                        await self.complete(message, 'retry_scheduled', error='chat_provider_unavailable',
+                                            next_at=min(self.store.clock()+delay, message['expires_at']))
+                        return
+        await self.db('finish_composition', message, text)
+        # Re-enter the normal delivery path to refresh ownership and permissions.
+        await self.complete(message, 'pending', next_at=self.store.clock())
+        self.wake.set()
 
     async def deliver(self, message):
         now = self.store.clock()
@@ -276,15 +315,21 @@ class Messaging:
             return
         agent, account, _, _ = self.destination(message)
         try:
-            recipient = await self.authorized(message) if account else {}
+            recipient = await self.authorized(message)
         except RecipientNotFound:
             recipient = {}
         except Exception:
             await self.complete(message, 'retry_scheduled', error='directory_unavailable',
                                 next_at=min(now + RECONCILE_DELAY, message['expires_at']))
             return
-        if account and not recipient:
+        if not recipient:
             await self.complete(message, 'failed', error='recipient_unauthorized')
+            return
+        if message.get('compose_attempts') is not None:
+            if not recipient.get('chat_allowed'):
+                await self.complete(message, 'failed', error='recipient_unauthorized')
+                return
+            await self.generate_response(message, agent)
             return
         text = self.store.text(message)
         if (c and message['direction'] == 'to_caller' and message['kind'] in FORWARDABLE
@@ -307,13 +352,14 @@ class Messaging:
             await self.complete(message, 'failed', error='caller_session_closed')
             return
         settings = await self.db('settings', agent)
-        retry_chat = False
+        retry_channel = None
         if settings.get('chat_enabled') and recipient['chat_allowed']:
             await self.db('attempt', message, 'chat')
             try:
                 delivered = await self.client.direct_send(agent, message, recipient, text)
             except ConsultationNotSent as error:
-                retry_chat = str(error) == 'chat_temporarily_unavailable'
+                if str(error) == 'chat_temporarily_unavailable':
+                    retry_channel = 'chat'
                 await self.db('finish_attempt', message, 'unavailable', 'chat_unavailable')
             except Exception:
                 await self.reconcile(message, now)
@@ -327,24 +373,28 @@ class Messaging:
         if not control and message['kind'] in FORWARDABLE:
             policy = await self.db('settings', message['conversation']['agent_id'])
             if self.voicemail and policy.get('voicemail_enabled') and recipient.get('deposit_allowed'):
-                if await self.try_channel(message, self.voicemail, 'voicemail', recipient, text, now):
+                result = await self.try_channel(message, self.voicemail, 'voicemail', recipient, text, now)
+                if result == 'handled':
                     return
+                if result == 'retry':
+                    retry_channel = 'voicemail'
             if self.phone and policy.get('callback_enabled') and recipient.get('callback_allowed'):
                 ready = await self.phone.next_attempt(message, recipient, now)
                 if ready > now:
                     await self.complete(message, 'retry_scheduled',
                                         next_at=min(ready, message['expires_at']))
                     return
-                if await self.try_channel(message, self.phone, 'phone', recipient, text, now):
+                if await self.try_channel(message, self.phone, 'phone', recipient, text, now) == 'handled':
                     return
                 attempts = await self.db('channel_attempts', message['id'], 'phone')
                 delay = RETRIES[min(attempts, len(RETRIES)-1)]
                 await self.complete(message, 'retry_scheduled',
                                     next_at=min(now + timedelta(minutes=delay), message['expires_at']))
                 return
-        if retry_chat and not control:
-            minutes = RETRIES[min(message['attempts']-1, len(RETRIES)-1)]
-            await self.complete(message, 'retry_scheduled', error='chat_unavailable',
+        if retry_channel and not control:
+            attempts = await self.db('channel_attempts', message['id'], retry_channel)
+            minutes = RETRIES[min(attempts-1, len(RETRIES)-1)]
+            await self.complete(message, 'retry_scheduled', error=retry_channel+'_unavailable',
                                 next_at=min(now + timedelta(minutes=minutes), message['expires_at']))
             return
         await self.complete(message, 'failed', error='no_delivery_channel')
@@ -353,12 +403,13 @@ class Messaging:
         batch, combined = await self.db('audio_batch', message, channel, text)
         try:
             verified = await adapter.send(message, recipient, combined)
-        except ConsultationNotSent:
+        except ConsultationNotSent as error:
+            retry = str(error) in ('tts_unavailable', 'audio_delivery_unavailable')
             for member in batch:
                 await self.db('finish_attempt', member, 'unavailable', channel+'_unavailable')
                 if member is not message:
                     await self.complete(member, 'pending', next_at=now)
-            return False
+            return 'retry' if retry else 'unavailable'
         except Exception:
             verified = False
         for member in batch:
@@ -366,7 +417,7 @@ class Messaging:
                 await self.complete(member, 'delivered', outcome='delivered')
             else:
                 await self.reconcile(member, now)
-        return True
+        return 'handled'
 
     async def inbox(self):
         while True:
@@ -392,6 +443,19 @@ class Messaging:
             await self.db('cursor', agent, since, reply['cursor'])
         await self.db('cursor', agent, since, batch['cursor'])
 
+    async def queue_chat_response(self, settings, recipient, reply, identifier, *, compose=False):
+        """Queue a safe notice, optionally replaced by a generated answer before delivery."""
+        agent = settings['agent_id']
+        conversation = stable_id(CHAT_NAMESPACE, f'{agent}:{recipient["account_id"]}')
+        snapshot = await self.db_snapshot(agent)
+        italian = snapshot and snapshot['conversation']['language'].startswith('it')
+        text = ('Non posso rispondere in questo momento. Riprova più tardi.' if italian
+                else 'I cannot answer right now. Please try again later.')
+        if not compose:
+            await self.db('open', conversation, agent, agent, recipient, caller=recipient, origin='chat')
+        await self.enqueue(conversation, stable_id(identifier, 'response'), 'to_recipient', 'chat_turn', text,
+                           reply_to=identifier, transport_reply_to=reply['id'], compose=compose)
+
     async def receive(self, settings, reply):
         agent = settings['agent_id']
         if not valid_text(reply['text']):
@@ -413,28 +477,43 @@ class Messaging:
         related = match and match.get('origin') in ('consultation', 'internal')
         active = self.live.get(match['id']) if related else None
         if active and active.owns_request() and active.state in ('chat', 'clarification') and active.chat_started and not active.chat_closing:
-            parent = await self.db('message', active.active_message) if active.active_message else None
+            # A new prompt can be sent while reading the parent or persisting this reply.
+            generation, prompt = active.chat_prompt, active.active_message
+            parent = await self.db('message', prompt) if prompt else None
             after_prompt = (parent and reply['cursor'] >
                             int(parent['created_at'].replace(tzinfo=timezone.utc).timestamp()*1_000_000))
             await self.enqueue(active.id, identifier, 'to_caller', 'chat_turn', reply['text'],
                                reply_to=reference, observed=True)
-            await active.inbox.put({'id': identifier, 'origin_id': reply['id'], 'text': reply['text'],
-                                    'before_prompt': not after_prompt or bool(reference and reference != active.active_message)})
+            if (active.owns_request() and active.state in ('chat', 'clarification')
+                    and active.chat_started and not active.chat_closing and not active.inbox.full()):
+                active.inbox.put_nowait({
+                    'id': identifier, 'origin_id': reply['id'], 'text': reply['text'],
+                    'chat_prompt': generation,
+                    'before_prompt': not after_prompt or bool(reference and reference != prompt),
+                })
+            else:
+                await self.queue_chat_response(settings, recipient, reply, identifier)
             return
-        if related and recipient.get('messaging_allowed'):
+        from .consultation_transport import ChatConversation
+        acceptance = ChatConversation.explicit_acceptance(reply['text'])
+        if related and recipient.get('messaging_allowed') and not acceptance:
             # A late chat reply can carry a message, never grant transfer consent.
             if match['caller_account'] or (active and active.owns_caller()):
                 source = await self.db_snapshot(match['agent_id'])
-                text = await self.compose(settings, reply['text'], mode='relay', source=source,
-                                          sender=recipient['recipient_id'])
+                try:
+                    text = await self.compose(settings, reply['text'], mode='relay', source=source,
+                                              sender=recipient['recipient_id'])
+                except Exception:
+                    # Do not reinterpret a failed relay against a later consultation.
+                    await self.queue_chat_response(settings, recipient, reply, identifier)
+                    return
                 if text:
                     await self.enqueue(match['id'], response_id, 'to_caller', 'relay', text, reply_to=reference)
                     return
         conversation = stable_id(CHAT_NAMESPACE, f'{agent}:{recipient["account_id"]}')
         await self.db('open', conversation, agent, agent, recipient, caller=recipient, origin='chat')
         await self.enqueue(conversation, identifier, 'to_caller', 'chat_turn', reply['text'], observed=True)
-        from .consultation_transport import ChatConversation
-        if ChatConversation.explicit_acceptance(reply['text']) and (related or reference):
+        if acceptance and (related or reference):
             snapshot = await self.db_snapshot(agent)
             language = snapshot['conversation']['language'] if snapshot else ''
             text = ('La consultazione per questa chiamata è terminata.' if language.startswith('it')
@@ -453,10 +532,10 @@ class Messaging:
             text = ('A quale messaggio vuoi rispondere? Usa Rispondi sul messaggio originale.'
                     if language.startswith('it') else 'Which message do you mean? Reply directly to the original message.')
         else:
-            row = await self.db('message', identifier)
-            history = await self.db('history', conversation, settings['context_messages'],
-                                    settings['context_hours'], row['sequence'])
-            text = await self.compose(settings, reply['text'], history=history)
+            # Persist the response job before advancing the archive cursor. A
+            # slow or rejected provider request never owns the shared poller.
+            await self.queue_chat_response(settings, recipient, reply, identifier, compose=True)
+            return
         if text:
             await self.enqueue(conversation, response_id, 'to_recipient', 'chat_turn', text,
                                reply_to=identifier, transport_reply_to=reply['id'])

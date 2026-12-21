@@ -15,6 +15,7 @@ import aiohttp
 
 
 LOG = logging.getLogger(__name__)
+CALLBACK_RING_SECONDS = 20
 
 
 class AriHTTPError(RuntimeError):
@@ -278,7 +279,7 @@ class AriController:
         return await self.request('POST', '/channels', params={
             'endpoint': f'PJSIP/{extension}', 'channelId': channel_id,
             'context': 'voice-agent-message-callback', 'extension': 's',
-            'priority': 1, 'timeout': 20,
+            'priority': 1, 'timeout': CALLBACK_RING_SECONDS,
         }, json_body={'variables': {'AGENT_MESSAGE_ID': identifier, 'AGENT_MESSAGE_MAILBOX': mailbox}})
 
     async def play_message(self, channel_id, playback_id, identifier):

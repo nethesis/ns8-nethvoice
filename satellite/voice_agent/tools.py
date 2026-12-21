@@ -72,6 +72,17 @@ def bounded_caller_name(value):
                     or unicodedata.category(char).startswith('C') else char for char in value[:256])
     return value.encode('utf-8')[:256].decode('utf-8', errors='ignore').strip()
 
+def consultation_caller(consultation):
+    caller = consultation.caller
+    if not getattr(consultation, 'persistent', False):
+        return bounded_caller_name(caller.caller_name)
+    if caller.message_identity:
+        return caller.message_identity['recipient_id']
+    # A trunk can present any display name. Do not persist it as an identity.
+    language = caller.assistant_snapshot['conversation']['language']
+    return 'Un chiamante non verificato' if language.startswith('it') else 'An unverified caller'
+
+
 def transfer_parameters(canonical):
     parameters = copy.deepcopy(canonical)
     parameters['properties']['destination_id']['pattern'] = r'^(extension|queue):[0-9]{1,20}$(?![\s\S])'

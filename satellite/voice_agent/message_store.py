@@ -124,7 +124,7 @@ class MessageStore:
             q.execute(f'UPDATE {CONVERSATIONS} SET consultation_until=NULL WHERE id=%s', (identifier,))
 
     def append(self, conversation, identifier, direction, kind, text, *, reply_to=None, transport_reply_to=None,
-               observed=False, session=False):
+               observed=False, session=False, compose=False):
         if not valid_text(text):
             raise ValueError('invalid_message')
         if not observed and kind not in FORWARDABLE | {'chat_turn', 'delivery_notice', 'invitation', 'instructions'}:
@@ -149,9 +149,10 @@ class MessageStore:
             if session:
                 state, due = 'delivering', now + LEASE
             q.execute(f"""INSERT INTO {MESSAGES} (id,conversation_id,direction,kind,reply_to,transport_reply_to,body,state,created_at,
-                next_at,expires_at,lease,channel,attempts) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                next_at,expires_at,lease,channel,attempts,compose_attempts)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                 (identifier, conversation, direction, kind, reply_to, transport_reply_to, bytes(payload), state, now, due, now + HORIZON,
-                 identifier if session else None, 'session' if session else None, int(session)))
+                 identifier if session else None, 'session' if session else None, int(session), 0 if compose else None))
             if session:
                 q.execute(f"""INSERT INTO {ATTEMPTS} (message_id,attempt,channel,started_at,outcome)
                     VALUES (%s,1,'session',%s,'delivering')""", (identifier, now))
@@ -226,6 +227,29 @@ class MessageStore:
             q.execute(f'SELECT * FROM {CONVERSATIONS} WHERE id=%s', (row['conversation_id'],))
             row.update(lease=lease, conversation=q.fetchone())
             return row
+
+    def start_composition(self, message):
+        # Charge the attempt before contacting the provider, even across a crash.
+        with database('monitor') as db, db.cursor() as q:
+            q.execute(f"""UPDATE {MESSAGES} SET compose_attempts=compose_attempts+1
+                WHERE id=%s AND lease=%s AND next_at>%s AND compose_attempts=%s""",
+                (message['id'], message['lease'], self.clock(), message['compose_attempts']))
+            if q.rowcount != 1:
+                raise ValueError('delivery_lease_expired')
+            message['compose_attempts'] += 1
+
+    def finish_composition(self, message, text):
+        # Keep the pre-written, localized failure notice if generation failed.
+        body = message['body']
+        if text:
+            body = bytes(content_box().encrypt(json.dumps([message['id'], text.strip()], ensure_ascii=False).encode()))
+        with database('monitor') as db, db.cursor() as q:
+            q.execute(f"""UPDATE {MESSAGES} SET body=%s,compose_attempts=NULL,error_code=NULL
+                WHERE id=%s AND lease=%s AND next_at>%s AND compose_attempts IS NOT NULL""",
+                (body, message['id'], message['lease'], self.clock()))
+            if q.rowcount != 1:
+                raise ValueError('delivery_lease_expired')
+            message.update(body=body, compose_attempts=None)
 
     def attempt(self, message, channel):
         with database('monitor') as db, db.cursor() as q:

@@ -8,7 +8,7 @@ import uuid
 
 from .ari import new_channel_id
 from .telemetry import CallTrace
-from .tools import CONSULTATION_TOOLS
+from .tools import CONSULTATION_TOOLS, consultation_caller
 
 
 class PrivateTools:
@@ -26,7 +26,7 @@ class PrivateTools:
 
     def context(self):
         c = self.consultation
-        return {'caller_name': c.caller.caller_name, 'reason': c.reason,
+        return {'caller_name': consultation_caller(c), 'reason': c.reason,
                 'recipient': c.recipient_name or c.recipient['recipient_id']}
 
     async def routing_context(self):

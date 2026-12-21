@@ -280,7 +280,8 @@ function satellite_build_agent_dialplan() {
     // A callback answers only on a provisioned PJSIP device. Authenticate with
     // the recipient's mailbox PIN before surrendering playback to Satellite.
     $context='voice-agent-message-callback';
-    $ext->add($context,'s','',new ext_set('TIMEOUT(absolute)','110'));
+    // Allow registration checks and up to 49 seconds of audio after authentication.
+    $ext->add($context,'s','',new ext_set('TIMEOUT(absolute)','125'));
     $ext->add($context,'s','',new ext_gotoif('$["${AGENT_MESSAGE_ID}" = "" | "${AGENT_MESSAGE_MAILBOX}" = ""]','denied'));
     $ext->add($context,'s','',new ext_vmauthenticate('${AGENT_MESSAGE_MAILBOX}'));
     $ext->add($context,'s','',new ext_gotoif('$["${AUTH_MAILBOX}@${AUTH_CONTEXT}" != "${AGENT_MESSAGE_MAILBOX}"]','denied'));
