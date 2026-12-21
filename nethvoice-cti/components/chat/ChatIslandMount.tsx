@@ -113,7 +113,7 @@ export function ChatIslandMount() {
         moveTo={nethlink ? MOVE_TO_NETHLINK : undefined}
       />
       {!inNethlink && (
-        <div className='fixed top-6 right-9 z-50'>
+        <div className='fixed top-20 right-9 z-50'>
           <ChatToast notice={notice} onOpen={openChatWith} onClose={closeNotice} />
         </div>
       )}

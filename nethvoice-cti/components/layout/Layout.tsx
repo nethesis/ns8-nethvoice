@@ -1711,7 +1711,7 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
 
             {/* Secondary column (hidden on smaller screens) */}
             <UserNavBar />
-            <div ref={toastContainerRef} className='absolute top-6 right-9 z-50'>
+            <div ref={toastContainerRef} className='absolute top-20 right-9 z-50'>
               {toast?.isShown && (
                 <div>
                   <Toast
