@@ -37,6 +37,7 @@ import { useI18n } from "vue-i18n";
 import { useLoadError } from "../composables/useLoadError";
 import { errorCode, request } from "../api";
 import PageHeader from "../components/PageHeader.vue";
+import MessageActivity from "../components/MessageActivity.vue";
 import CounterCard from "../components/CounterCard.vue";
 import AppEmptyState from "../components/AppEmptyState.vue";
 import StatusBadge from "../components/StatusBadge.vue";
@@ -646,6 +647,7 @@ function refresh() {
     <NeTextInput v-model="to" type="date" :label="t('monitoring.to')" />
   </div>
   <div class="flex flex-col gap-12">
+    <MessageActivity />
     <div
       v-if="
         !validRange ||

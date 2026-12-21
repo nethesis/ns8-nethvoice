@@ -270,6 +270,24 @@ class AriController:
         return await self.request("POST", "/channels", params=params, json_body={"variables": {"__AGENT_ROLE": "consult",
                 "__AGENT_SESSION_ID": session_id, "__AGENT_CONSULT_ATTEMPT": attempt_id}})
 
+    async def originate_message_callback(self, channel_id, identifier, extension, mailbox):
+        validate_channel_id(channel_id)
+        if (not re.fullmatch(r'[0-9a-f]{32}', identifier) or not re.fullmatch(r'[0-9]{1,20}', extension)
+                or not re.fullmatch(r'[0-9]{1,20}@[A-Za-z0-9_.-]{1,50}', mailbox)):
+            raise ValueError('invalid_message_callback')
+        return await self.request('POST', '/channels', params={
+            'endpoint': f'PJSIP/{extension}', 'channelId': channel_id,
+            'context': 'voice-agent-message-callback', 'extension': 's',
+            'priority': 1, 'timeout': 20,
+        }, json_body={'variables': {'AGENT_MESSAGE_ID': identifier, 'AGENT_MESSAGE_MAILBOX': mailbox}})
+
+    async def play_message(self, channel_id, playback_id, identifier):
+        validate_channel_id(channel_id)
+        if not re.fullmatch(r'[0-9a-f]{32}', identifier):
+            raise ValueError('invalid_message_audio')
+        await self.request('POST', f'/channels/{channel_id}/play/{playback_id}',
+                           params={'media': f'sound:/var/run/nethvoice/agent-audio/{identifier}'})
+
     async def native_handoff(self, consultation, colleague, *, before_release):
         c = consultation
         caller = c.caller.caller_id

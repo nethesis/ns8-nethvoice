@@ -66,3 +66,22 @@ assert($builtin['enabled'] && !$builtin['routable'] && $builtin['published']['ro
 Schema::install($db);Schema::install($db);
 assert($service->get($builtin['agent_id'])===$builtin);
 echo "V9 consultations: opt-in permissions, internal admission boundary, immutable v8, publication and assistant references passed\n";
+$defaultMessaging=$service->messagingSettings($assistant['agent_id']);
+assert(!$defaultMessaging['chat_enabled'] && $defaultMessaging['revision']===0);
+assert($defaultMessaging['context_messages']===30 && $defaultMessaging['context_hours']===24);
+$messaging=array_diff_key($defaultMessaging,['revision'=>true,'chat_username'=>true]);
+$messaging=array_replace($messaging,['chat_enabled'=>true,'internal_enabled'=>true,'voicemail_enabled'=>true,
+    'callback_enabled'=>true,'callback_start'=>'08:30','callback_end'=>'16:30']);
+$saved=$service->saveMessagingSettings($assistant['agent_id'],$messaging,0);
+assert($saved['chat_enabled'] && $saved['revision']===1 && $saved['callback_start']==='08:30');
+assert($saved['chat_username']==='voice-agent.'.$assistant['agent_id']);
+try {
+    $service->saveMessagingSettings($assistant['agent_id'],$messaging,0);
+    assert(false);
+} catch (RuntimeException $error) {
+    assert($error->getMessage()==='revision_conflict');
+}
+assert($service->get($assistant['agent_id'])['published']===$assistant['published']);
+$saved=$service->saveMessagingSettings($assistant['agent_id'],array_replace($messaging,['chat_enabled'=>false]),1);
+assert(!$saved['chat_enabled'] && $saved['revision']===2);
+echo "Persistent messaging settings preserve published definitions and enforce revisions\n";

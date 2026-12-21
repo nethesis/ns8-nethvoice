@@ -3,6 +3,7 @@
 namespace NethVoice\Agents;
 require_once __DIR__.'/ReceptionistDefaults.php';
 require_once __DIR__.'/RecentCallerViews.php';
+require_once __DIR__.'/Messaging.php';
 
 final class Schema
 {
@@ -73,6 +74,13 @@ final class Schema
                 $db->exec('UPDATE asteriskcdrdb.voice_agent_runtime_health SET confirmed_delivery_gap=1 WHERE dropped>0');
                 $db->exec('UPDATE asterisk.voice_agent_preview_schema SET schema_version=9 WHERE singleton=1');
             }
+            if ($version<10) {
+                foreach (explode(';',file_get_contents(__DIR__.'/schema/messaging.sql')) as $statement) {
+                    if (trim($statement)!=='') $db->exec($statement);
+                }
+                $db->exec('UPDATE asterisk.voice_agent_preview_schema SET schema_version=10 WHERE singleton=1');
+            }
+            Messaging::installPermission($db);
             self::directoryViews($db);
             RecentCallerViews::install($db);
         } finally {
@@ -91,7 +99,7 @@ final class Schema
         }
         $version=$db->query("SELECT schema_version FROM $marker WHERE singleton=1")->fetchColumn();
         if ($version===false && count($objects)===1) return 0; // Interrupted immediately after CREATE.
-        if ($version===false || !in_array((string)$version,['0','1','2','3','4','5','6','7','8','9'],true)) throw new \RuntimeException('unsupported_schema_version');
+        if ($version===false || !in_array((string)$version,['0','1','2','3','4','5','6','7','8','9','10'],true)) throw new \RuntimeException('unsupported_schema_version');
         return (int)$version;
     }
 

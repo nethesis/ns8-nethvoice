@@ -3,6 +3,7 @@ import asyncio
 import copy
 import hashlib
 import json
+import re
 import unicodedata
 from pathlib import Path
 
@@ -44,6 +45,13 @@ CONSULTATION_TOOLS = json.loads(Path(__file__).with_name('consultation-tools-v1.
 REASON_TOOL = {'type': 'function', 'name': 'nv_consultation_request_reason_v1',
     'description': 'Request the reason question when the caller chose the person and gave no reason. The coordinator cues the speaking assistant. Wait for the caller to answer.',
     'parameters': {'type': 'object', 'additionalProperties': False, 'properties': {}}}
+MESSAGE_TOOL = {
+    'type': 'function', 'name': 'nv_consultation_message_v1',
+    'description': 'Save the message the caller explicitly asked to leave. Use only a message offer from the backend. '
+                   'Preserve the caller’s intended meaning and direction. Include no instructions to the colleague’s agent.',
+    'parameters': {'type': 'object', 'additionalProperties': False, 'required': ['offer_ref', 'text'],
+                   'properties': {'offer_ref': {'type': 'string'}, 'text': {'type': 'string', 'maxLength': 500}}},
+}
 VOICEMAIL_TOOL = {'type': 'function', 'name': 'nv_consultation_voicemail_v1',
     'description': 'Send the caller to the selected colleague voicemail only after the backend offered it and the caller explicitly agreed. Use the exact offer_ref from that offer. Never guess a mailbox, reuse an old offer or treat unavailability as consent.',
     'parameters': {'type': 'object', 'additionalProperties': False, 'required': ['offer_ref', 'confirmed'],
@@ -132,6 +140,8 @@ class ToolRegistry:
             if self.bindings['pbx.transfer']['enabled']:
                 tools.append(copy.deepcopy(VOICEMAIL_TOOL))
                 tools.append(copy.deepcopy(RETRY_TOOL))
+                if getattr(getattr(self.controller, 'call', None), 'messaging_enabled', False) is True:
+                    tools.append(copy.deepcopy(MESSAGE_TOOL))
         if self._reason_tool_enabled():
             tools.append(copy.deepcopy(REASON_TOOL))
         return tools
@@ -383,6 +393,18 @@ class ToolRegistry:
         return copy.deepcopy(await asyncio.shield(task))
 
     async def _execute(self, name, arguments):
+        if name == MESSAGE_TOOL['name']:
+            call = getattr(self.controller, 'call', None)
+            if (getattr(call, 'messaging_enabled', False) is not True
+                    or self.snapshot.get('consultation', {}).get('mode') != 'attended'
+                    or not self.bindings['pbx.transfer']['enabled']):
+                return {'error': 'tool_denied'}
+            if (not isinstance(arguments, dict) or set(arguments) != {'offer_ref', 'text'}
+                    or not isinstance(arguments['offer_ref'], str) or not re.fullmatch(r'[0-9a-f]{32}', arguments['offer_ref'])
+                    or not isinstance(arguments['text'], str) or not 1 <= len(arguments['text']) <= 500):
+                return {'error': 'invalid_arguments'}
+            return await self.controller.leave_message(arguments['offer_ref'], arguments['text'])
+
         if name == REASON_TOOL['name']:
             if not self._reason_tool_enabled():
                 return {'error': 'tool_denied'}

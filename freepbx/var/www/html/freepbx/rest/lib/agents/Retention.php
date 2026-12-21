@@ -21,12 +21,19 @@ final class Retention
     public static function clean(\PDO $db, int $budgetSeconds = 30): int
     {
         $db->exec("SET time_zone='+00:00'");
+        foreach (glob('/var/run/nethvoice/agent-audio/*.wav')?:[] as $file) {
+            if (preg_match('/^[a-f0-9]{32}\.wav$/D',basename($file)) && is_file($file)
+                && filemtime($file)<time()-600) @unlink($file);
+        }
         $deadline=microtime(true)+max(1,$budgetSeconds);
         $removed=0;
         do {
             $db->beginTransaction();
             try {
                 $transcripts=$db->exec('DELETE FROM asteriskcdrdb.voice_agent_transcripts WHERE expires_at<=NOW() LIMIT 1000');
+                $messages=$db->exec("UPDATE asteriskcdrdb.voice_agent_messages SET body=NULL WHERE state='delivered'
+                    AND body IS NOT NULL AND created_at<UTC_TIMESTAMP()-INTERVAL 30 DAY LIMIT 1000");
+
                 // The effective metadata policy also expires orphaned running rows.
                 $q=$db->prepare('SELECT run_id FROM asteriskcdrdb.voice_agent_runs WHERE started_at<=DATE_SUB(UTC_TIMESTAMP(),INTERVAL ? DAY) ORDER BY started_at LIMIT 1000 FOR UPDATE');
                 $q->execute([Monitoring::retentionDays()]);
@@ -44,7 +51,7 @@ final class Retention
                 $db->commit();
                 $removed+=count($ids);
             } catch (\Throwable $error) { $db->rollBack(); throw $error; }
-        } while (($transcripts===1000 || $metrics===1000 || count($ids)===1000) && microtime(true)<$deadline);
+        } while (($transcripts===1000 || $messages===1000 || $metrics===1000 || count($ids)===1000) && microtime(true)<$deadline);
         return $removed;
     }
 }
