@@ -1,10 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/nethesis/ns8-nethvoice/ejabberd/internal/consultation"
 )
 
 func TestChatUsers(t *testing.T) {
@@ -16,8 +20,9 @@ func TestChatUsers(t *testing.T) {
 		w.Write([]byte(`{"username":"mario","profile":{"macro_permissions":{"nethvoice_cti":{"permissions":{"chat":{"value":true}}}}}}`))
 	}))
 	defer mw.Close()
+	var directory func(context.Context) ([]consultation.ChatAgent, error)
 	get := func(cfg, token string) (int, []string) {
-		h := (&Server{MW: NewMiddleware(mw.URL), CTIConfig: cfg}).Handler()
+		h := (&Server{MW: NewMiddleware(mw.URL), CTIConfig: cfg, ChatAgents: directory}).Handler()
 		r := httptest.NewRequest("GET", "/users/chat", nil)
 		r.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
@@ -29,6 +34,18 @@ func TestChatUsers(t *testing.T) {
 	cfg := ctiConfig(t, map[string]string{"mario": "3", "luigi": "1", "AnnaRossi": "3"})
 	if code, users := get(cfg, "good"); code != 200 || len(users) != 2 || users[0] != "annarossi" || users[1] != "mario" {
 		t.Errorf("got %d %v, want 200 [annarossi mario]: luigi has no chat, names in lower case like the CTI", code, users)
+	}
+	directory = func(context.Context) ([]consultation.ChatAgent, error) {
+		return []consultation.ChatAgent{{Username: "voice-agent.receptionist"}}, nil
+	}
+	if code, users := get(cfg, "good"); code != 200 || len(users) != 3 || users[2] != "voice-agent.receptionist" {
+		t.Errorf("agent missing from composer allowlist: %d %v", code, users)
+	}
+	directory = func(context.Context) ([]consultation.ChatAgent, error) {
+		return nil, errors.New("unavailable")
+	}
+	if code, users := get(cfg, "good"); code != 200 || len(users) != 2 {
+		t.Errorf("directory outage changed CTI allowlist: %d %v", code, users)
 	}
 	if code, _ := get(cfg, "bad"); code != 401 {
 		t.Errorf("bad token: %d, want 401", code)
