@@ -863,6 +863,7 @@
       "phone": "Telefonata",
       "chat": "Messaggio in chat",
       "chatHelp": "Invia un messaggio al collega nella chat di NethVoice CTI. Il collega deve avere il permesso chat di NethVoice CTI.",
+      "bothChannelsTip": "Se selezioni entrambi, l'assistente scrive prima al collega in chat. Se il collega non risponde o non ha il permesso chat, l'assistente lo chiama.",
       "chatNeedsModel": "Non disponibile: {name} non ha un modello di testo per la chat. Imposta il suo @:{'agentEditor.chatModel'} o usa GPT Live 1.1 come modello vocale.",
       "chatDisabled": "Abilita la chat NethVoice nelle integrazioni per usare la consultazione in chat."
     },
