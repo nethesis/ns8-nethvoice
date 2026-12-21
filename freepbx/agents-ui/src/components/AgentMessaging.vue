@@ -13,6 +13,7 @@ const props = defineProps<{ agentId: string }>();
 type Settings = {
   revision: number;
   chat_username: string;
+  audio_configured: boolean;
   chat_enabled: boolean;
   chat_model: string | null;
   context_messages: number;
@@ -47,7 +48,8 @@ watch([expanded, () => props.agentId], async ([open, id], _, cleanup) => {
 });
 async function save() {
   if (!settings.value || saving.value) return;
-  const { revision, chat_username, ...profile } = settings.value;
+  const { revision, chat_username, audio_configured, ...profile } =
+    settings.value;
   const id = props.agentId;
   saving.value = true;
   error.value = "";
@@ -121,6 +123,11 @@ async function save() {
         <AppToggle
           v-model="settings.internal_enabled"
           :label="t('messaging.internal')"
+        />
+        <NeInlineNotification
+          v-if="settings.internal_enabled && !settings.audio_configured"
+          kind="warning"
+          :description="t('messaging.audioMissing')"
         />
         <AppToggle
           v-if="settings.internal_enabled"

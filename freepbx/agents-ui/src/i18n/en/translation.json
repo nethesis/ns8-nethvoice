@@ -923,6 +923,7 @@
   },
   "goToInboundRoutes": "Go to Inbound routes",
   "messaging": {
+    "audioMissing": "Synthesized voicemail and internal callbacks need a Deepgram API key. Configure it in Integrations to activate these channels.",
     "voicemail": "Enable synthesized voicemail",
     "callback": "Enable internal callbacks",
     "callbackStart": "Weekday callback start",
@@ -972,6 +973,8 @@
       "delivery_interrupted": "Delivery interrupted",
       "consultation_closed": "Consultation closed",
       "caller_session_closed": "Caller session closed",
+      "chat_provider_unavailable": "Chat provider unavailable",
+      "voicemail_unavailable": "Voicemail temporarily unavailable",
       "chat_unavailable": "Chat unavailable",
       "directory_unavailable": "Directory unavailable"
     }

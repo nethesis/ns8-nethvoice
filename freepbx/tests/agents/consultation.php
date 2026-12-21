@@ -69,7 +69,8 @@ echo "V9 consultations: opt-in permissions, internal admission boundary, immutab
 $defaultMessaging=$service->messagingSettings($assistant['agent_id']);
 assert(!$defaultMessaging['chat_enabled'] && $defaultMessaging['revision']===0);
 assert($defaultMessaging['context_messages']===30 && $defaultMessaging['context_hours']===24);
-$messaging=array_diff_key($defaultMessaging,['revision'=>true,'chat_username'=>true]);
+assert($defaultMessaging['audio_configured']===false);
+$messaging=array_diff_key($defaultMessaging,['revision'=>true,'chat_username'=>true,'audio_configured'=>true]);
 $messaging=array_replace($messaging,['chat_enabled'=>true,'internal_enabled'=>true,'voicemail_enabled'=>true,
     'callback_enabled'=>true,'callback_start'=>'08:30','callback_end'=>'16:30']);
 $saved=$service->saveMessagingSettings($assistant['agent_id'],$messaging,0);

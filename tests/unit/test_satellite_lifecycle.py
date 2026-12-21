@@ -142,6 +142,17 @@ def test_retention_timer_uses_a_calendar_schedule():
     assert not {'OnActiveSec', 'OnBootSec', 'OnStartupSec', 'OnUnitActiveSec', 'OnUnitInactiveSec'} & timer.keys()
 
 
+def test_agent_audio_reports_configuration_without_sharing_the_key(installation):
+    s = installation
+    s.env['VOICE_AGENT_ENABLED'] = 'true'
+    for key, expected in [('', 'false'), ('synthetic-audio-key', 'true'), ('', 'false')]:
+        s.secrets['DEEPGRAM_API_KEY'] = key
+        assert s.apply()
+        settings = Path('voice-preview/effective.env').read_text()
+        assert 'VOICE_AGENT_AUDIO_CONFIGURED=' + expected in settings
+        assert 'DEEPGRAM_API_KEY' not in settings and 'synthetic-audio-key' not in settings
+
+
 def test_drain_and_key_generation(installation):
     s = installation
     s.env['VOICE_AGENT_ENABLED'] = 'true'

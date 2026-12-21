@@ -1,6 +1,7 @@
 <?php
 // SPDX-License-Identifier: GPL-3.0-or-later
 namespace NethVoice\Agents;
+require_once __DIR__.'/Preview.php';
 
 final class Messaging
 {
@@ -24,7 +25,8 @@ final class Messaging
         $row=$row?:['revision'=>0,'chat_model'=>null,'context_messages'=>30,'context_hours'=>24,'callback_start'=>'09:00','callback_end'=>'18:00'];
         foreach (self::FLAGS as $flag) $row[$flag]=!empty($row[$flag]);
         foreach (['revision','context_messages','context_hours'] as $field) $row[$field]=(int)$row[$field];
-        return $row+['chat_username'=>'voice-agent.'.$id];
+        return $row+['chat_username'=>'voice-agent.'.$id,
+            'audio_configured'=>Preview::value('VOICE_AGENT_AUDIO_CONFIGURED')==='true'];
     }
 
     public function save(string $id, array $input, int $revision, array $agent): array

@@ -923,6 +923,7 @@
   },
   "goToInboundRoutes": "Vai a Rotte in entrata",
   "messaging": {
+    "audioMissing": "La segreteria con sintesi vocale e le richiamate interne richiedono una chiave API Deepgram. Configurala in Integrazioni per attivare questi canali.",
     "voicemail": "Abilita segreteria con sintesi vocale",
     "callback": "Abilita richiamate interne",
     "callbackStart": "Inizio orario feriale per le richiamate",
@@ -972,6 +973,8 @@
       "delivery_interrupted": "Recapito interrotto",
       "consultation_closed": "Consultazione chiusa",
       "caller_session_closed": "Sessione del chiamante chiusa",
+      "chat_provider_unavailable": "Provider della chat non disponibile",
+      "voicemail_unavailable": "Segreteria temporaneamente non disponibile",
       "chat_unavailable": "Chat non disponibile",
       "directory_unavailable": "Rubrica non disponibile"
     }

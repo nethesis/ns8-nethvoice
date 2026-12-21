@@ -19,11 +19,17 @@ test("published agents can save persistent chat settings", async ({ page }) => {
     if (path !== "/profiles/receptionist/messaging") return false;
     if (method === "PUT") {
       expect(body.expected_revision).toBe(revision);
+      expect(body.profile).not.toHaveProperty("audio_configured");
       profile = body.profile;
       revision++;
     }
     await route.fulfill({
-      json: { ...profile, revision, chat_username: "voice-agent.receptionist" },
+      json: {
+        ...profile,
+        revision,
+        audio_configured: false,
+        chat_username: "voice-agent.receptionist",
+      },
     });
     return true;
   };
@@ -35,6 +41,7 @@ test("published agents can save persistent chat settings", async ({ page }) => {
   ).toBeVisible();
   await page.getByLabel("Text model ID").fill("gpt-4.1-mini");
   await flip(page, "Enable internal messaging");
+  await expect(page.getByText(/need a Deepgram API key/)).toBeVisible();
   await flip(page, "Enable synthesized voicemail");
   await page.getByRole("button", { name: "Save messaging settings" }).click();
   await expect(page.getByText("Messaging settings saved.")).toBeVisible();
