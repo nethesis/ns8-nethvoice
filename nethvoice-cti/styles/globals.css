@@ -11,7 +11,8 @@
   html {
     font-family: 'Poppins', system-ui, sans-serif;
     --pi-alert-toast-top: 4.5rem;
-    --pi-alert-toast-max-width: calc(100vw - 1rem);
+    --pi-alert-toast-right: 1.75rem;
+    --pi-alert-toast-max-width: calc(100vw - 2.75rem);
     @apply h-full;
   }
   body {
