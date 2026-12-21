@@ -90,13 +90,23 @@ foreach ([1,2,4,9,15,20,27,33] as $boundary) {
     catch (RuntimeException $e) { assert($e->getMessage()==='simulated_interruption'); }
     unset($interrupted);
     Schema::install($db);Schema::install($db);
-    assert((int)$db->query('SELECT schema_version FROM asterisk.voice_agent_preview_schema')->fetchColumn()===9);
+    assert((int)$db->query('SELECT schema_version FROM asterisk.voice_agent_preview_schema')->fetchColumn()===11);
     assert((int)$db->query('SELECT COUNT(*) FROM asterisk.voice_agent_agents')->fetchColumn()===2);
     assert((int)$db->query('SELECT COUNT(*) FROM asterisk.voice_agent_drafts')->fetchColumn()===2);
     assert((int)$db->query('SELECT COUNT(*) FROM asterisk.voice_agent_versions')->fetchColumn()===0);
     assert((int)$db->query("SELECT enabled FROM asterisk.voice_agent_agents WHERE agent_id='receptionist'")->fetchColumn()===0);
     assert((int)$db->query('SELECT COUNT(*) FROM asterisk.voice_agent_builtin_tools')->fetchColumn()===5);
 }
+// Upgrade an existing v10 chat queue and resume after an implicit DDL commit.
+$db->exec('ALTER TABLE asteriskcdrdb.voice_agent_messages DROP COLUMN compose_attempts');
+$db->exec('UPDATE asterisk.voice_agent_preview_schema SET schema_version=10 WHERE singleton=1');
+$before=new StopBeforeMigration($dsn,'root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+$before->statementPrefix='UPDATE asterisk.voice_agent_preview_schema SET schema_version=11 ';
+try { Schema::install($before); assert(false); }
+catch (RuntimeException $error) { assert($error->getMessage()==='stopped_before_migration'); }
+Schema::install($db);
+assert((int)$db->query('SELECT schema_version FROM asterisk.voice_agent_preview_schema')->fetchColumn()===11);
+assert($db->query("SHOW COLUMNS FROM asteriskcdrdb.voice_agent_messages LIKE 'compose_attempts'")->fetchColumn()==='compose_attempts');
 $catalog=$db->query("SELECT manifest_json FROM asterisk.voice_agent_builtin_tools WHERE tool_id='pbx.transfer' AND tool_version=2")->fetchColumn();
 $legacy=json_decode($catalog,true,512,JSON_THROW_ON_ERROR);
 $legacy['defaults']['queue_denylist']=$legacy['defaults']['queue_allowlist'];

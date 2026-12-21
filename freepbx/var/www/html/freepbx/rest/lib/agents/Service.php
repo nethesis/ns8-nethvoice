@@ -1,6 +1,7 @@
 <?php
 // SPDX-License-Identifier: GPL-3.0-or-later
 namespace NethVoice\Agents;
+require_once __DIR__.'/Messaging.php';
 require_once __DIR__ . '/Schema.php';
 require_once __DIR__ . '/PublishedContract.php';
 require_once __DIR__ . '/SecretStore.php';
@@ -978,6 +979,18 @@ PROMPT;
     }
     public function monitoringSummary(array $filters): array { return (new Monitoring($this->db))->summary($filters); }
     public function searchRuns(array $filters): array { return (new Monitoring($this->db))->runs($filters,searchNumbers:true); }
+    public function messagingSettings(string $id): array
+    {
+        $this->get($id);
+        return (new Messaging($this->db))->settings($id);
+    }
+    public function saveMessagingSettings(string $id,array $settings,int $revision): array
+    {
+        return (new Messaging($this->db))->save($id,$settings,$revision,$this->get($id));
+    }
+    public function messages(?string $state,int $page): array { return (new Messaging($this->db))->messages($state,$page); }
+    public function messageAttempts(string $id): array { return (new Messaging($this->db))->attempts($id); }
+    public function retryMessage(string $id,int $revision): array { return (new Messaging($this->db))->retry($id,$revision); }
     public function monitoringHealth(): array { return (new Monitoring($this->db))->health(); }
     public function trace(string $id,array $query): array { return (new Monitoring($this->db))->trace($id,$query); }
     public function run(string $id): array

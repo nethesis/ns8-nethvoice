@@ -494,7 +494,7 @@ async def test_chat_before_phone(monkeypatch, case, outcome, rings):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('presence, language, cue', [
-    ('dnd', 'it', 'Non disturbare'), ('busy', 'it', 'Termina la chiamata'),
+    ('dnd', 'it', 'Non disturbare'), ('busy', 'it', 'termina quella in corso'),
     ('dnd', 'en', 'DND'), ('busy', 'en', 'another call'), ('offline', 'it', 'non posso chiamarti'),
 ])
 async def test_chat_acceptance_requires_new_available_state_before_ringing(presence, language, cue):
@@ -2204,3 +2204,113 @@ async def test_closed_phone_without_message_attributes_nothing_to_the_colleague(
         assert 'declined the call' in instruction
         assert 'sending an email' not in instruction and 'relay its meaning' not in instruction
     finally:await runtime.finish(call,'completed')
+
+
+@pytest.mark.asyncio
+async def test_persistent_phone_consultation_relays_successive_questions():
+    runtime, _, _, call, _ = await prepared()
+    try:
+        coordinator = runtime.consultations
+        await coordinator.start(call, 'extension:203', 'reason')
+        c = call.consultation
+        c.deadline = time.monotonic() + 10
+        c.state = 'phone'
+        c.phone = Phone(runtime, coordinator, c)
+        c.persistent = True
+
+        async def speak(consultation, direction, kind, text, playback, **kwargs):
+            await playback()
+            return text
+
+        c.messaging = SimpleNamespace(speak=AsyncMock(side_effect=speak), db=AsyncMock())
+        for question, answer in [('Which document?', 'The signed copy.'), ('Which page?', 'Page four.')]:
+            c.colleague_spoke = True
+            assert await coordinator.submit(c, 'question', question, 'phone') == {'outcome': 'decision_submitted'}
+            task = asyncio.create_task(coordinator.decision(c, c.responses.get_nowait()))
+            async with asyncio.timeout(2):
+                while c.state != 'clarification':
+                    await asyncio.sleep(.001)
+            assert await coordinator.submit(c, 'question', 'One at a time', 'phone') == {'error': 'clarification_pending'}
+            assert await coordinator.answer(call, answer) == {'outcome': 'answer_submitted'}
+            assert await task is False
+            c.phone.answer.assert_awaited_with(answer)
+        assert [item.args[2] for item in c.messaging.speak.await_args_list] == ['question', 'answer', 'question', 'answer']
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('presence', ['busy', 'dnd'])
+async def test_persistent_reconfirmation_rejects_queued_acceptance(monkeypatch, presence):
+    from voice_agent.consultation_transport import ChatConversation
+
+    runtime, _, _, call, client = await prepared(phone=False, chat=True)
+    coordinator = runtime.consultations
+    coordinator.phone = AsyncMock()
+    call.assistant_snapshot['chat_model'] = 'synthetic-text-model'
+    client.recipient.return_value.update(effective_presence=presence, account_id=21)
+    monkeypatch.setattr(ChatConversation, 'opening', AsyncMock(return_value='Accept?'))
+    interpret = AsyncMock(return_value={'decision': 'decline', 'text': ''})
+    monkeypatch.setattr(ChatConversation, '_complete', interpret)
+
+    async def send(c, body, *args, **kwargs):
+        if c.chat_prompt == 2:
+            # Both replies arrive before the next poll sees availability.
+            for index, text in enumerate(['Accept', 'Decline']):
+                c.inbox.put_nowait({'id': str(index), 'text': text, 'chat_prompt': c.chat_prompt,
+                                    'before_prompt': False})
+            client.recipient.return_value['effective_presence'] = 'online'
+
+    try:
+        await coordinator.start(call, 'extension:203', 'reason')
+        c = call.consultation
+        c.persistent = c.persistent_chat = True
+        c.messaging = SimpleNamespace(db=AsyncMock(return_value={}), send_control=send,
+                                      record=AsyncMock(), can_receive=AsyncMock(return_value=False))
+        await coordinator.begin(call)
+        await asyncio.wait_for(c.task, 5)
+        assert c.chat_prompt == 3
+        assert c.state == 'declined'
+        interpret.assert_awaited_once_with('Decline', reply_or_decline=True)
+        coordinator.phone.assert_not_awaited()
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('from_chat', [False, True])
+async def test_persistent_reply_precedes_native_voicemail_offer(from_chat):
+    runtime, _, _, call, client = await prepared()
+    client.recipient.return_value.update(voicemail_enabled=True, account_id=21)
+
+    async def speak(c, direction, kind, text, playback):
+        await playback()
+
+    try:
+        await runtime.consultations.start(call, 'extension:203', 'reason')
+        c = call.consultation
+        c.persistent = True
+        c.messaging = SimpleNamespace(speak=speak, db=AsyncMock(), can_receive=AsyncMock(return_value=False))
+        await runtime.consultations.resolve(c, 'replied', 'A message for the caller', from_chat=from_chat)
+        instructions, data = call.adapter.consultation_say.await_args.args
+        assert data['message'] == 'A message for the caller'
+        assert data['voicemail_offer'] == {'offer_ref': c.id}
+        assert ('verbatim' if from_chat else 'indirect speech') in instructions
+        assert 'Then ask' in instructions and 'After explicit agreement' in instructions
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+async def test_persistent_invitation_uses_same_verified_identity_as_relay():
+    from voice_agent.consultation_transport import ChatConversation
+    profile = publication('consultation')
+    profile['chat_model'] = 'synthetic-text-model'
+    profile['conversation']['language'] = 'en'
+    caller = SimpleNamespace(caller_name='Forged', message_identity=None, assistant_snapshot=profile)
+    c = SimpleNamespace(caller=caller, persistent=True, reason='test ticket', recipient_name='Alice')
+    conversation = ChatConversation(profile, {'provider': 'openai'}, c)
+    for identity, expected in [(None, 'An unverified caller'), ({'recipient_id': 'bob'}, 'bob')]:
+        caller.message_identity = identity
+        assert expected in await conversation.opening()
+        assert PrivateTools(None, c).context()['caller_name'] == expected

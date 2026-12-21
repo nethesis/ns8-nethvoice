@@ -130,6 +130,16 @@ func (ses *Session) SendGroupID(ctx context.Context, id, to, body string) error 
 	return err
 }
 
+// SendChatID posts a persistent direct message with a stable XEP-0359 origin ID.
+func (ses *Session) SendChatID(ctx context.Context, id, to, body, reply string) error {
+	extra := ""
+	if reply != "" {
+		extra = fmt.Sprintf(`<reply xmlns="%s" id="%s" to="%s"/>`, ns.Reply, attr(reply), attr(to))
+	}
+	_, err := ses.sendID(ctx, id, to, body, nil, stanza.ChatMessage, extra)
+	return err
+}
+
 // sendWith: extra is markup made here, already escaped.
 func (ses *Session) sendWith(ctx context.Context, to, body string, oob []string, typ stanza.MessageType, extra string) (string, error) {
 	return ses.sendID(ctx, newID(), to, body, oob, typ, extra)
@@ -141,7 +151,7 @@ func (ses *Session) sendID(ctx context.Context, id, to, body string, oob []strin
 	_ = xml.EscapeText(&sb, []byte(body))
 	sb.WriteString("</body>")
 	sb.WriteString(extra)
-	fmt.Fprintf(&sb, `<origin-id xmlns="%s" id="%s"/><store xmlns="%s"/>`, ns.SID, id, ns.Hints)
+	fmt.Fprintf(&sb, `<origin-id xmlns="%s" id="%s"/><store xmlns="%s"/>`, ns.SID, attr(id), ns.Hints)
 	for _, u := range oob {
 		sb.WriteString(`<x xmlns="` + ns.OOB + `"><url>`)
 		_ = xml.EscapeText(&sb, []byte(u))

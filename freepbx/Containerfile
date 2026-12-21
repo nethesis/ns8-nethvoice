@@ -88,6 +88,7 @@ RUN cd /usr/src/asterisk && \
 	patch --batch --fuzz=0 -p1 < ../asterisk-22-lazymembers.patch && \
 	patch --batch --fuzz=0 -p1 < ../asterisk-22-mp3.patch && \
 	patch --batch --fuzz=0 -p1 < ../asterisk-22-ari-inhibit-state.patch && \
+	cp ../res_nv_agent_voicemail.c res/ && \
 	sed -i '/#include "asterisk.h"/i#define ASTMM_LIBC ASTMM_REDIRECT' addons/mp3/interface.c && \
 	cd .. && \
 	rm -f asterisk-${ASTERISK_VERSION}.tar.gz && \
@@ -138,6 +139,7 @@ RUN cd /usr/src/asterisk && \
 	menuselect/menuselect --enable res_prometheus menuselect.makeopts && \
 	make -j"$(nproc)" ${MAKEARGS} && \
 	make install ${MAKEARGS} && \
+	test -s ${BUILDROOT}${LIBDIR}/asterisk/modules/res_nv_agent_voicemail.so && \
 	test -s ${BUILDROOT}${LIBDIR}/asterisk/modules/format_mp3.so && \
 	test -s ${BUILDROOT}${LIBDIR}/asterisk/modules/res_prometheus.so && \
 	make samples ${MAKEARGS} && \
@@ -843,7 +845,7 @@ COPY usr/src/nethvoice/samples/* /usr/src/nethvoice/samples/
 COPY configure_users.php /
 COPY usr/local/bin/configure-agent-recipient /usr/local/bin/configure-agent-recipient
 COPY entrypoint.sh /entrypoint
-COPY usr/libexec/voice-agent-recipient.php /usr/libexec/voice-agent-recipient.php
+COPY usr/libexec/voice-agent-recipient.php usr/libexec/voice-agent-message-audio.php /usr/libexec/
 COPY usr/share/neth-hotel-fias /usr/share/neth-hotel-fias
 CMD ["/usr/bin/supervisord"]
 ENTRYPOINT ["/entrypoint"]

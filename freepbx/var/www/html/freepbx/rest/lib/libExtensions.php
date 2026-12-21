@@ -722,6 +722,33 @@ function getMainExtensionVoicemailEnabled($extension) {
     }
 }
 
+// Synthesized deposits use local mailbox storage only.
+function getAgentVoicemailDepositEnabled(string $extension): bool {
+    try {
+        $voicemail = FreePBX::create()->Voicemail;
+        $mailbox = $voicemail->getMailbox($extension, false);
+        if (!is_array($mailbox)) return false;
+        $general = $voicemail->getVoicemail(false)['general'] ?? [];
+        $attach = $mailbox['options']['attachextrecs'] ?? $general['attachextrecs'] ?? '';
+        return !in_array(strtolower((string)$attach), ['yes','true','on','1','y','t'], true);
+    } catch (Throwable $error) {
+        return false;
+    }
+}
+
+// A callback must authenticate with a configured, non-default mailbox PIN.
+function getAgentCallbackMailbox(string $extension): ?string {
+    try {
+        $box = FreePBX::create()->Voicemail->getMailbox($extension, false);
+        $pin = $box['pwd'] ?? '';
+        if (!is_string($pin) || !preg_match('/^[0-9]{4,16}$/D', $pin) || $pin === $extension
+            || preg_match('/^(.)\1+$/D', $pin) || in_array($pin, ['1234','4321','12345','123456'], true)) return null;
+        return $box['vmcontext'] ?? null;
+    } catch (Throwable $error) {
+        return null;
+    }
+}
+
 // Read live main-extension hints and forwarding flags without the AstDB cache.
 function getMainExtensionPresence($extension) {
     global $astman;

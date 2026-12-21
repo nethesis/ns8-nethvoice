@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/nethesis/ns8-nethvoice/ejabberd/internal/address"
+	"github.com/nethesis/ns8-nethvoice/ejabberd/internal/consultation"
 	"github.com/nethesis/ns8-nethvoice/ejabberd/internal/cti"
 	"github.com/nethesis/ns8-nethvoice/ejabberd/internal/logx"
 	"github.com/nethesis/ns8-nethvoice/ejabberd/internal/store"
@@ -40,6 +41,7 @@ type Server struct {
 	Secret      string                                        // signs the service passwords the gateway logs in with
 
 	MobileConsultation func(room, user string) bool
+	ChatAgents         func(context.Context) ([]consultation.ChatAgent, error)
 
 	failures   window // failed Acrobits logins, by username
 	ipFails    window // failed Acrobits logins, by client address
@@ -85,6 +87,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /push/mobile", s.mobile)
 	mux.HandleFunc("GET /users/inactive", s.inactive)
 	mux.HandleFunc("GET /users/chat", s.chatUsers)
+	mux.HandleFunc("GET /agents", s.chatAgents)
 	mux.HandleFunc("GET /conversations", s.conversations)
 	mux.HandleFunc("DELETE /conversations/{peer}", s.deleteConversation)
 	mux.HandleFunc("GET /search", s.search)
@@ -927,7 +930,14 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// An operator whose profile has no chat would never read it: the app shows the message as not sent.
-	if known && s.withoutChat(to) {
+	if strings.HasPrefix(to, consultation.AgentPrefix) {
+		known = s.agentChatAllowed(ctx, to)
+		if !known {
+			fail(w, 404, "unknown recipient")
+			return
+		}
+	}
+	if known && !strings.HasPrefix(to, consultation.AgentPrefix) && s.withoutChat(to) {
 		fail(w, 403, "the recipient has no chat")
 		return
 	}
