@@ -250,22 +250,16 @@ function do_time_queries($start_ts,$end_ts) {
     // Not managed calls
     // cid/name/company are NULL when the call has no matching row in tmp_cdr or no ENTERQUEUE
     // event: fall back to '' or, in strict mode, a single NULL discards the whole time window
+    // Keep the latest interaction from each source at its recorded precision.
+    // Compare the two sources at CDR precision, preferring success within the same second.
     $sqls[] = "
         INSERT INTO `queue_failed` (`cid`,`name`,`company`,`action`,`time`,`direction`,`qname`,`event`)
-          SELECT COALESCE(cid,''), COALESCE(name,''), COALESCE(company,''), action, time, direction, queuename, event FROM (
-            SELECT
-                cid, name, company, action, UNIX_TIMESTAMP(time) as time, direction, queuename,
-                IF (event = '', action, event) AS event
-            FROM
-            (
+            WITH queue_recall AS (
                 SELECT
-                    time,
+                    UNIX_TIMESTAMP(a.time) AS time,
                     queuename,
                     'IN' AS direction,
                     'TIMEOUT' AS action,
-                    COALESCE(CAST(NULLIF(data1,'') AS UNSIGNED),0) AS position,
-                    COALESCE(CAST(NULLIF(data2,'') AS UNSIGNED),0) AS duration,
-                    COALESCE(CAST(NULLIF(data3,'') AS UNSIGNED),0) AS hold,
                     (
                         SELECT DISTINCT(data2)
                         FROM asteriskcdrdb.queue_log_history z
@@ -281,21 +275,18 @@ function do_time_queries($start_ts,$end_ts) {
                     FROM asteriskcdrdb.tmp_cdr tmp_cdr
                     WHERE tmp_cdr.uniqueid = a.callid GROUP BY tmp_cdr.uniqueid
                     ) AS company,
-                    agent,
-                    event
+                    event,
+                    a.id AS interaction_order
                 FROM asteriskcdrdb.queue_log_history a
                 WHERE event IN ('ABANDON', 'EXITWITHTIMEOUT', 'EXITWITHKEY', 'EXITEMPTY', 'FULL', 'JOINEMPTY', 'JOINUNAVAIL')
                 AND UNIX_TIMESTAMP(time) > $start_ts AND UNIX_TIMESTAMP(time) < $end_ts
 
                 UNION ALL
 
-                SELECT time,
+                SELECT UNIX_TIMESTAMP(a.time) AS time,
                     queuename,
                     'IN' AS direction,
                     'DONE' AS action,
-                    COALESCE(CAST(NULLIF(data3,'') AS UNSIGNED),0) AS position,
-                    COALESCE(CAST(NULLIF(data2,'') AS UNSIGNED),0) AS duration,
-                    COALESCE(CAST(NULLIF(data1,'') AS UNSIGNED),0) AS hold,
                     (
                         SELECT DISTINCT(data2)
                         FROM asteriskcdrdb.queue_log_history z
@@ -311,37 +302,49 @@ function do_time_queries($start_ts,$end_ts) {
                         FROM asteriskcdrdb.tmp_cdr tmp_cdr
                         WHERE tmp_cdr.uniqueid = a.callid GROUP BY tmp_cdr.uniqueid
                     ) AS company,
-                    agent,
-                    event
+                    event,
+                    a.id AS interaction_order
                 FROM asteriskcdrdb.queue_log_history a
                 WHERE event IN ('COMPLETEAGENT', 'COMPLETECALLER')
                 AND UNIX_TIMESTAMP(time) > $start_ts AND UNIX_TIMESTAMP(time) < $end_ts
 
                 UNION ALL
 
-                SELECT calldate AS time,
+                SELECT UNIX_TIMESTAMP(c.calldate) AS time,
                     l.queuename as queuename,
                     'OUT' AS direction,
                     IF (disposition='ANSWERED', 'DONE', disposition) AS action,
-                    0 AS position,
-                    0 AS duration,
-                    0 AS hold,
                     dst AS cid,
                     dst_cnam AS name,
                     dst_ccompany AS company,
-                    cnam AS agent,
-                    ''
+                    '',
+                    c.sequence
                 FROM tmp_cdr c
                 INNER JOIN asteriskcdrdb.queue_log_history l ON c.dst=l.data2
                 WHERE l.event='ENTERQUEUE'
                 AND UNIX_TIMESTAMP(calldate) > $start_ts AND UNIX_TIMESTAMP(calldate) < $end_ts
                 AND UNIX_TIMESTAMP(time) > $start_ts AND UNIX_TIMESTAMP(time) < $end_ts
-                ORDER BY time DESC
-            ) queue_recall
-            GROUP BY cid, queuename
-            ORDER BY time DESC
-          ) queue_recall_ordered
-        WHERE action != 'DONE'";
+            ), source_interactions AS (
+                SELECT queue_recall.*,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY cid, queuename, direction
+                           ORDER BY time DESC, (action = 'DONE') DESC, interaction_order DESC,
+                                    BINARY action, BINARY name, BINARY company
+                       ) AS source_rank
+                FROM queue_recall
+            ), latest_interactions AS (
+                SELECT source_interactions.*,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY cid, queuename
+                           ORDER BY FLOOR(time) DESC, (action = 'DONE') DESC, direction DESC
+                       ) AS interaction_rank
+                FROM source_interactions
+                WHERE source_rank = 1
+            )
+            SELECT COALESCE(cid,''), COALESCE(name,''), COALESCE(company,''), action, time, direction, queuename,
+                   IF(event = '', action, event)
+            FROM latest_interactions
+            WHERE interaction_rank = 1 AND action != 'DONE'";
 
     foreach ($sqls as $sql) {
         try {
