@@ -87,7 +87,7 @@ typing-inspection==0.4.5
     # via
     #   fastapi
     #   pydantic
-uvicorn==0.56.0
+uvicorn==0.58.0
     # via -r requirements-agent.in
 yarl==1.25.1
     # via aiohttp
