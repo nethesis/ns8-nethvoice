@@ -310,3 +310,26 @@ def test_setup_resolves_one_space_before_search(server, spaces):
         assert operations[1]['arguments']['options']['space_id'] == SPACE
     else:
         assert len(operations) == 1 and result.json() == {'ok': False}
+
+
+@pytest.mark.asyncio
+async def test_large_directory_respects_multibyte_c0_policy_budget(snapshot):
+    inventory = [{'id': f'queue:{i}', 'name': f'Support {i}'} for i in range(35)]
+    transfer = next(b for b in snapshot['tool_bindings'] if b['tool_id'] == 'pbx.transfer')
+    transfer['config'].update(queues_enabled=True, queue_allowlist=[row['id'] for row in inventory],
+                              descriptions=[{'destination_id': row['id'], 'description': 'a' * 300}
+                                            for row in inventory])
+    binding = snapshot['tool_bindings'][-1]
+    scope = '製' * 500
+    binding['instructions'] = scope
+    registry = ToolRegistry(snapshot, lambda: inventory, None)
+    context = await registry.routing_context()
+    assert scope in context
+    assert len(context.encode()) <= 16384
+    assert 'Directory exceeds startup bounds; use paginated lookup.' in context
+    page = await registry.invoke('first-page', 'pbx.find_destinations', {})
+    assert page['destinations'] and page['next_offset'] is not None
+
+    binding['enabled'] = False
+    baseline = await ToolRegistry(snapshot, lambda: inventory, None).routing_context()
+    assert 'Permitted directory (JSON data)' in baseline

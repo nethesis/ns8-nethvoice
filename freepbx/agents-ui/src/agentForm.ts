@@ -291,10 +291,9 @@ export function mergeChanges(base: Json, mine: Json, theirs: Json): Json {
         if (!(key in base)) result[key] = clone(theirs[key]);
         continue;
       }
-      result[key] =
-        key in theirs
-          ? mergeChanges(base[key], mine[key], theirs[key])
-          : clone(mine[key]);
+      if (key in theirs)
+        result[key] = mergeChanges(base[key], mine[key], theirs[key]);
+      else if (!same(base[key], mine[key])) result[key] = clone(mine[key]);
     }
     return result;
   }

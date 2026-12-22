@@ -211,6 +211,9 @@ async function testConnection() {
         :title="t(result ? 'c0.success' : 'c0.failure')"
       />
     </div>
+    <p v-if="binding?.config.space_id && !spaces.length" class="break-all">
+      {{ t("c0.selected", { name: binding.config.space_id }) }}
+    </p>
     <p v-if="form.errors.value.c0" role="alert" class="text-sm text-red-700">
       {{ form.errors.value.c0 }}
     </p>

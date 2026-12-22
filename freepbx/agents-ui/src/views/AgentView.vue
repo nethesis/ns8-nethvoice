@@ -28,7 +28,13 @@ import {
 } from "../api";
 import { useUi } from "../stores/ui";
 import { agentStatus } from "../agentStatus";
-import { changesOverlap, clone, mergeChanges, savedState } from "../agentForm";
+import {
+  changesOverlap,
+  clone,
+  mergeChanges,
+  savedState,
+  tool,
+} from "../agentForm";
 import { publishHandoff } from "../handoff";
 import PageHeader from "../components/PageHeader.vue";
 import AgentMessaging from "../components/AgentMessaging.vue";
@@ -265,11 +271,11 @@ async function handleFailure(
         "/profiles/" + encodeURIComponent(id.value),
       );
       conflictAction = action;
-      // Only a value changed both here and elsewhere needs a choice; one
-      // automatic merge per save, so that a busy agent ends in the dialog.
+      // Key edits are write-only. Check their destination separately from the draft diff.
       if (
         !merging &&
         record.value &&
+        !c0TargetConflict(theirs) &&
         !changesOverlap(savedState(record.value), mine(), savedState(theirs))
       )
         return theirs;
@@ -399,6 +405,14 @@ const mine = () => ({
   name: form.name.value,
   draft: clone(form.configuration.value),
 });
+function c0TargetConflict(theirs: Agent) {
+  if (!form.c0Key.value || !record.value) return false;
+  const target = (draft: Agent["draft"]) =>
+    "execution" in draft ? undefined : tool(draft, "c0.search")?.config;
+  const before = target(record.value.draft);
+  const after = target(theirs.draft);
+  return before?.url !== after?.url || before?.space_id !== after?.space_id;
+}
 async function keepMine(theirs = conflict.value): Promise<boolean> {
   if (!theirs || !record.value) return false;
   // Apply only the values changed on this page to the version saved
@@ -410,15 +424,14 @@ async function keepMine(theirs = conflict.value): Promise<boolean> {
   ) as { name: string; draft: Draft | CleverAiConfiguration };
   conflict.value = undefined;
   const key = form.c0Key.value;
-  const original = form.draft.value.tool_bindings.find(
-    (b) => b.tool_id === "c0.search",
-  );
+  const original = tool(form.draft.value, "c0.search");
+  const search =
+    "execution" in merged.draft ? undefined : tool(merged.draft, "c0.search");
   accept(theirs);
-  if (key && original && !("execution" in merged.draft)) {
-    // Never merge a newly entered key into a different server or space.
-    merged.draft.tool_bindings = merged.draft.tool_bindings.map((b) =>
-      b.tool_id === "c0.search" ? original : b,
-    );
+  if (key && original && search) {
+    // Keep the key with its tested target, preserving merged enablement and instructions.
+    search.config.url = original.config.url;
+    search.config.space_id = original.config.space_id;
     form.c0Key.value = key;
   }
   form.name.value = merged.name;

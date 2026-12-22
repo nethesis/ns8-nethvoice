@@ -292,8 +292,10 @@ class ToolRegistry:
     async def routing_context(self):
         self.routing_capabilities = {'extensions': False, 'departments': False}
         context = await self._pbx_context()
-        # Reserve space for the trusted capability policy even on large PBXs.
-        return self.capability_context() + self.knowledge_context() + ('\n\n' + context if context else '')
+        return self._routing_policy() + ('\n\n' + context if context else '')
+
+    def _routing_policy(self):
+        return self.capability_context() + self.knowledge_context()
 
     def transfer_confirmation_context(self):
         if not self.bindings['pbx.transfer']['enabled']:
@@ -348,9 +350,10 @@ class ToolRegistry:
             rows = await asyncio.wait_for(asyncio.to_thread(self.targets), timeout=5)
             directory = RoutingPolicy(self.snapshot).directory(rows)
             self._record_capabilities(directory)
-            encoded = json.dumps(directory, ensure_ascii=False)
-            if len((guidance + 'Permitted directory (JSON data):\n' + encoded).encode()) <= CONTEXT_BYTES - CAPABILITY_RESERVE:
-                return guidance + 'Permitted directory (JSON data):\n' + encoded
+            directory_context = guidance + 'Permitted directory (JSON data):\n' + json.dumps(directory, ensure_ascii=False)
+            reserve = max(CAPABILITY_RESERVE, len((self._routing_policy() + '\n\n').encode()))
+            if len(directory_context.encode()) <= CONTEXT_BYTES - reserve:
+                return directory_context
             return guidance + ('Directory exceeds startup bounds; use paginated lookup.' if search else
                                'Directory exceeds startup bounds and lookup is disabled; do not guess destinations.')
         except Exception:

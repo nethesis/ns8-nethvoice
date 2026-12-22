@@ -329,6 +329,7 @@ test("C0 Search tests the draft and keeps the key write-only across publish and 
   expect(mock.requests).toEqual([]);
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(password).toHaveValue("");
+  await expect(section.getByText('Selected space: ' + config.space_id, { exact: true })).toBeVisible();
   expect(saves[0].c0_api_key).toBe(key);
   expect(JSON.stringify(saves[0].draft)).not.toContain(key);
   expect(saves[0].draft.contract_version).toBe(10);
@@ -342,6 +343,7 @@ test("C0 Search tests the draft and keeps the key write-only across publish and 
   await expect(page).toHaveURL(/#\/agents$/);
   expect(mock.profiles.receptionist.published.tool_bindings[4].enabled).toBe(true);
   await page.goto("./#/agents/receptionist");
+  await expect(section.getByText('Selected space: ' + config.space_id, { exact: true })).toBeVisible();
   await flip(page, "C0 Search");
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect.poll(() => mock.profiles.receptionist.draft.tool_bindings[4]?.enabled).toBe(false);
@@ -384,3 +386,61 @@ test("C0 Search waits for an explicit choice when the key grants multiple spaces
   await expect(picker).toHaveCount(0);
   await expect(section.getByText(/Search succeeded/)).toHaveCount(0);
 });
+
+
+for (const change of ["disable", "instructions", "clear instructions", "origin", "space"] as const) {
+  test("C0 Search key rotation preserves a concurrent " + change + " change", async ({ page }) => {
+    const config = { url: "https://c0.example.com", space_id: "b9455864-cc34-406b-9d0e-e6efa03d5b44" };
+    const binding = { tool_id: "c0.search", enabled: true, tool_version: 1, instructions: "Original scope", config };
+    const draft = { ...ready().draft, contract_version: 10 };
+    draft.tool_bindings.push(binding);
+    const saves: any[] = [];
+    const key = "c0k_" + "X".repeat(43);
+    const mock = await mockApi(page, {
+      profiles: { receptionist: ready({ draft }) },
+      intercept: async (route, method, path, body) => {
+        if (path === "/c0/test") {
+          await route.fulfill({ json: { ok: true, spaces: [{ id: config.space_id, name: "Documentation" }] } });
+          return true;
+        }
+        if (method === "PUT") saves.push(body.profile);
+        return false;
+      },
+    });
+    await page.goto("./#/agents/receptionist");
+    const section = page.locator('[data-tool="c0"]');
+    await section.locator('input[type="password"]').fill(key);
+    await section.getByRole("button", { name: "Test connection" }).click();
+    await expect(section.getByText(/Search succeeded/)).toBeVisible();
+
+    const opened = mock.profiles.receptionist;
+    const targetChanged = change === "origin" || change === "space";
+    const updated = {
+      ...binding,
+      enabled: change !== "disable",
+      instructions: change === "clear instructions" ? undefined : "Updated scope",
+      config: {
+        url: change === "origin" ? "https://other.example.com" : config.url,
+        space_id: change === "space" ? "7867f0ed-321a-47ae-8b6a-9c2cfea64132" : config.space_id,
+      },
+    };
+    mock.profiles.receptionist = {
+      ...opened, revision: 2,
+      draft: { ...opened.draft, tool_bindings: [...opened.draft.tool_bindings.slice(0, -1), updated] },
+    };
+
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    const dialog = page.getByRole("dialog").filter({ hasText: "Agent changed elsewhere" });
+    if (targetChanged) {
+      await expect(dialog.getByRole("button", { name: "Save my changes" })).toBeVisible();
+      expect(saves).toHaveLength(1);
+      expect(mock.profiles.receptionist.draft.tool_bindings[4]).toEqual(updated);
+      await dialog.getByRole("button", { name: "Save my changes" }).click();
+    }
+    await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    expect(saves).toHaveLength(2);
+    expect(saves[1].c0_api_key).toBe(key);
+    expect(mock.profiles.receptionist.draft.tool_bindings[4]).toEqual({ ...updated, config });
+  });
+}
