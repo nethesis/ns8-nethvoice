@@ -44,6 +44,7 @@ export interface Agent extends JsonObject {
   // on older servers.
   in_use?: boolean | null;
   fallback_extension_registered?: boolean | null;
+  c0_key_revision?: string;
   draft: Draft | CleverAiConfiguration;
   published: (Draft & { workflow_version: number }) | null;
 }

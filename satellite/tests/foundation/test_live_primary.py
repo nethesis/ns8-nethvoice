@@ -415,6 +415,50 @@ async def test_live_attended_lookup_keeps_turn_across_its_delegation_continuatio
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('after_lookup', [False, True])
+async def test_c0_search_from_superseded_live_turn_is_not_dispatched(after_lookup):
+    from unittest.mock import AsyncMock
+
+    session = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
+    session._send = AsyncMock()
+    session._wire_tools['search'] = 'nv_c0_search_v1'
+
+    async def create(response, delegation):
+        await session._response_event({'type': 'response.created', 'response_id': response}, delegation)
+
+    async def search(response, delegation):
+        await session._response_event({
+            'type': 'response.output_item.done', 'response_id': response,
+            'item': {'type': 'function_call', 'call_id': response, 'name': 'search',
+                     'arguments': '{"query":"Opening hours"}'},
+        }, delegation)
+
+    try:
+        if after_lookup:
+            await create('first', 'old')
+            await search('first', 'old')
+            assert session._responses['first']['dispatched']
+            await session.send_result('first', {'passages': []})
+            await session._response_event({'type': 'response.completed', 'response_id': 'first'}, 'old')
+            await session.respond(response_id='first')
+        else:
+            await create('delayed', 'old')
+        await session.send_audio(b'\x80' * 160)
+        if after_lookup:
+            await create('delayed', 'old')
+        await search('delayed', 'old')
+        assert json.loads(session._send.await_args.args[0]['item']['output'])['outcome'] == 'caller_continued'
+        assert not session._responses['delayed']['dispatched']
+
+        await create('current', 'new')
+        await search('current', 'new')
+        invocations = [event['invocation_id'] for event in session._queue._queue if event['type'] == 'tool_call']
+        assert invocations == (['first', 'current'] if after_lookup else ['current'])
+    finally:
+        await session.close()
+
+
+@pytest.mark.asyncio
 async def test_silent_or_buffered_output_does_not_confirm_greeting():
     session = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
     session.greeting_timeout = .01

@@ -174,7 +174,12 @@ final class Service
         $agent=$this->loadAgent($id);
         foreach (['draft','published'] as $state) {
             foreach ($agent[$state]['tool_bindings']??[] as $index=>$binding) {
-                if ($binding['tool_id']==='c0.search') unset($agent[$state]['tool_bindings'][$index]['config']['key_encrypted']);
+                if ($binding['tool_id']!=='c0.search') continue;
+                if ($state==='draft') {
+                    // Track credential replacements without exposing the key or its ciphertext.
+                    $agent['c0_key_revision']=hash('sha256',$binding['config']['key_encrypted']);
+                }
+                unset($agent[$state]['tool_bindings'][$index]['config']['key_encrypted']);
             }
         }
         return $agent;

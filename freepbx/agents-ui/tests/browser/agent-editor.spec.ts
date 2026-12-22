@@ -388,7 +388,7 @@ test("C0 Search waits for an explicit choice when the key grants multiple spaces
 });
 
 
-for (const change of ["disable", "instructions", "clear instructions", "origin", "space"] as const) {
+for (const change of ["disable", "instructions", "clear instructions", "origin", "space", "key revision"] as const) {
   test("C0 Search key rotation preserves a concurrent " + change + " change", async ({ page }) => {
     const config = { url: "https://c0.example.com", space_id: "b9455864-cc34-406b-9d0e-e6efa03d5b44" };
     const binding = { tool_id: "c0.search", enabled: true, tool_version: 1, instructions: "Original scope", config };
@@ -397,7 +397,7 @@ for (const change of ["disable", "instructions", "clear instructions", "origin",
     const saves: any[] = [];
     const key = "c0k_" + "X".repeat(43);
     const mock = await mockApi(page, {
-      profiles: { receptionist: ready({ draft }) },
+      profiles: { receptionist: ready({ draft, c0_key_revision: "first" }) },
       intercept: async (route, method, path, body) => {
         if (path === "/c0/test") {
           await route.fulfill({ json: { ok: true, spaces: [{ id: config.space_id, name: "Documentation" }] } });
@@ -414,11 +414,12 @@ for (const change of ["disable", "instructions", "clear instructions", "origin",
     await expect(section.getByText(/Search succeeded/)).toBeVisible();
 
     const opened = mock.profiles.receptionist;
-    const targetChanged = change === "origin" || change === "space";
+    const requiresConfirmation = change === "origin" || change === "space" || change === "key revision";
     const updated = {
       ...binding,
       enabled: change !== "disable",
-      instructions: change === "clear instructions" ? undefined : "Updated scope",
+      instructions: change === "key revision" ? binding.instructions :
+        change === "clear instructions" ? undefined : "Updated scope",
       config: {
         url: change === "origin" ? "https://other.example.com" : config.url,
         space_id: change === "space" ? "7867f0ed-321a-47ae-8b6a-9c2cfea64132" : config.space_id,
@@ -426,12 +427,13 @@ for (const change of ["disable", "instructions", "clear instructions", "origin",
     };
     mock.profiles.receptionist = {
       ...opened, revision: 2,
+      c0_key_revision: change === "key revision" ? "second" : opened.c0_key_revision,
       draft: { ...opened.draft, tool_bindings: [...opened.draft.tool_bindings.slice(0, -1), updated] },
     };
 
     await page.getByRole("button", { name: "Save draft", exact: true }).click();
     const dialog = page.getByRole("dialog").filter({ hasText: "Agent changed elsewhere" });
-    if (targetChanged) {
+    if (requiresConfirmation) {
       await expect(dialog.getByRole("button", { name: "Save my changes" })).toBeVisible();
       expect(saves).toHaveLength(1);
       expect(mock.profiles.receptionist.draft.tool_bindings[4]).toEqual(updated);
@@ -442,5 +444,58 @@ for (const change of ["disable", "instructions", "clear instructions", "origin",
     expect(saves).toHaveLength(2);
     expect(saves[1].c0_api_key).toBe(key);
     expect(mock.profiles.receptionist.draft.tool_bindings[4]).toEqual({ ...updated, config });
+  });
+}
+
+
+for (const local of ["attended transfer", "C0 Search"]) {
+  test("merges a v8 draft adding " + local + " with the other tool", async ({ page }) => {
+    const config = { url: "https://c0.example.com", space_id: "b9455864-cc34-406b-9d0e-e6efa03d5b44" };
+    const c0 = { tool_id: "c0.search", enabled: true, tool_version: 1, config };
+    const attended = { mode: "attended", phone: true, chat: false, assistant_id: "assistant" };
+    const direct = { mode: "direct", phone: false, chat: false, assistant_id: null };
+    const mock = await mockApi(page, {
+      assistants: [{ agent_id: "assistant", name: "Private assistant", workflow_version: 1 }],
+      profiles: { receptionist: ready() },
+      intercept: async (route, method, path) => {
+        if (path !== "/c0/test") return false;
+        await route.fulfill({ json: { ok: true, spaces: [{ id: config.space_id, name: "Documentation" }] } });
+        return true;
+      },
+    });
+    await page.goto("./#/agents/receptionist");
+    const opened = mock.profiles.receptionist;
+    const draft = { ...opened.draft, role: "public", chat_model: null };
+    if (local === "attended transfer") {
+      if (!(await toggle(page, "Transfer calls").isChecked())) await flip(page, "Transfer calls");
+      await page.getByRole("radio", { name: /Consult before connecting/ }).check();
+      Object.assign(draft, { contract_version: 10, consultation: direct,
+                             tool_bindings: [...opened.draft.tool_bindings, c0] });
+    } else {
+      await flip(page, "C0 Search");
+      const section = page.locator('[data-tool="c0"]');
+      await section.getByLabel("C0 URL").fill(config.url);
+      await section.locator('input[type="password"]').fill("c0k_" + "X".repeat(43));
+      await section.getByRole("button", { name: "Test connection" }).click();
+      await expect(section.getByText(/Search succeeded/)).toBeVisible();
+      Object.assign(draft, { contract_version: 9, consultation: attended,
+        tool_bindings: opened.draft.tool_bindings.map((binding: { tool_id: string }) =>
+          binding.tool_id === "pbx.transfer" ? { ...binding, enabled: true, tool_version: 3 } : binding),
+      });
+    }
+    mock.profiles.receptionist = { ...opened, draft, revision: 2 };
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await page.getByRole("button", { name: "Save my changes" }).click();
+    await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+    expect(mock.profiles.receptionist.draft).toMatchObject({
+      contract_version: 10,
+      role: "public",
+      consultation: attended,
+    });
+    const bindings = mock.profiles.receptionist.draft.tool_bindings;
+    expect(bindings).toHaveLength(5);
+    expect(bindings.find((binding: { tool_id: string }) => binding.tool_id === "pbx.transfer"))
+      .toMatchObject({ enabled: true, tool_version: 3 });
+    expect(bindings.find((binding: { tool_id: string }) => binding.tool_id === "c0.search")).toEqual(c0);
   });
 }

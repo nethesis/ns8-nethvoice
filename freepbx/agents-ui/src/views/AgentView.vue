@@ -275,7 +275,7 @@ async function handleFailure(
       if (
         !merging &&
         record.value &&
-        !c0TargetConflict(theirs) &&
+        !c0CredentialConflict(theirs) &&
         !changesOverlap(savedState(record.value), mine(), savedState(theirs))
       )
         return theirs;
@@ -405,22 +405,63 @@ const mine = () => ({
   name: form.name.value,
   draft: clone(form.configuration.value),
 });
-function c0TargetConflict(theirs: Agent) {
+function c0CredentialConflict(theirs: Agent) {
   if (!form.c0Key.value || !record.value) return false;
   const target = (draft: Agent["draft"]) =>
     "execution" in draft ? undefined : tool(draft, "c0.search")?.config;
   const before = target(record.value.draft);
   const after = target(theirs.draft);
-  return before?.url !== after?.url || before?.space_id !== after?.space_id;
+  return (
+    before?.url !== after?.url ||
+    before?.space_id !== after?.space_id ||
+    record.value.c0_key_revision !== theirs.c0_key_revision
+  );
 }
+
+function withConsultationDefaults(state: ReturnType<typeof savedState>) {
+  const draft = state.draft;
+  if ("execution" in draft || draft.contract_version !== 8) return state;
+  // C0 also adds these fields. Treat its direct-mode defaults as inherited
+  // so they do not overwrite concurrent attended-transfer settings.
+  return {
+    ...state,
+    draft: {
+      ...draft,
+      role: "public",
+      chat_model: null,
+      consultation: {
+        mode: "direct",
+        phone: false,
+        chat: false,
+        assistant_id: null,
+      },
+    },
+  };
+}
+
+function reconcileDraftContract(draft: Draft) {
+  const transfer = tool(draft, "pbx.transfer");
+  if (transfer && draft.consultation?.mode === "attended")
+    transfer.tool_version = 3;
+  if (tool(draft, "c0.search")) draft.contract_version = 10;
+  else if (draft.role === "consultation" || transfer?.tool_version === 3)
+    draft.contract_version = 9;
+  else {
+    draft.contract_version = 8;
+    delete draft.role;
+    delete draft.chat_model;
+    delete draft.consultation;
+  }
+}
+
 async function keepMine(theirs = conflict.value): Promise<boolean> {
   if (!theirs || !record.value) return false;
   // Apply only the values changed on this page to the version saved
   // elsewhere, so that its other changes are kept.
   const merged = mergeChanges(
-    savedState(record.value),
-    mine(),
-    savedState(theirs),
+    withConsultationDefaults(savedState(record.value)),
+    withConsultationDefaults(mine()),
+    withConsultationDefaults(savedState(theirs)),
   ) as { name: string; draft: Draft | CleverAiConfiguration };
   conflict.value = undefined;
   const key = form.c0Key.value;
@@ -435,9 +476,12 @@ async function keepMine(theirs = conflict.value): Promise<boolean> {
     form.c0Key.value = key;
   }
   form.name.value = merged.name;
-  if (form.isExternal.value)
-    form.external.value = merged.draft as CleverAiConfiguration;
-  else form.draft.value = merged.draft as Draft;
+  if ("execution" in merged.draft) {
+    form.external.value = merged.draft;
+  } else {
+    reconcileDraftContract(merged.draft);
+    form.draft.value = merged.draft;
+  }
   if (conflictAction === "publish") {
     await publish();
     return true;

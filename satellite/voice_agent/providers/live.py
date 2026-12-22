@@ -273,7 +273,7 @@ class OpenAILiveAdapter(_RealtimeAdapter):
             if record["generation"] != self._generation:
                 return
             record["continued"] = True
-            if record.get("directory_lookup") and record["delegation_id"] is not None:
+            if record.get("lookup") and record["delegation_id"] is not None:
                 # The next response on this delegation continues the lookup.
                 self._lookup_continuations[record["delegation_id"]] = record["caller_turn"]
             await self._send({"type": "response.create"})
@@ -375,8 +375,14 @@ class OpenAILiveAdapter(_RealtimeAdapter):
                 await self.send_result(invocation, {"error": "invalid_arguments"})
                 return
             attended = (self._profile or {}).get('_attended_public') is True
+            c0_lookup = name == 'nv_c0_search_v1'
+            if c0_lookup:
+                record['lookup'] = True
             if name is None or record["generation"] != self._generation:
                 await self.send_result(invocation, {"error": "stale_workflow_tool"})
+            elif c0_lookup and record['caller_turn'] != self._caller_turn:
+                await self.send_result(invocation, {"outcome": "caller_continued",
+                    "message": "Use the latest caller turn before searching C0."})
             elif (name in ('nv_consultation_request_reason_v1', 'nv_consultation_retry_v1', 'nv_consultation_message_v1')
                     and (record['caller_turn'] != self._caller_turn
                          or getattr(self, '_consultation_input_at', 0) > record['started_at'])):
@@ -393,7 +399,7 @@ class OpenAILiveAdapter(_RealtimeAdapter):
                     "message": "Use the caller's latest request and reason before starting a consultation."})
             else:
                 if attended and name in ('nv_pbx_find_destinations_v1', 'nv_pbx_find_recent_callers_v1'):
-                    record['directory_lookup'] = True
+                    record['lookup'] = True
                 record["dispatched"] = True
                 await self._emit({"type": "tool_call", "name": name, "arguments": arguments,
                                   "invocation_id": invocation, "response_id": response_id,
