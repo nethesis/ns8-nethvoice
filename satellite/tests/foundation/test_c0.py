@@ -172,6 +172,66 @@ async def test_live_delegation_has_only_query_and_no_connection_settings(snapsho
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('correction', ['during_search', 'before_resume', None])
+async def test_live_c0_result_respects_the_originating_turn(correction):
+    runtime, storage, _, config = fixtures()
+    enable(config)
+    storage.tools.return_value.extend(C0_DEFINITIONS)
+    call = await admit(runtime)
+    adapter = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
+    adapter._wire_tools['search'] = WIRE
+    call.adapter = adapter
+    entered, release, sent = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    passages = {'passages': [{'kind': 'chunk', 'source_id': DOC, 'excerpt': 'Original answer'}]}
+
+    async def search(query):
+        entered.set()
+        await release.wait()
+        return passages
+
+    async def send(event):
+        if event['type'] == 'response.item.create':
+            sent.set()
+
+    call.tools.c0.search = search
+    adapter._send = AsyncMock(side_effect=send)
+    try:
+        await adapter._response_event({'type': 'response.created', 'response_id': 'response'}, 'delegation')
+        await adapter._response_event({
+            'type': 'response.output_item.done', 'response_id': 'response',
+            'item': {'type': 'function_call', 'call_id': 'search-call',
+                     'name': 'search', 'arguments': json.dumps({'query': QUESTION})},
+        }, 'delegation')
+        event = await asyncio.wait_for(anext(adapter.events()), 1)
+        assert event['type'] == 'tool_call'
+        task = runtime.dispatch_tool(call, event)
+        await asyncio.wait_for(entered.wait(), 1)
+        if correction == 'during_search':
+            await adapter.send_audio(b'\x80' * 160)
+        release.set()
+        await asyncio.wait_for(sent.wait(), 1)
+        if correction == 'before_resume':
+            assert adapter._respond_lock.locked()
+            await adapter.send_audio(b'\x80' * 160)
+        await adapter._response_event({'type': 'response.completed', 'response_id': 'response'}, 'delegation')
+        await asyncio.wait_for(task, 1)
+        assert not call.terminal
+        assert not adapter._responses['response']['pending']
+        commands = [args.args[0] for args in adapter._send.await_args_list]
+        outputs = [json.loads(command['item']['output']) for command in commands
+                   if command['type'] == 'response.item.create']
+        assert len(outputs) == 1
+        if correction == 'during_search':
+            assert outputs[0]['outcome'] == 'caller_continued'
+            assert 'passages' not in outputs[0]
+        else:
+            assert outputs[0] == passages
+        assert sum(command['type'] == 'response.create' for command in commands) == (correction is None)
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
 async def test_runtime_search_is_scoped_grounded_and_content_free_in_monitoring(server, caplog):
     runtime, storage, _, snapshot = fixtures()
     enable(snapshot)

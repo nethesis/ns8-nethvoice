@@ -31,6 +31,10 @@ class LiveAcknowledgmentTimeout(TimeoutError):
 
 
 MAX_EVENTS = 4096
+C0_CALLER_CONTINUED = {
+    'outcome': 'caller_continued',
+    'message': 'Use the latest caller turn before searching C0.',
+}
 VOICE_INSTRUCTIONS = (
     "Speak concisely in the configured language, one short question at a time.\n"
     "Backchannel policy: {backchannel}\n"
@@ -219,15 +223,22 @@ class OpenAILiveAdapter(_RealtimeAdapter):
             await self._command("session." + kind + ".append", "session." + kind + ".appended",
                                 delegation_id=None, content=chunk)
 
+    def _superseded_c0_search(self, record):
+        return record.get('lookup') == 'c0' and record['caller_turn'] != self._caller_turn
+
     async def send_result(self, invocation_id, result):
         response_id = self._invocations.get(invocation_id)
         if response_id is None:
             raise ValueError("unknown invocation ID")
+        record = self._responses[response_id]
+        if self._superseded_c0_search(record):
+            # Complete the pending function call without delivering stale evidence.
+            result = C0_CALLER_CONTINUED
         output = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
         await self._send({"type": "response.item.create", "item": {
             "type": "function_call_output", "call_id": invocation_id, "output": output}})
         async with self._condition:
-            self._responses[response_id]["pending"].discard(invocation_id)
+            record["pending"].discard(invocation_id)
             self._condition.notify_all()
 
     async def _hold_already_spoken(self):
@@ -263,14 +274,15 @@ class OpenAILiveAdapter(_RealtimeAdapter):
             return
         async with self._respond_lock:
             record = self._responses.get(response_id)
-            if record is None or record["continued"] or record["generation"] != self._generation:
+            if (record is None or record["continued"] or record["generation"] != self._generation
+                    or self._superseded_c0_search(record)):
                 return
             async with self._condition:
                 await asyncio.wait_for(self._condition.wait_for(
                     lambda: self._closed or (record["done"] and not record["pending"])), 30)
             if self._closed:
                 raise ProviderError("openai live sideband closed")
-            if record["generation"] != self._generation:
+            if record["generation"] != self._generation or self._superseded_c0_search(record):
                 return
             record["continued"] = True
             if record.get("lookup") and record["delegation_id"] is not None:
@@ -377,12 +389,11 @@ class OpenAILiveAdapter(_RealtimeAdapter):
             attended = (self._profile or {}).get('_attended_public') is True
             c0_lookup = name == 'nv_c0_search_v1'
             if c0_lookup:
-                record['lookup'] = True
+                record['lookup'] = 'c0'
             if name is None or record["generation"] != self._generation:
                 await self.send_result(invocation, {"error": "stale_workflow_tool"})
-            elif c0_lookup and record['caller_turn'] != self._caller_turn:
-                await self.send_result(invocation, {"outcome": "caller_continued",
-                    "message": "Use the latest caller turn before searching C0."})
+            elif c0_lookup and self._superseded_c0_search(record):
+                await self.send_result(invocation, C0_CALLER_CONTINUED)
             elif (name in ('nv_consultation_request_reason_v1', 'nv_consultation_retry_v1', 'nv_consultation_message_v1')
                     and (record['caller_turn'] != self._caller_turn
                          or getattr(self, '_consultation_input_at', 0) > record['started_at'])):
@@ -399,7 +410,7 @@ class OpenAILiveAdapter(_RealtimeAdapter):
                     "message": "Use the caller's latest request and reason before starting a consultation."})
             else:
                 if attended and name in ('nv_pbx_find_destinations_v1', 'nv_pbx_find_recent_callers_v1'):
-                    record['lookup'] = True
+                    record['lookup'] = 'directory'
                 record["dispatched"] = True
                 await self._emit({"type": "tool_call", "name": name, "arguments": arguments,
                                   "invocation_id": invocation, "response_id": response_id,
