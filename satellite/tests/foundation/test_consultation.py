@@ -1675,6 +1675,7 @@ async def test_reason_reminder_waits_for_confirmed_question_playback(monkeypatch
     call.audio_bridge = SimpleNamespace(stop=AsyncMock())
     call.tools = ToolRegistry(call.snapshot, storage.routing_targets, Transfer(runtime, call))
     call.adapter.respond = AsyncMock()
+    call.adapter.recover_reason_reply = AsyncMock()
     call.adapter.send_result = AsyncMock()
     entered, played = asyncio.Event(), asyncio.Event()
 
@@ -2320,3 +2321,76 @@ async def test_persistent_invitation_uses_same_verified_identity_as_relay():
         caller.message_identity = identity
         assert expected in await conversation.opening()
         assert PrivateTools(None, c).context()['caller_name'] == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('progress', ['missing', 'delegated', 'responded', 'pending', 'ended', 'consulting', 'timeout'])
+async def test_live_reason_reply_recovery_uses_the_backend_once(monkeypatch, progress):
+    from aiohttp.test_utils import TestServer
+    from test_agent_models import snapshot
+    from test_live import PrimaryLiveEmulator
+    from test_provider_emulators import eventually
+    from voice_agent.providers.live_primary import OpenAILiveWebSocketSession
+    from voice_agent.runtime import Transfer
+    from voice_agent.tools import REASON_TOOL, ToolRegistry
+
+    monkeypatch.setattr('voice_agent.runtime.REASON_REPLY_QUIET', .05)
+    runtime, storage, controller, call, client = await prepared()
+    call.binding['adapter'] = 'live_ws'
+    call.snapshot['conversation']['language'] = 'it'
+    call.audio_bridge = SimpleNamespace(play_reason_question=AsyncMock(return_value=True), stop=AsyncMock())
+    call.tools = ToolRegistry(call.snapshot, storage.routing_targets, Transfer(runtime, call))
+    session = call.adapter = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
+    emulator = PrimaryLiveEmulator()
+    async with TestServer(emulator.app) as server:
+        session.ws_base = str(server.make_url('/v1/live/sessions')).replace('http:', 'ws:')
+        try:
+            profile = dict(snapshot('gpt-live-1')['conversation'], _attended_public=True)
+            await session.start(profile, call.tools.advertised())
+            wire = next(k for k, v in session._wire_tools.items() if v == REASON_TOOL['name'])
+            await emulator.tool(wire, arguments={})
+            await eventually(lambda: 'c1' in session._invocations and session._responses['r1']['done'])
+            await runtime.handle_tool(call, await asyncio.wait_for(session._queue.get(), 1))
+            await emulator.event('response.created', response='follow')
+            await emulator.event('response.completed', response='follow')
+            await eventually(lambda: session._responses.get('follow', {}).get('done'))
+            def requests():
+                return sum(e['type'] == 'response.create' for e in emulator.received)
+            assert requests() == 1  # Normal continuation for the question.
+            await session.send_audio(b'\x80' * 160)
+            async for event in session.events():
+                runtime.observe(call, event)
+                if event['type'] == 'input_speech':
+                    break
+            if progress == 'delegated':
+                await session._handle({'type': 'session.delegation.created', 'target': 'responses'})
+            elif progress in ('responded', 'pending'):
+                await emulator.event('response.created', response='normal', delegation='d2')
+                await eventually(lambda: 'normal' in session._responses)
+                if progress == 'responded':
+                    await session._response_event({'type': 'response.completed', 'response_id': 'normal'}, 'd2')
+            elif progress == 'timeout':
+                session.reason_backend_timeout = .05
+                await eventually(lambda: controller.continue_channel.await_count == 1)
+                assert requests() == 2
+                assert controller.continue_channel.await_args.args[1]['context'].startswith('voice-agent-fallback-')
+                return
+            elif progress == 'ended':
+                await runtime.finish(call, 'completed')
+            elif progress == 'consulting':
+                call.consultation = object()
+            else:
+                # Do not evaluate while the caller is still speaking.
+                for _ in range(4):
+                    await asyncio.sleep(.02)
+                    await session.send_audio(b'\x80' * 160)
+                assert requests() == 1
+                await eventually(lambda: requests() == 2)
+                await emulator.event('response.created', response='recovery', delegation='d2')
+            await asyncio.sleep(.1)
+            assert requests() == (2 if progress == 'missing' else 1)
+            client.recipient.assert_not_awaited()
+            controller.continue_channel.assert_not_awaited()
+        finally:
+            call.consultation = None
+            await runtime.finish(call, 'completed')

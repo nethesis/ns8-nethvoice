@@ -33,6 +33,7 @@ from .tools import REASON_TOOL, RETRY_TOOL, ToolRegistry, WIRE_IDS, bounded_call
 LOG=logging.getLogger(__name__)
 SIP_WEBHOOK_TIMEOUT = 10
 CONSULTATION_REASON_WAIT = 8
+REASON_REPLY_QUIET = 4
 TOOL_CALLER_TURN = ContextVar("tool_caller_turn")
 
 
@@ -1054,10 +1055,10 @@ class Runtime:
         if kind == 'input_speech':
             if call.private_consultation:
                 call.private_consultation.colleague_spoke = True
-            if call.reason_requested_for_turn == call.caller_turn and self.transcripts.enabled(call):
-                # Timestamp only the first input after a reason request. The
-                # synthetic caller can compare this with its playback and tool trace.
-                LOG.info('Consultation reason input run=%s', call.run_id)
+            if call.reason_requested_for_turn == call.caller_turn:
+                if self.transcripts.enabled(call):
+                    LOG.info('Consultation reason input run=%s', call.run_id)
+                self.spawn(self.recover_reason_reply(call, call.caller_turn), call)
             call.caller_turn += 1
             if call.reason_prompt_task:
                 call.reason_prompt_task.cancel()
@@ -1235,6 +1236,19 @@ class Runtime:
     async def end_after_playback(self, call):
         await asyncio.sleep(max(0, call.hangup_deadline - time.monotonic()))
         await self.finish(call, 'ended_by_agent', fallback=False)
+
+    async def recover_reason_reply(self, call, requested_turn):
+        def waiting():
+            return (call.reason_requested_for_turn == requested_turn and call.media_connected
+                    and not (call.terminal or call.caller_left or call.ending_by_agent
+                             or call.transfer_target or call.consultation)
+                    and time.monotonic() < call.deadline)
+
+        try:
+            await call.adapter.recover_reason_reply(requested_turn, REASON_REPLY_QUIET, waiting)
+        except Exception:
+            if waiting():
+                await self.finish(call, 'fallback', 'provider_live_backend_failed', fallback=True)
 
     async def prompt_reason(self, call, turn):
         def waiting():

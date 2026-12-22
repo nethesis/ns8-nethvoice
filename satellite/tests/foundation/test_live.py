@@ -80,7 +80,7 @@ class LiveEmulator:
     async def tool(self, wire, *, invocation='c1', arguments=None, response='r1', delegation='d1', complete=True):
         await self.event('response.created', response=response, delegation=delegation)
         item = {'type': 'function_call', 'name': wire, 'call_id': invocation,
-                'arguments': json.dumps(arguments or {'id': '42'})}
+                'arguments': json.dumps(arguments if arguments is not None else {'id': '42'})}
         await self.event('response.output_item.done', item=item, delegation=delegation)
         if complete:
             await self.event('response.completed', response=response, delegation=delegation)

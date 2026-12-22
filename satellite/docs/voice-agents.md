@@ -48,6 +48,13 @@ the caller name contains only digits and phone punctuation.
 Actual pronunciation and name selection still require human listening acceptance.
 
 A published v9 receptionist can use a consultation assistant for attended transfer.
+On GPT-Live WebSocket calls, only the consultation coordinator cues the hold
+announcement. After a reason question, the first caller input cancels the
+reminder. If four seconds of quiet pass without delegation or pending backend
+work, Satellite requests one backend response in the same session. This uses
+the usual tools and consent checks. If no response starts within ten seconds
+of that request, the call takes the configured fallback.
+
 Public GPT-Live calls and private GPT-Live consultations share the default limit of
 two. Overload takes the native fallback. ARI disconnect also attempts fallback
 while Asterisk REST is available. After reconnect, new admissions resume.

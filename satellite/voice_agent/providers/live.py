@@ -60,6 +60,8 @@ class OpenAILiveAdapter(_RealtimeAdapter):
         self._invocations = {}
         self._wire_tools = {}
         self._caller_turn = 0
+        self._backend_turn = -1
+        self._backend_started = asyncio.Event()
         self._lookup_continuations = {}
         self._generation = 0
         self._backend_instructions = ""
@@ -317,6 +319,8 @@ class OpenAILiveAdapter(_RealtimeAdapter):
             await self._usage(raw.get("usage"))
         elif kind in ("session.input_transcript.delta", "session.output_transcript.delta"):
             await self._transcript(raw)
+        elif kind == "session.delegation.created" and raw.get("target") == "responses":
+            self._backend_turn = self._caller_turn
         elif kind == "response.event" and isinstance(raw.get("event"), dict):
             await self._response_event(raw["event"], raw.get("delegation_id"))
 
@@ -339,6 +343,8 @@ class OpenAILiveAdapter(_RealtimeAdapter):
                 return
             if len(self._responses) >= MAX_EVENTS:
                 raise ProviderError("provider_response_capacity_exceeded")
+            self._backend_turn = self._caller_turn
+            self._backend_started.set()
             self._response_id = response_id
             self._responses[response_id] = {"generation": self._generation, "delegation_id": delegation_id,
                 "started_at": time.monotonic(),
