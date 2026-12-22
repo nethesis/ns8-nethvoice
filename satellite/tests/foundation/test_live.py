@@ -194,7 +194,7 @@ async def test_live_prepares_greeting_at_accept_and_confirms_media_before_speaki
         instruction=emulator.received[-1]
         assert instruction['type']=='session.commentary.append'
         assert instruction['content'].startswith('Caller media is connected.')
-        assert 'Do not generate <|SpawnThinking|> for the opening greeting' in session['instructions']
+        assert 'Do not delegate for the opening greeting' in session['instructions']
 
 
 @pytest.mark.asyncio
