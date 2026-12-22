@@ -72,7 +72,7 @@ final class Service
     public function catalog(): array
     {
         $tools=[];
-        foreach (['tools-v5.json','tools-v6.json'] as $file) foreach (json_decode(file_get_contents(__DIR__.'/contracts/'.$file),true,512,JSON_THROW_ON_ERROR) as $tool) $tools[$tool['id'].':'.$tool['version']]=$tool;
+        foreach (['tools-v5.json','tools-v6.json','tools-v7.json'] as $file) foreach (json_decode(file_get_contents(__DIR__.'/contracts/'.$file),true,512,JSON_THROW_ON_ERROR) as $tool) $tools[$tool['id'].':'.$tool['version']]=$tool;
         $tools=array_values($tools);
         // Presentation metadata is separate from the immutable runtime manifests.
         foreach ($tools as &$tool) {
@@ -171,6 +171,16 @@ final class Service
     }
     public function get(string $id): array
     {
+        $agent=$this->loadAgent($id);
+        foreach (['draft','published'] as $state) {
+            foreach ($agent[$state]['tool_bindings']??[] as $index=>$binding) {
+                if ($binding['tool_id']==='c0.search') unset($agent[$state]['tool_bindings'][$index]['config']['key_encrypted']);
+            }
+        }
+        return $agent;
+    }
+    private function loadAgent(string $id): array
+    {
         self::id($id);
         $row = $this->query('SELECT * FROM asterisk.voice_agent_agents WHERE agent_id=? AND removed=0',[$id])->fetch(\PDO::FETCH_ASSOC);
         if (!$row) self::fail('agent_not_found',404);
@@ -256,8 +266,8 @@ PROMPT;
             return $draft;
         }
         $version=$draft['contract_version']??null;
-        if (!in_array($version,[8,9],true)) self::fail('invalid_configuration',field:'draft.contract_version');
-        self::fields($draft,array_merge(array_keys(self::emptyDraft()),$version===9?['role','consultation','chat_model']:[]));
+        if (!in_array($version,[8,9,10],true)) self::fail('invalid_configuration',field:'draft.contract_version');
+        self::fields($draft,array_merge(array_keys(self::emptyDraft()),$version>=9?['role','consultation','chat_model']:[]));
         $missing=array_values(array_diff(array_keys(self::emptyDraft()),array_keys($draft)));
         if ($missing) self::fail('invalid_fields',field:'draft.'.$missing[0]);
         if (!is_array($draft['conversation']??null)) self::fail('invalid_configuration',field:'draft.conversation');
@@ -308,14 +318,58 @@ PROMPT;
         unset($binding);
         return $draft;
     }
-    public function save(?string $id, array $input, int $revision, string $actor): array
+    /** Keep a saved credential bound to the exact origin and space selected when it was entered. */
+    private function c0Config(array $config, #[\SensitiveParameter] string $key, ?array $current, bool $testing=false): array
+    {
+        $tool=json_decode(file_get_contents(__DIR__.'/contracts/tools-v7.json'),true,512,JSON_THROW_ON_ERROR)[0];
+        if ($testing && $key!=='' && $config['space_id']===null) {
+            unset($config['space_id']);
+            $tool['configuration_schema']['required']=['url'];
+        }
+        if (!PublishedContract::matches($config,$tool['configuration_schema'])) self::fail('invalid_configuration',field:'draft.c0');
+        if ($key!=='') {
+            if (!preg_match('/^c0k_[A-Za-z0-9_-]{43}$/D',$key)) self::fail('invalid_secret',field:'draft.c0');
+            return $config+['key_encrypted'=>$this->crypto->encryptSecret(self::encode($config+['api_key'=>$key]))];
+        }
+        foreach ($current['draft']['tool_bindings']??[] as $binding) {
+            if ($binding['tool_id']==='c0.search' && $binding['config']['url']===$config['url']
+                && $binding['config']['space_id']===$config['space_id']) return $binding['config'];
+        }
+        self::fail('credentials_required',field:'draft.c0');
+    }
+
+    public function testC0(#[\SensitiveParameter] array $input): array
+    {
+        $id=$input['agent_id']??null;
+        $current=$id===null?null:$this->loadAgent(self::text($id,48,true));
+        $config=$this->c0Config(['url'=>$input['url']??null,'space_id'=>$input['space_id']??null],
+            self::text($input['api_key']??'',128),$current,true);
+        $port=(int)Preview::value('VOICE_AGENT_HTTP_PORT');
+        $token=Preview::value('VOICE_AGENT_RUNTIME_TOKEN');
+        if (!$port || !$token) self::fail('tool_unavailable',503);
+        $request=curl_init("http://127.0.0.1:$port/internal/c0/test");
+        curl_setopt_array($request,[CURLOPT_POSTFIELDS=>self::encode($config),CURLOPT_RETURNTRANSFER=>true,
+            CURLOPT_HTTPHEADER=>['Content-Type: application/json','Authorization: Bearer '.$token],
+            CURLOPT_PROXY=>'',CURLOPT_FOLLOWLOCATION=>false,CURLOPT_TIMEOUT=>5]);
+        $result=json_decode((string)curl_exec($request),true);
+        if (curl_getinfo($request,CURLINFO_RESPONSE_CODE)!==200) self::fail('tool_unavailable',503);
+        $ok=($result['ok']??false)===true;
+        if (isset($config['space_id']) && $ok) return ['ok'=>true];
+        $spaces=$result['spaces']??[];
+        if (!is_array($spaces) || !array_is_list($spaces) || !$spaces || count($spaces)>100 || $ok!==(count($spaces)===1)) {
+            self::fail('tool_unavailable',503);
+        }
+        return ['ok'=>$ok,'spaces'=>array_map(fn($s)=>['id'=>$s['id'],'name'=>$s['name']],$spaces)];
+    }
+
+    public function save(?string $id, #[\SensitiveParameter] array $input, int $revision, string $actor): array
     {
         return $this->locked(function() use ($id,$input,$revision,$actor) {
-            self::fields($input,['name','draft']);
+            self::fields($input,($input['draft']['contract_version']??null)===10?['name','draft','c0_api_key']:['name','draft']);
             $name=self::text($input['name']??null,100,true,'name');
             if (!is_array($input['draft']??null)) self::fail('invalid_configuration',field:'draft');
             $creating=$id===null;
-            $current=$creating?null:$this->get($id);
+            $current=$creating?null:$this->loadAgent($id);
             if ($creating && $revision!==0) self::fail('revision_conflict',409);
             if (!$creating) self::revision($current,$revision);
             $external=($input['draft']['execution']??null)==='cleverai';
@@ -327,6 +381,13 @@ PROMPT;
                 self::fail('fallback_managed_by_visualplan',field:'draft.fallback_destination_id');
             }
             $input['draft']['fallback_destination_id']=$fallback;
+            if (isset($input['draft']['tool_bindings']) && !is_array($input['draft']['tool_bindings'])) self::fail('invalid_configuration',field:'draft.tool_bindings');
+            foreach ($input['draft']['tool_bindings']??[] as $index=>$binding) {
+                if (($binding['tool_id']??null)!=='c0.search') continue;
+                if (!is_array($binding['config']??null)) self::fail('invalid_configuration',field:'draft.c0');
+                $input['draft']['tool_bindings'][$index]['config']=$this->c0Config(
+                    $binding['config'],self::text($input['c0_api_key']??'',128),$current);
+            }
             $draft=$this->validateDraft($input['draft']);
             $id=$id ?? 'agent_'.bin2hex(random_bytes(8));
             $this->db->beginTransaction();
@@ -343,7 +404,7 @@ PROMPT;
     public function publish(string $id, int $revision, string $actor): array
     {
         return $this->locked(function() use ($id,$revision,$actor) {
-            $agent=$this->get($id); self::revision($agent,$revision);
+            $agent=$this->loadAgent($id); self::revision($agent,$revision);
             if ($agent['agent_type']==='cleverai') self::fail('external_agent_not_publishable');
             $draft=$this->validateDraft($agent['draft'],true);
             if (($draft['consultation']['mode']??null)==='attended') {
@@ -822,7 +883,7 @@ PROMPT;
             }
             $changed=false;$this->db->beginTransaction();
             foreach ($changes as $id=>$change) {
-                $agent=$agents[$id];$target=$change['destination_id'];
+                $agent=$this->loadAgent($id);$target=$change['destination_id'];
                 if ($agent['draft']['fallback_destination_id']===$target && (!$agent['published'] || $agent['published']['fallback_destination_id']===$target)) continue;
                 $changed=true;
                 $fallback=['fallback_destination_id'=>$target];

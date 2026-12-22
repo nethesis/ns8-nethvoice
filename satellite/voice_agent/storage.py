@@ -15,6 +15,14 @@ from mysql.connector.errorcode import ER_DUP_ENTRY
 from nacl.secret import SecretBox
 
 
+def config_key():
+    return hashlib.sha256(os.environ['SATELLITE_AGENT_CONFIG_KEY'].encode()).digest()
+
+
+def decrypt_secret(encrypted):
+    return SecretBox(config_key()).decrypt(base64.b64decode(encrypted, validate=True))
+
+
 @contextmanager
 def database(role):
     connection = connect(host='127.0.0.1', port=int(os.environ['VOICE_AGENT_DB_PORT']),
@@ -106,10 +114,9 @@ class Storage:
                 row = cursor.fetchone()
         if not row:
             raise ValueError('binding_unavailable')
-        master = hashlib.sha256(os.environ['SATELLITE_AGENT_CONFIG_KEY'].encode()).digest()
         encrypted = row.pop('secrets_encrypted')
         row['_signing_generation'] = hashlib.sha256(encrypted.encode('ascii')).hexdigest()
-        secret = SecretBox(master).decrypt(base64.b64decode(encrypted, validate=True))
+        secret = decrypt_secret(encrypted)
         row.update(json.loads(secret))
         if not row.get('api_key'):
             names=('OPENAI_API_KEY',) if row['provider']=='openai' else ('XAI_API_KEY','GROK_API_KEY')
@@ -117,7 +124,7 @@ class Storage:
         if not isinstance(row.get('api_key'),str) or not row['api_key'] or any(c in row['api_key'] for c in '\r\n\x00'):
             raise ValueError('provider_credentials_unavailable')
         row['_webhook_key_generation'] = hmac.digest(
-            master, f"voice-agent-webhook-key\0{row['provider']}\0{row['api_key']}".encode(), 'sha256').hex()
+            config_key(), f"voice-agent-webhook-key\0{row['provider']}\0{row['api_key']}".encode(), 'sha256').hex()
         row.update(json.loads(row.pop('settings_json')))
         if not re.fullmatch(r'VoiceAgentTrunk_[1-9][0-9]*', row['trunk_name']):
             raise ValueError('invalid_native_binding')

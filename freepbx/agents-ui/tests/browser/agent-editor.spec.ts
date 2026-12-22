@@ -290,3 +290,97 @@ test("the same field changed elsewhere asks before saving", async ({ page }) => 
   await dialog.getByRole("button", { name: "Save my changes" }).click();
   await expect.poll(() => mock.profiles.receptionist.draft.conversation.greeting).toBe("Welcome to the office");
 });
+
+test("C0 Search tests the draft and keeps the key write-only across publish and disable", async ({ page }) => {
+  const draft = ready().draft;
+  draft.tool_bindings[1].enabled = false;
+  const config = { url: "https://c0.example.com", space_id: "b9455864-cc34-406b-9d0e-e6efa03d5b44" };
+  const key = "c0k_" + "X".repeat(43);
+  const tests: any[] = [];
+  const saves: any[] = [];
+  const mock = await mockApi(page, {
+    profiles: { receptionist: ready({ draft }) },
+    intercept: async (route, method, path, body) => {
+      if (path === "/c0/test") {
+        tests.push(body);
+        await route.fulfill({ json: tests.length > 1 ? { ok: true, spaces: [{ id: config.space_id, name: "Documentation" }] } : { ok: false } });
+        return true;
+      }
+      if (method === "PUT") saves.push(body.profile);
+      return false;
+    },
+  });
+  await page.goto("./#/agents/receptionist");
+  await expect(toggle(page, "C0 Search")).not.toBeChecked();
+  await flip(page, "C0 Search");
+  const section = page.locator('[data-tool="c0"]');
+  await section.getByLabel("C0 URL").fill(config.url);
+  await expect(section.getByLabel("C0 Space ID")).toHaveCount(0);
+  const instructions = "Only search for Nethesis technical documentation.";
+  await section.getByLabel(/When to use C0 Search/).fill(instructions);
+  const password = section.locator('input[type="password"]');
+  await password.fill(key);
+  const test = section.getByRole("button", { name: "Test connection" });
+  await test.click();
+  await expect(section.getByText(/Search failed/)).toBeVisible();
+  await test.click();
+  await expect(section.getByText(/Search succeeded/)).toBeVisible();
+  expect(tests[1]).toEqual({ agent_id: "receptionist", url: config.url, api_key: key });
+  expect(mock.requests).toEqual([]);
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(password).toHaveValue("");
+  expect(saves[0].c0_api_key).toBe(key);
+  expect(JSON.stringify(saves[0].draft)).not.toContain(key);
+  expect(saves[0].draft.contract_version).toBe(10);
+  expect(saves[0].draft.tool_bindings[4]).toEqual({ tool_id: "c0.search", enabled: true, tool_version: 1, instructions, config });
+  await test.click();
+  await expect(section.getByText(/Search succeeded/)).toBeVisible();
+  expect(tests[2].api_key).toBe("");
+  expect(tests[2].space_id).toBe(config.space_id);
+  await expect(section.getByLabel(/When to use C0 Search/)).toHaveValue(instructions);
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page).toHaveURL(/#\/agents$/);
+  expect(mock.profiles.receptionist.published.tool_bindings[4].enabled).toBe(true);
+  await page.goto("./#/agents/receptionist");
+  await flip(page, "C0 Search");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect.poll(() => mock.profiles.receptionist.draft.tool_bindings[4]?.enabled).toBe(false);
+  expect(mock.profiles.receptionist.published.tool_bindings[4].enabled).toBe(true);
+});
+
+test("C0 Search waits for an explicit choice when the key grants multiple spaces", async ({ page }) => {
+  const calls: any[] = [];
+  const spaces = [
+    { id: "b9455864-cc34-406b-9d0e-e6efa03d5b44", name: "Shared" },
+    { id: "7867f0ed-321a-47ae-8b6a-9c2cfea64132", name: "Product documentation" },
+  ];
+  await mockApi(page, {
+    profiles: { receptionist: ready() },
+    intercept: async (route, method, path, body) => {
+      if (path !== "/c0/test") return false;
+      calls.push(body);
+      await route.fulfill({ json: body.space_id ? { ok: true } : { ok: false, spaces } });
+      return true;
+    },
+  });
+  await page.goto("./#/agents/receptionist");
+  await flip(page, "C0 Search");
+  const section = page.locator('[data-tool="c0"]');
+  await section.getByLabel("C0 URL").fill("https://c0.example.com");
+  const password = section.locator('input[type="password"]');
+  await password.fill("c0k_" + "X".repeat(43));
+  await section.getByRole("button", { name: "Test connection" }).click();
+  const picker = section.getByRole("combobox", { name: "C0 space" });
+  await expect(picker).toHaveValue("");
+  await expect(section.getByText(/Search succeeded/)).toHaveCount(0);
+  expect(calls).toHaveLength(1);
+  await picker.click();
+  await page.getByRole("option", { name: /Product documentation/ }).click();
+  await expect(section.getByText(/Search succeeded/)).toBeVisible();
+  await expect(picker).toHaveValue("Product documentation");
+  expect(calls).toHaveLength(2);
+  expect(calls[1].space_id).toBe(spaces[1].id);
+  await password.fill("c0k_" + "Y".repeat(43));
+  await expect(picker).toHaveCount(0);
+  await expect(section.getByText(/Search succeeded/)).toHaveCount(0);
+});

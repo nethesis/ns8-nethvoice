@@ -299,11 +299,13 @@ async function handleFailure(
 }
 async function persist(): Promise<Agent> {
   const sent = form.snapshot();
+  const key = form.c0Key.value;
   const value = await request<Agent>(
     "PUT",
     "/profiles/" + encodeURIComponent(id.value),
     {
       profile: {
+        ...(key && { c0_api_key: key }),
         name: form.name.value.trim(),
         draft: form.configuration.value,
       },
@@ -312,9 +314,11 @@ async function persist(): Promise<Agent> {
   );
   // Changes typed while the request was running stay on the page, unsaved.
   const edited = form.snapshot() !== sent;
+  const pendingKey = form.c0Key.value !== key ? form.c0Key.value : "";
   const name = form.name.value;
   const configuration = clone(form.configuration.value);
   accept(value);
+  form.c0Key.value = pendingKey;
   if (edited) {
     form.name.value = name;
     if (form.isExternal.value)
@@ -405,7 +409,18 @@ async function keepMine(theirs = conflict.value): Promise<boolean> {
     savedState(theirs),
   ) as { name: string; draft: Draft | CleverAiConfiguration };
   conflict.value = undefined;
+  const key = form.c0Key.value;
+  const original = form.draft.value.tool_bindings.find(
+    (b) => b.tool_id === "c0.search",
+  );
   accept(theirs);
+  if (key && original && !("execution" in merged.draft)) {
+    // Never merge a newly entered key into a different server or space.
+    merged.draft.tool_bindings = merged.draft.tool_bindings.map((b) =>
+      b.tool_id === "c0.search" ? original : b,
+    );
+    form.c0Key.value = key;
+  }
   form.name.value = merged.name;
   if (form.isExternal.value)
     form.external.value = merged.draft as CleverAiConfiguration;

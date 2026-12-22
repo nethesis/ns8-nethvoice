@@ -125,7 +125,13 @@ function details(event: TraceEvent) {
         : event.tool_id) +
         (event.destination_id ? " · " + event.destination_id : ""),
     );
-  if (event.result_count != null)
+  if (event.source_ids)
+    lines.push(
+      t("c0.sources", { ids: event.source_ids.split(",").join(", ") }),
+    );
+  if (event.tool_id === "c0.search" && event.result_count === 0)
+    lines.push(t("noResults"));
+  if (event.result_count != null && event.tool_id !== "c0.search")
     lines.push(t("directoryMatches", { count: event.result_count }));
   const error = [
     event.http_status ? "HTTP " + event.http_status : "",

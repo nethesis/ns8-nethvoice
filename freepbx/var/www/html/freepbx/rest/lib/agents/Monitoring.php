@@ -10,7 +10,7 @@ final class Monitoring
     private ?int $schemaVersion=null;
     public const PHASES=['snapshot','binding','admission','origination','webhook_wait','routing_context','provider_accept','provider_sideband','provider_answer','media_bridge','media_prepare','provider_start','provider_audio','provider_stream','greeting','response','tool','transfer','fallback','cleanup'];
     public const OUTCOMES=['running','completed','fallback','failed','interrupted','transferred','ended_by_agent'];
-    public const TOOLS=['pbx.find_destinations','pbx.find_recent_callers','pbx.transfer','telephony.hangup'];
+    public const TOOLS=['pbx.find_destinations','pbx.find_recent_callers','pbx.transfer','telephony.hangup','c0.search'];
     public function __construct(\PDO $db) { $this->db=$db; $db->exec("SET time_zone='+00:00'"); }
     public static function retentionDays(): int
     {
@@ -186,7 +186,7 @@ final class Monitoring
             if (!is_array($cursor) || count($cursor)!==2 || !is_string($cursor[0]??null) || !is_string($cursor[1]??null) || !preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}$/D',$cursor[0]) || !preg_match('/^[a-f0-9-]{36}$/D',$cursor[1])) self::fail();
             $where.=' AND (occurred_at,event_id)>(?,?)'; array_push($args,...$cursor);
         }
-        $rows=$this->query('SELECT event_id,event_type,occurred_at,error_code,tool_id,destination_id,result_count,span_id,parent_span_id,phase,status,elapsed_ms,duration_ms,http_status,provider_code FROM asteriskcdrdb.voice_agent_run_events WHERE '.$where.' ORDER BY occurred_at,event_id LIMIT 101',$args)->fetchAll(\PDO::FETCH_ASSOC);
+        $rows=$this->query('SELECT event_id,event_type,occurred_at,error_code,tool_id,destination_id,result_count,'.($this->schemaVersion()>=12?'source_ids,':'').'span_id,parent_span_id,phase,status,elapsed_ms,duration_ms,http_status,provider_code FROM asteriskcdrdb.voice_agent_run_events WHERE '.$where.' ORDER BY occurred_at,event_id LIMIT 101',$args)->fetchAll(\PDO::FETCH_ASSOC);
         $items=array_slice($rows,0,100); $last=end($items);
         foreach ($items as &$item) $item['error_code']=self::reason($item['error_code']);
         unset($item);

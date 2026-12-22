@@ -107,7 +107,7 @@ $service->saveVisualPlan(['receptionist'=>$enabled['revision']],function() use (
 });
 check($writes===1,'current_visualplan_saves_under_lock');
 check($enabled['published']['contract_version']===8,'typed_publication');
-check(array_map(fn($row)=>json_decode($row['manifest_json'],true),$db->query('SELECT manifest_json FROM asterisk.voice_agent_runtime_tools WHERE NOT (tool_id=\'pbx.transfer\' AND tool_version=3) ORDER BY tool_id')->fetchAll(PDO::FETCH_ASSOC))===array_values((function($tools) { usort($tools,fn($a,$b)=>strcmp($a['id'],$b['id']));return $tools; })(json_decode(file_get_contents(__DIR__.'/../../var/www/html/freepbx/rest/lib/agents/contracts/tools-v5.json'),true))),'immutable_catalog_contract');
+check(array_map(fn($row)=>json_decode($row['manifest_json'],true),$db->query('SELECT manifest_json FROM asterisk.voice_agent_runtime_tools WHERE tool_id<>\'c0.search\' AND NOT (tool_id=\'pbx.transfer\' AND tool_version=3) ORDER BY tool_id')->fetchAll(PDO::FETCH_ASSOC))===array_values((function($tools) { usort($tools,fn($a,$b)=>strcmp($a['id'],$b['id']));return $tools; })(json_decode(file_get_contents(__DIR__.'/../../var/www/html/freepbx/rest/lib/agents/contracts/tools-v5.json'),true))),'immutable_catalog_contract');
 check(!$service->get($external['agent_id'])['draft']['tool_bindings'][1]['config']['extensions_enabled'], 'independent_grants');
 $reloads = $native->reloads;
 $draft['conversation']['instructions'] = 'Updated synthetic instructions';
@@ -176,3 +176,63 @@ $native->applyThrows=false;
 $recoverable=$service->saveTrunk($recoverable['binding_id'],['name'=>'Recovered provider','provider'=>'openai','openai_project_id'=>'proj_recoverable'],$recoverable['revision'],'test-admin');
 check($recoverable['sync_status']==='synced','failed_native_trunk_can_be_saved_again');
 $service->removeTrunk($recoverable['binding_id'],$recoverable['revision'],'test-admin');
+
+// A C0 key is write-only, scoped to this draft and pinned separately in each publication.
+check(!in_array('c0.search',array_column(Service::emptyDraft()['tool_bindings'],'tool_id'),true),'c0_off_by_default');
+$search=$agent['draft'];
+$search['fallback_destination_id']='hangup';
+$search['contract_version']=10;
+$search['role']='public';
+$search['chat_model']=null;
+$search['consultation']=['mode'=>'direct','phone'=>false,'chat'=>false,'assistant_id'=>null];
+$config=['url'=>'https://c0.example.com','space_id'=>'7867f0ed-321a-47ae-8b6a-9c2cfea64132'];
+$search['tool_bindings'][]=['tool_id'=>'c0.search','tool_version'=>1,'config'=>$config,'enabled'=>true];
+$key='c0k_'.str_repeat('X',43);
+$saveC0=fn($draft,$secret='',$previous=null)=>$service->save($previous['agent_id']??null,
+    ['name'=>'C0 fixture','draft'=>$draft,'c0_api_key'=>$secret],$previous['revision']??0,'test-admin');
+denied(fn()=>$saveC0($search),'credentials_required');
+denied(fn()=>$saveC0($search,"$key\r\n"),'invalid_secret');
+foreach (['http://c0.example.com','https://127.0.0.1','https://u@c0.example.com','https://c0.example.com/mcp','https://c0.example.com?key=x'] as $url) {
+    $invalid=$search;
+    $invalid['tool_bindings'][4]['config']['url']=$url;
+    denied(fn()=>$saveC0($invalid,$key),'invalid_configuration');
+}
+$invalid=$search;
+$invalid['tool_bindings'][4]['config']['key_encrypted']='replayed';
+denied(fn()=>$saveC0($invalid,$key),'invalid_configuration');
+$invalid=$search;
+$invalid['tool_bindings'][4]['config']['space_id']='';
+denied(fn()=>$saveC0($invalid,$key),'invalid_configuration');
+$saved=$saveC0($search,$key);
+check(!$saved['published'] && $saved['draft']['tool_bindings'][4]['config']===$config,'c0_draft_write_only');
+$id=$saved['agent_id'];
+$publishedC0=$service->publish($id,$saved['revision'],'test-admin');
+check($publishedC0['published']['tool_bindings'][4]['config']===$config,'c0_published_write_only');
+$changed=$saved['draft'];
+$changed['tool_bindings'][4]['config']['url']='https://other.example.com';
+denied(fn()=>$saveC0($changed,'',$publishedC0),'credentials_required');
+$readKey=function($version) use ($db,$id,$key) {
+    $q=$db->prepare('SELECT definition_json FROM asterisk.voice_agent_versions WHERE agent_id=? AND workflow_version=?');
+    $q->execute([$id,$version]);
+    $json=$q->fetchColumn();
+    check(!str_contains($json,$key),'c0_key_encrypted');
+    $cipher=json_decode($json,true)['tool_bindings'][4]['config']['key_encrypted'];
+    return json_decode((new \NethVoice\Agents\SecretStore())->decryptSecret($cipher),true)['api_key'];
+};
+$next='c0k_'.str_repeat('Y',43);
+$scoped=$publishedC0['draft'];
+$scoped['tool_bindings'][4]['instructions']='Only search Nethesis technical documentation.';
+$edited=$saveC0($scoped,'',$publishedC0);
+check($edited['draft']===$scoped && !isset($edited['published']['tool_bindings'][4]['instructions']),'c0_scope_draft_only');
+$rotated=$saveC0($edited['draft'],$next,$edited);
+check($rotated['draft_version']!==$rotated['workflow_version'] && $readKey(1)===$key,'rotation_requires_publish');
+$service->setFallbacks([$id=>['expected_revision'=>$rotated['revision'],'destination_id'=>'extension:203']],'test-admin');
+$rotated=$service->get($id);
+check($readKey(2)===$key,'fallback_keeps_published_secret');
+$rotated=$saveC0($rotated['draft'],'',$rotated);
+$rotated=$service->publish($id,$rotated['revision'],'test-admin');
+check($readKey(3)===$next && $readKey(1)===$key,'c0_secret_pinned');
+check($rotated['published']['tool_bindings'][4]['instructions']===$scoped['tool_bindings'][4]['instructions'],'c0_scope_published');
+check(!str_contains(json_encode($service->profiles()),'key_encrypted') && !str_contains(json_encode($rotated),$next),'c0_no_readback');
+$service->remove($id,$rotated['revision'],'test-admin');
+echo "C0 validation, secret isolation, rotation, fallback and publication passed\n";

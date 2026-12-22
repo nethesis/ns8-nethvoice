@@ -1,5 +1,6 @@
 [
   "ari_disconnected",
+  "c0_access_denied",
   "caller_cancelled_before_connect",
   "cancelled",
   "capacity_exceeded",

@@ -69,6 +69,23 @@
     "routingDescription": "Descrizione di instradamento",
     "routingPlaceholder": "es. Ordini, fatture e pagamenti"
   },
+  "c0": {
+    "help": "Cerca in uno spazio C0 le risposte alle domande sull’azienda.",
+    "url": "URL di C0",
+    "key": "Chiave API di C0",
+    "instructions": "Quando usare C0 Search",
+    "instructionsHelp": "Indica per quali domande avviare una ricerca. Lascia vuoto per le domande generali sull’azienda.",
+    "example": "Cerca solo per domande sulla documentazione tecnica dei prodotti Nethesis.",
+    "space": "Spazio C0",
+    "choose": "Scegli uno spazio per eseguire la ricerca di prova.",
+    "selected": "Spazio selezionato: {name}",
+    "keyHelp": "Usa una chiave dedicata di sola lettura. Verifica la connessione per scegliere lo spazio. Lascia vuoto per mantenere la chiave e lo spazio salvati.",
+    "test": "Verifica connessione",
+    "success": "Ricerca riuscita in questo spazio.",
+    "failure": "Ricerca non riuscita. Controlla l’URL HTTPS, la chiave e i permessi di lettura dello spazio.",
+    "required": "Inserisci URL di C0 e chiave, poi verifica la connessione prima di salvare.",
+    "sources": "Fonti {ids}"
+  },
   "agentTools": {
     "transfer": "Trasferisci chiamate",
     "recent": "Contatti recenti",
@@ -375,6 +392,7 @@
   "webhookSigningSecret": "Segreto di firma del webhook",
   "refresh": "Aggiorna",
   "toolNames": {
+    "c0_search": "C0 Search",
     "pbx_find_destinations": "Cerca destinazioni PBX consentite",
     "pbx_transfer": "Trasferisci a una destinazione PBX consentita",
     "telephony_hangup": "Termina la chiamata",
@@ -632,6 +650,7 @@
       "invalid_invocation": "Richiesta allo strumento non valida",
       "hangup_unavailable": "La chiusura della chiamata non era disponibile",
       "hangup_failed": "Non è stato possibile chiudere la chiamata",
+      "c0_access_denied": "Accesso a C0 negato",
       "tool_unavailable": "Lo strumento non era disponibile",
       "tool_capacity_exceeded": "Troppe richieste agli strumenti in questa chiamata",
       "recent_lookup_unavailable": "Non è stato possibile leggere i contatti recenti",
@@ -881,6 +900,8 @@
       "assistantUnavailable": "L'assistente selezionato non è pubblicato. Seleziona un assistente pubblicato."
     },
     "fieldErrors": {
+      "invalid_secret_c0": "Inserisci una chiave API personale di C0 valida.",
+      "invalid_configuration_c0": "Usa un nome host HTTPS senza percorso e verifica la connessione.",
       "invalid_field": "Controlla questo valore",
       "invalid_fields": "Controlla questo valore",
       "invalid_configuration": "Controlla questo valore",
