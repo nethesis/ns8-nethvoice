@@ -198,7 +198,7 @@ const summary = computed(() => {
     {
       id: "caller",
       label: t("runDetail.caller"),
-      value: phoneNumber(value.caller_number),
+      value: phoneNumber(value.caller_number, value.caller_name),
     },
     {
       id: "called",
@@ -298,8 +298,9 @@ const partial = computed(
     :title="t('runDetail.title')"
     :description="
       run
-        ? (run.caller_number ? run.caller_number + ' · ' : '') +
-          formatDateTime(run.started_at, lang)
+        ? (run.caller_number
+            ? phoneNumber(run.caller_number, run.caller_name) + ' · '
+            : '') + formatDateTime(run.started_at, lang)
         : ''
     "
     back="/activity"

@@ -5,7 +5,7 @@ test.use({timezoneId: 'Europe/Rome'});
 const runId = '77777777-7777-4777-a777-777777777777';
 const base = {run_id: runId,agent_id: 'receptionist',agent_name: 'Receptionist',workflow_version: 11,
   started_at: '2026-10-20 12:00:00',ended_at: '2026-10-20 12:00:20',
-  caller_number: '+39 333 1234567',called_number: '0721405500',
+  caller_name: 'Alice Example',caller_number: '+12025550159',called_number: '0721405500',
   provider: 'openai',adapter: 'live_ws',model: 'gpt-live-1',published_by: 'admin',
   monitoring_version: 2,trace_status: 'partial',incomplete: false,duration_ms: 20000,setup_duration_ms: 1500,first_output_ms: 2700,
   usage: {backend_input_tokens: 39148, live_seconds: 86},usage_complete: true,events: [],
@@ -51,7 +51,8 @@ for (const scenario of [{language:'en',width:1440}, {language:'it',width:390}]) 
     await notice.getByRole('button',{name:en?'Show details':'Mostra dettagli'}).click();
     await expect(page.getByText(en ? 'Error code: provider_unavailable' : 'Codice di errore: provider_unavailable')).toBeVisible();
     const summary = page.getByTestId('run-summary');
-    await expect(summary).toContainText('+39 333 1234567');
+    await expect(summary).toContainText('Alice Example (+12025550159)');
+    await expect(page.getByText('Alice Example (+12025550159) ·', {exact:false})).toBeVisible();
     await expect(summary).toContainText('0721405500');
     await expect(summary).toContainText(en ? '20 Oct 2026, 14:00:00' : '20 ott 2026, 14:00:00');
     await expect(summary).toContainText(en ? '20 s' : '20 s');

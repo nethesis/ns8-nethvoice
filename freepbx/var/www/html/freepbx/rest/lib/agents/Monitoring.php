@@ -115,7 +115,10 @@ final class Monitoring
     }
     private function runColumns(): string
     {
-        return self::RUN_COLUMNS.($this->schemaVersion()>=6? ',r.caller_number,r.called_number' : ',NULL AS caller_number,NULL AS called_number');
+        $version=$this->schemaVersion();
+        return self::RUN_COLUMNS
+            .($version>=6? ',r.caller_number,r.called_number' : ',NULL AS caller_number,NULL AS called_number')
+            .($version>=12? ',r.caller_name' : ',NULL AS caller_name');
     }
     public static function reason(?string $code): ?string
     {

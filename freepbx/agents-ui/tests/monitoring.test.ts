@@ -59,4 +59,11 @@ describe("monitoring presentation", () => {
     expect(phoneNumber("")).toBe("—");
     expect(phoneNumber(undefined)).toBe("—");
   });
+  it("pairs a caller name with a visible number only once", () => {
+    expect(phoneNumber("203", " Alice Example ")).toBe("Alice Example (203)");
+    expect(phoneNumber("203", null)).toBe("203");
+    expect(phoneNumber("203", "  ")).toBe("203");
+    expect(phoneNumber("+12025550159", "+1 (202) 555-0159")).toBe("+12025550159");
+    expect(phoneNumber(null, "Alice Example")).toBe("—");
+  });
 });

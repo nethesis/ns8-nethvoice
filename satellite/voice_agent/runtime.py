@@ -668,6 +668,9 @@ class Runtime:
             call = Call(str(uuid.uuid4()), str(uuid.uuid4()), new_channel_id(), channel['id'], copy.deepcopy(snapshot), copy.deepcopy(binding), linkedid)
             call.caller_number = normalize_number((channel.get('caller') or {}).get('number'))
             call.activity_caller_number, call.called_number, name_allowed = activity
+            # Honor name presentation for monitoring, greetings and consultations.
+            if name_allowed:
+                call.caller_name = bounded_caller_name((channel.get('caller') or {}).get('name'))
             if call.activity_caller_number is None:
                 # A withheld or unconfirmed number must not find recent calls
                 # or reach the colleague in a consultation.
@@ -692,8 +695,6 @@ class Runtime:
             call.started_at = origin_at
             call.trace = CallTrace(self.monitoring, call.run_id, origin=origin)
             call.deadline = time.monotonic()+snapshot['max_call_duration_seconds']
-            # A withheld name stays out of the greeting and the consultation.
-            call.caller_name = bounded_caller_name((channel.get('caller') or {}).get('name')) if name_allowed else ''
             if snapshot.get('consultation', {}).get('mode') == 'attended':
                 try:
                     assistant = await asyncio.wait_for(asyncio.to_thread(

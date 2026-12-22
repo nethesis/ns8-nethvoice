@@ -16,12 +16,14 @@ $id='77777777-7777-4777-a777-777777777777';
 $db->prepare("INSERT INTO asteriskcdrdb.voice_agent_runs (run_id,agent_id,workflow_version,started_at,ended_at,outcome,retention_until,provider,adapter,model,monitoring_version,trace_status,duration_ms) VALUES (?,'receptionist',11,NOW()-INTERVAL 20 DAY,NOW()-INTERVAL 20 DAY,'transferred',NOW()+INTERVAL 70 DAY,'openai','realtime','synthetic-model',2,'complete',1200)")->execute([$id]);
 $defaultPage=$monitor->runs(['query'=>$id]);
 assert(count($defaultPage['items'])===1 && $defaultPage['total']===1 && $defaultPage['page_size']===25);
-$db->prepare('UPDATE asteriskcdrdb.voice_agent_runs SET caller_number=?,called_number=? WHERE run_id=?')->execute(['+12025550159','+12025550170',$id]);
+assert($defaultPage['items'][0]['caller_name']===null);
+$db->prepare('UPDATE asteriskcdrdb.voice_agent_runs SET caller_number=?,caller_name=?,called_number=? WHERE run_id=?')->execute(['+12025550159','Alice Example','+12025550170',$id]);
 foreach (['5550159','5550170'] as $number) {
     assert($monitor->runs(['query'=>$number])['total']===0);
     $numberPage=$monitor->runs(['query'=>$number,'outcome'=>'transferred','page_size'=>10],searchNumbers:true);
     assert($numberPage['total']===1 && $numberPage['page_size']===10 && !$numberPage['has_more']);
     assert(count($numberPage['items'])===1 && $numberPage['items'][0]['run_id']===$id);
+    assert($numberPage['items'][0]['caller_name']==='Alice Example');
     assert($monitor->runs(['query'=>$number,'outcome'=>'failed'],searchNumbers:true)['total']===0);
 }
 assert(count($monitor->runs(['query'=>$id,'outcome'=>'failed'])['items'])===0);
@@ -32,10 +34,14 @@ assert(Monitoring::filters(['provider'=>'openai,openai,grok'])['provider']===['o
 assert(count($monitor->runs(['query'=>$id,'from'=>gmdate('Y-m-d\TH:i:s\Z',time()-86400)])['items'])===0);
 $row=$monitor->run($id); assert($row['duration_ms']==1200 && $row['trace_status']==='complete');
 assert($row['caller_number']==='+12025550159' && $row['called_number']==='+12025550170');
+assert($row['caller_name']==='Alice Example');
 assert(!isset($row['linkedid'],$row['provider_call_id']));
 $version=(int)$db->query('SELECT schema_version FROM asterisk.voice_agent_preview_schema WHERE singleton=1')->fetchColumn();
-$db->exec('UPDATE asterisk.voice_agent_preview_schema SET schema_version=5 WHERE singleton=1');
 try {
+    $db->exec('UPDATE asterisk.voice_agent_preview_schema SET schema_version=11 WHERE singleton=1');
+    $previous=(new Monitoring($db))->run($id);
+    assert($previous['caller_name']===null && $previous['caller_number']==='+12025550159');
+    $db->exec('UPDATE asterisk.voice_agent_preview_schema SET schema_version=5 WHERE singleton=1');
     $beforeMigration=new Monitoring($db);
     assert($beforeMigration->run($id)['caller_number']===null);
     assert($beforeMigration->runs(['query'=>'5550159'],searchNumbers:true)['items']===[]);

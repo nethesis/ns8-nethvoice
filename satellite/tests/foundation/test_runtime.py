@@ -62,15 +62,15 @@ async def test_admission_pins_configuration_and_persists_before_origination():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(('presentation', 'did', 'dnid', 'expected'), [
-    ('allowed', '+12025550170', '203', ('+12025550159', '+12025550170')),
-    ('allowed_passed_screen', '', '02', ('+12025550159', '02')),
-    ('prohib', '203', '', (None, '203')),
-    (None, 'anonymous', '', (None, None)),
+@pytest.mark.parametrize(('presentation', 'name_presentation', 'did', 'dnid', 'expected'), [
+    ('allowed', 'allowed', '+12025550170', '203', ('+12025550159', '+12025550170', 'Synthetic Caller')),
+    ('allowed_passed_screen', 'prohib', '', '02', ('+12025550159', '02', '')),
+    ('prohib', 'prohib', '203', '', (None, '203', '')),
+    (None, None, 'anonymous', '', (None, None, '')),
 ])
-async def test_caller_stasis_admission_records_activity_numbers(presentation, did, dnid, expected):
+async def test_caller_stasis_admission_records_activity_numbers(presentation, name_presentation, did, dnid, expected):
     runtime, storage, controller, _snapshot = fixtures()
-    variables = {'CHANNEL(linkedid)':'synthetic-linkedid','CALLERID(num-pres)':presentation,'CALLERID(name-pres)':presentation,
+    variables = {'CHANNEL(linkedid)':'synthetic-linkedid','CALLERID(num-pres)':presentation,'CALLERID(name-pres)':name_presentation,
                  'FROM_DID':did,'CALLERID(dnid)':dnid}
     controller.get_variable.side_effect = lambda _channel_id, name: variables[name]
     await runtime.event({'type':'StasisStart', 'args':['caller','basic_voice'], 'channel':{
@@ -78,10 +78,9 @@ async def test_caller_stasis_admission_records_activity_numbers(presentation, di
     }})
     await runtime.admissions['caller']
     call = storage.admit.call_args.args[0]
-    assert (call.activity_caller_number, call.called_number) == expected
+    assert (call.activity_caller_number, call.called_number, call.caller_name) == expected
     # A withheld number is neither looked up nor shown to a colleague.
     assert call.caller_number == expected[0]
-    assert call.caller_name == ('Synthetic Caller' if expected[0] else '')
     await runtime.finish(call, 'completed')
 
 

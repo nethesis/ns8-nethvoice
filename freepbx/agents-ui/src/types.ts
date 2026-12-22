@@ -129,6 +129,7 @@ export interface Run extends JsonObject {
   started_at: string;
   ended_at: string | null;
   caller_number?: string | null;
+  caller_name?: string | null;
   called_number?: string | null;
   outcome: string;
   error_code: string | null;

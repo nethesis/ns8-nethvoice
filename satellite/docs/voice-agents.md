@@ -40,8 +40,9 @@ bounded to 256 UTF-8 bytes with control characters removed. The model is asked t
 use a confidently identified first name and otherwise greet neutrally, including
 for anonymous, numeric, company-only or ambiguous names. This display data grants
 no permissions and does not change the configured welcome or language policy.
-It is call-local; it is not added to publications or monitoring metadata. Actual
-pronunciation and name selection still require human listening acceptance.
+The name stays out of publications. Monitoring stores it with the run only when
+both the name and number can be displayed. It expires with the run metadata.
+Actual pronunciation and name selection still require human listening acceptance.
 
 A published v9 receptionist can use a consultation assistant for attended transfer.
 Public GPT-Live calls and private GPT-Live consultations share the default limit of
