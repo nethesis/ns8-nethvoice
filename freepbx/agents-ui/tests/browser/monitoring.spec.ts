@@ -46,7 +46,11 @@ async function mock(page: Page, language: string, options: {timezoneUnavailable?
         }});
         return;
       }
-      await route.fulfill({json: options.pagedSearch ? {items:Array.from({length:25},(_,i)=>({...olderRun,run_id:'s-'+i})),has_more:true} : {items:run.caller_number.includes(String(body.query))?[run]:[],has_more:false}});
+      const query = String(body.query).toLowerCase();
+      const matches = [run.caller_number, run.caller_name].some(value => value.toLowerCase().includes(query));
+      await route.fulfill({json: options.pagedSearch
+        ? {items:Array.from({length:25},(_,i)=>({...olderRun,run_id:'s-'+i})),has_more:true}
+        : {items:matches ? [run] : [],has_more:false}});
       return;
     }
     if(path==='/monitoring/summary') {
@@ -111,13 +115,19 @@ for (const scenario of [{language:'en',width:1440}, {language:'it',width:390}]) 
     await expect(page.getByTestId('diagnostics')).toContainText(en ? 'Calls with partial traces' : 'Chiamate con tracce parziali');
     await expect(page.getByTestId('diagnostics')).toContainText(en ? 'Time to first answer' : 'Tempo alla prima risposta');
     await expect(page.getByTestId('diagnostics')).toContainText(en ? '2.5 s' : '2,5 s');
-    // Searching by number goes in the request body, not in the URL.
-    await page.getByPlaceholder(en ? 'Filter by number, agent or run ID' : 'Filtra per numero, agente o ID esecuzione').fill('555');
+    // Search terms stay in the request body.
+    const search = page.getByPlaceholder(en ? 'Caller name, number, agent or run ID' : 'Nome, numero, agente o ID');
+    await search.fill('555');
     await expect.poll(() => seen.searches.map(body => body.query)).toContain('555');
     expect(seen.runs.some(params => params.has('query'))).toBe(false);
     await expect(page.getByTestId('run-caller')).toHaveCount(1);
-    await page.getByPlaceholder(en ? 'Filter by number, agent or run ID' : 'Filtra per numero, agente o ID esecuzione').fill('nobody');
+    await search.fill('nobody');
     await expect(page.getByText(en ? 'No calls found' : 'Nessuna chiamata trovata')).toBeVisible();
+    await search.fill('Alice');
+    await expect.poll(() => seen.searches.map(body => body.query)).toContain('Alice');
+    await expect(page.getByTestId('run-caller')).toHaveText('Alice Example (+12025550159)');
+    expect(seen.runs.some(params => params.has('query'))).toBe(false);
+    expect(page.url()).not.toContain('Alice');
     await page.getByRole('button',{name:en ? 'Reset filters' : 'Reimposta filtri'}).last().click();
     await expect(page.getByTestId('run-caller')).toHaveCount(2);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -225,7 +235,7 @@ test('calls pagination offers page sizes when the API returns a total', async ({
 test('a search without a total keeps Previous and Next', async ({page}) => {
   await mock(page, 'en', {paged: true, pagedSearch: true});
   await page.goto('./#/activity');
-  await page.getByPlaceholder('Filter by number, agent or run ID').fill('Receptionist');
+  await page.getByPlaceholder('Caller name, number, agent or run ID').fill('Receptionist');
   const pagination = page.getByTestId('calls-pagination');
   await expect(pagination).toContainText('Calls 1–25');
   await expect(pagination.getByRole('button', {name: 'Next', exact: true})).toBeEnabled();
@@ -235,7 +245,7 @@ test('search pagination uses the filtered total and keeps page size in the reque
   const seen = await mock(page, 'en', {pagedSearch: true, total: true});
   await page.goto('./#/activity');
   const search = '333';
-  await page.getByPlaceholder('Filter by number, agent or run ID').fill(search);
+  await page.getByPlaceholder('Caller name, number, agent or run ID').fill(search);
   const pagination = page.getByTestId('calls-pagination');
   await expect(pagination).toContainText('1 - 25 of 28');
   await pagination.getByRole('button', {name: '2', exact: true}).click();

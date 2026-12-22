@@ -42,6 +42,9 @@ for anonymous, numeric, company-only or ambiguous names. This display data grant
 no permissions and does not change the configured welcome or language policy.
 The name stays out of publications. Monitoring stores it with the run only when
 both the name and number can be displayed. It expires with the run metadata.
+Administrators can search for part of a stored caller name or phone number
+through `POST /runs/search`. The list and details show the number once when
+the caller name contains only digits and phone punctuation.
 Actual pronunciation and name selection still require human listening acceptance.
 
 A published v9 receptionist can use a consultation assistant for attended transfer.

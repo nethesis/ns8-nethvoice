@@ -978,7 +978,7 @@ PROMPT;
         return (new Monitoring($this->db))->runs($filters);
     }
     public function monitoringSummary(array $filters): array { return (new Monitoring($this->db))->summary($filters); }
-    public function searchRuns(array $filters): array { return (new Monitoring($this->db))->runs($filters,searchNumbers:true); }
+    public function searchRuns(array $filters): array { return (new Monitoring($this->db))->runs($filters,searchCallDetails:true); }
     public function messagingSettings(string $id): array
     {
         $this->get($id);

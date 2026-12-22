@@ -31,8 +31,8 @@ export function duration(
 export function phoneNumber(value: unknown, name?: string | null): string {
   if (typeof value !== "string" || !value.trim()) return "—";
   const label = name?.trim();
-  // Some channels repeat the number as the caller name with extra formatting.
-  if (!label || label.replace(/[ ()-]/g, "") === value.replace(/[ ()-]/g, ""))
+  // A number used as the name may have a different dialing prefix or formatting.
+  if (!label || label === value.trim() || /^[\d\s+().#*/-]+$/.test(label))
     return value;
   return `${label} (${value})`;
 }

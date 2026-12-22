@@ -453,7 +453,7 @@
     "transferred": "Trasferite",
     "fallbacksFailures": "Destinazioni alternative ed errori",
     "shareOfCalls": "{percent} delle chiamate",
-    "search": "Filtra per numero, agente o ID esecuzione",
+    "search": "Nome, numero, agente o ID",
     "started": "Inizio",
     "caller": "Chiamante",
     "calledNumber": "Numero chiamato",

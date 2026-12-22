@@ -65,5 +65,11 @@ describe("monitoring presentation", () => {
     expect(phoneNumber("203", "  ")).toBe("203");
     expect(phoneNumber("+12025550159", "+1 (202) 555-0159")).toBe("+12025550159");
     expect(phoneNumber(null, "Alice Example")).toBe("—");
+    expect(phoneNumber("203", "Office 203")).toBe("Office 203 (203)");
+  });
+  it("omits numeric caller names regardless of dialing prefix and punctuation", () => {
+    for (const name of ["2025550159", "0012025550159", "202.555.0159"]) {
+      expect(phoneNumber("+12025550159", name)).toBe("+12025550159");
+    }
   });
 });

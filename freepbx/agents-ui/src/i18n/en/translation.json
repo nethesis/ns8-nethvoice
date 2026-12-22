@@ -453,7 +453,7 @@
     "transferred": "Transferred",
     "fallbacksFailures": "Fallbacks and failures",
     "shareOfCalls": "{percent} of calls",
-    "search": "Filter by number, agent or run ID",
+    "search": "Caller name, number, agent or run ID",
     "started": "Started",
     "caller": "Caller",
     "calledNumber": "Called number",

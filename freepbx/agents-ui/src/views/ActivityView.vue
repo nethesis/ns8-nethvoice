@@ -714,7 +714,7 @@ function refresh() {
           is-search
           :placeholder="t('monitoringPage.search')"
           :clear-search-label="t('clear')"
-          class="w-full sm:w-80"
+          class="w-full sm:w-96"
         />
         <NeDropdownFilterV2
           v-model="outcomeFilter"
