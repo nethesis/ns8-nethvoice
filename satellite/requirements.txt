@@ -10,10 +10,10 @@ langchain-text-splitters==1.2.0
 numpy==2.5.5
 paho-mqtt==2.2.0
 pgvector==0.5.1
-prometheus_client==0.26.0
+prometheus_client==0.27.0
 psycopg[binary]==3.3.10
 python-dotenv==1.2.4
 pyaudio==0.2.14
-python-multipart==0.0.34
+python-multipart==0.0.35
 websockets==17.4
 zstandard==0.26.0
