@@ -90,6 +90,11 @@ final class Schema
                     ADD COLUMN IF NOT EXISTS caller_name VARCHAR(256) NULL');
                 $db->exec('UPDATE asterisk.voice_agent_preview_schema SET schema_version=12 WHERE singleton=1');
             }
+            if ($version<13) {
+                $db->exec("ALTER TABLE asteriskcdrdb.voice_agent_run_events MODIFY COLUMN tool_id
+                    enum('pbx.find_destinations','pbx.transfer','pbx.find_recent_callers','telephony.hangup','consultation.request_reason') DEFAULT NULL");
+                $db->exec('UPDATE asterisk.voice_agent_preview_schema SET schema_version=13 WHERE singleton=1');
+            }
             Messaging::installPermission($db);
             self::directoryViews($db);
             RecentCallerViews::install($db);
@@ -109,7 +114,7 @@ final class Schema
         }
         $version=$db->query("SELECT schema_version FROM $marker WHERE singleton=1")->fetchColumn();
         if ($version===false && count($objects)===1) return 0; // Interrupted immediately after CREATE.
-        if ($version===false || !in_array((string)$version,['0','1','2','3','4','5','6','7','8','9','10','11','12'],true)) throw new \RuntimeException('unsupported_schema_version');
+        if ($version===false || !in_array((string)$version,['0','1','2','3','4','5','6','7','8','9','10','11','12','13'],true)) throw new \RuntimeException('unsupported_schema_version');
         return (int)$version;
     }
 

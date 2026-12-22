@@ -10,7 +10,7 @@ final class Monitoring
     private ?int $schemaVersion=null;
     public const PHASES=['snapshot','binding','admission','origination','webhook_wait','routing_context','provider_accept','provider_sideband','provider_answer','media_bridge','media_prepare','provider_start','provider_audio','provider_stream','greeting','response','tool','transfer','fallback','cleanup'];
     public const OUTCOMES=['running','completed','fallback','failed','interrupted','transferred','ended_by_agent'];
-    public const TOOLS=['pbx.find_destinations','pbx.find_recent_callers','pbx.transfer','telephony.hangup'];
+    public const TOOLS=['pbx.find_destinations','pbx.find_recent_callers','pbx.transfer','telephony.hangup','consultation.request_reason'];
     public function __construct(\PDO $db) { $this->db=$db; $db->exec("SET time_zone='+00:00'"); }
     public static function retentionDays(): int
     {

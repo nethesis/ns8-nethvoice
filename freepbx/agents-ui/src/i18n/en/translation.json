@@ -376,6 +376,7 @@
   "refresh": "Refresh",
   "toolNames": {
     "pbx_find_destinations": "Find permitted PBX destinations",
+    "consultation_request_reason": "Ask for the reason for the call",
     "pbx_transfer": "Transfer to a permitted PBX destination",
     "telephony_hangup": "End the call",
     "pbx_find_recent_callers": "Find recent callers"

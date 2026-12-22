@@ -1143,9 +1143,12 @@ class Runtime:
         token = None
         try:
             name = event.get('name')
-            # Consultation tools continue an attended transfer.
-            consultation_tools = ('nv_consultation_voicemail_v1', 'nv_consultation_message_v1', REASON_TOOL['name'], RETRY_TOOL['name'])
-            tool_id = 'pbx.transfer' if name in consultation_tools else WIRE_IDS.get(name, name if name in WIRE_IDS.values() else None)
+            if name == REASON_TOOL['name']:
+                tool_id = 'consultation.request_reason'
+            elif name in ('nv_consultation_voicemail_v1', 'nv_consultation_message_v1', RETRY_TOOL['name']):
+                tool_id = 'pbx.transfer'
+            else:
+                tool_id = WIRE_IDS.get(name, name if name in WIRE_IDS.values() else None)
             arguments = event.get('arguments')
             destination = arguments.get('destination_id') if isinstance(arguments, dict) and tool_id == 'pbx.transfer' else None
             if not isinstance(destination, str) or not re.fullmatch(r'(extension|queue|ivr):[0-9]{1,20}', destination):

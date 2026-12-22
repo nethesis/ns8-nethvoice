@@ -64,6 +64,12 @@ assert($cdrParams['display']==='cdr' && $cdrParams['action']==='cdr_record' && $
 assert($cdrParams['calldate']===$db->query("SELECT calldate FROM asteriskcdrdb.cdr WHERE uniqueid='native-42'")->fetchColumn());
 assert($detail['error_code']==='other' && !isset($detail['src'],$detail['dst'],$detail['linkedid']));
 $trace=$monitor->trace($id,[]); assert($trace['items']===[] && $trace['next_cursor']===null);
+$reason='99999999-9999-4999-a999-000000000998';
+$db->prepare("INSERT INTO asteriskcdrdb.voice_agent_run_events (event_id,run_id,event_type,tool_id) VALUES (?,?,'tool_completed','consultation.request_reason')")->execute([$reason,$id]);
+assert($monitor->trace($id,[])['items'][0]['tool_id']==='consultation.request_reason');
+assert($monitor->runs(['query'=>$id,'tool_id'=>'consultation.request_reason'])['total']===1);
+assert($monitor->runs(['query'=>$id,'tool_id'=>'pbx.transfer'])['total']===0);
+$db->prepare('DELETE FROM asteriskcdrdb.voice_agent_run_events WHERE event_id=?')->execute([$reason]);
 $warning='99999999-9999-4999-a999-000000000999';
 $db->prepare("INSERT INTO asteriskcdrdb.voice_agent_run_events (event_id,run_id,event_type,provider_code,occurred_at) VALUES (?,?,'provider_warning','input_audio_rate_limit_exceeded',NOW(6))")->execute([$warning,$id]);
 $observed=$monitor->trace($id,[])['items'];

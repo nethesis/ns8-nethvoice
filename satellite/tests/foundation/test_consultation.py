@@ -1689,9 +1689,9 @@ async def test_reason_reminder_waits_for_confirmed_question_playback(monkeypatch
     assert REASON_TOOL['name'] in {tool['name'] for tool in call.tools.advertised()}
     try:
         await runtime.handle_tool(call, {'name': REASON_TOOL['name'], 'invocation_id': 'reason', 'arguments': {}})
-        # Monitoring shows the reason request as part of the transfer.
-        started = [e for e in runtime.monitoring.queue._queue if e['event_type'] == 'tool_started']
-        assert started and started[-1]['tool_id'] == 'pbx.transfer'
+        events = [e for e in runtime.monitoring.queue._queue if e.get('tool_id')]
+        assert {e['event_type'] for e in events} >= {'tool_started', 'tool_completed'}
+        assert {e['tool_id'] for e in events} == {'consultation.request_reason'}
         prompt = call.reason_prompt_task
         await asyncio.wait_for(entered.wait(), 1)
         await asyncio.sleep(.025)
@@ -2386,9 +2386,21 @@ async def test_live_reason_reply_recovery_uses_the_backend_once(monkeypatch, pro
                     await session.send_audio(b'\x80' * 160)
                 assert requests() == 1
                 await eventually(lambda: requests() == 2)
-                await emulator.event('response.created', response='recovery', delegation='d2')
+                transfer = next(k for k, v in session._wire_tools.items() if v == 'nv_pbx_transfer_v3')
+                await emulator.tool(transfer, response='recovery', delegation='d2', invocation='c2',
+                                    arguments={'destination_id': 'extension:203', 'reason': 'delivery'})
             await asyncio.sleep(.1)
             assert requests() == (2 if progress == 'missing' else 1)
+            if progress == 'missing':
+                # The recovery response still needs explicit confirmation.
+                async with asyncio.timeout(1):
+                    async for event in session.events():
+                        if event['type'] == 'tool_call':
+                            await runtime.handle_tool(call, event)
+                            break
+                outcomes = [(e['tool_id'], e['error_code']) for e in runtime.monitoring.queue._queue
+                            if e['event_type'] in ('tool_completed', 'tool_failed')]
+                assert outcomes == [('consultation.request_reason', None), ('pbx.transfer', 'confirmation_required')]
             client.recipient.assert_not_awaited()
             controller.continue_channel.assert_not_awaited()
         finally:

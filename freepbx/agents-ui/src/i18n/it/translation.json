@@ -376,6 +376,7 @@
   "refresh": "Aggiorna",
   "toolNames": {
     "pbx_find_destinations": "Cerca destinazioni PBX consentite",
+    "consultation_request_reason": "Chiedi il motivo della chiamata",
     "pbx_transfer": "Trasferisci a una destinazione PBX consentita",
     "telephony_hangup": "Termina la chiamata",
     "pbx_find_recent_callers": "Cerca chiamanti recenti"
