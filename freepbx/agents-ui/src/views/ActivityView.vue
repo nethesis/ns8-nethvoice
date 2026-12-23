@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
 import {
   NeBadgeV2,
@@ -36,6 +36,7 @@ import {
 import { useI18n } from "vue-i18n";
 import { useLoadError } from "../composables/useLoadError";
 import { errorCode, request } from "../api";
+import { useMonitoringList } from "../stores/monitoringList";
 import PageHeader from "../components/PageHeader.vue";
 import MessageActivity from "../components/MessageActivity.vue";
 import CounterCard from "../components/CounterCard.vue";
@@ -62,7 +63,11 @@ type Option = { id: string; label: string };
 const { t, te, locale } = useI18n(),
   loadError = useLoadError(),
   route = useRoute(),
-  router = useRouter();
+  router = useRouter(),
+  list = useMonitoringList();
+// Set only when coming back from the details of a call.
+const saved = list.saved;
+list.saved = undefined;
 const lang = computed(() => String(locale.value));
 const filterLabels = computed(() => ({
   clearFilterLabel: t("clearSelection"),
@@ -88,29 +93,30 @@ const periodOptions = computed<Option[]>(() => [
   { id: "90", label: t("monitoring.last90") },
   { id: "custom", label: t("monitoring.custom") },
 ]);
-const periodFilter = ref<Option[]>([]);
+const periodFilter = ref<Option[]>(saved?.periodFilter ?? []);
 const period = computed(() => periodFilter.value[0]?.id || "default");
-const from = ref(""),
-  to = ref("");
+const from = ref(saved?.from ?? ""),
+  to = ref(saved?.to ?? "");
 const initialAgent =
   typeof route.query.agent_id === "string" ? route.query.agent_id : "";
 const agentFilter = ref<Option[]>(
-  initialAgent ? [{ id: initialAgent, label: initialAgent }] : [],
+  saved?.agentFilter ??
+    (initialAgent ? [{ id: initialAgent, label: initialAgent }] : []),
 );
-const providerFilter = ref<Option[]>([]);
-const outcomeFilter = ref<Option[]>([]);
-const page = ref(1);
+const providerFilter = ref<Option[]>(saved?.providerFilter ?? []);
+const outcomeFilter = ref<Option[]>(saved?.outcomeFilter ?? []);
+const page = ref(saved?.page ?? 1);
 // The API pages the calls by 25 unless it supports page_size.
-const pageSize = ref(25);
-const search = ref(""),
-  debouncedSearch = ref("");
+const pageSize = ref(saved?.pageSize ?? 25);
+const search = ref(saved?.search ?? ""),
+  debouncedSearch = ref(search.value.trim());
 watch(search, (value, _, cleanup) => {
   const timer = setTimeout(() => {
     debouncedSearch.value = value.trim();
   }, 300);
   cleanup(() => clearTimeout(timer));
 });
-const windowEnd = ref(new Date());
+const windowEnd = ref(saved?.windowEnd ?? new Date());
 const ids = (options: Option[]) => options.map((o) => o.id).join(",");
 const common = computed(() => {
   const filters: Record<string, string> = {};
@@ -147,12 +153,12 @@ const runFilters = computed(() => ({
   ...(debouncedSearch.value ? { query: debouncedSearch.value } : {}),
   ...(outcomeFilter.value.length ? { outcome: ids(outcomeFilter.value) } : {}),
 }));
+// Compare the values: the filters can emit the same selection again.
 watch(
-  [common, debouncedSearch, outcomeFilter, pageSize],
+  () => JSON.stringify({ ...runFilters.value, page: 0 }),
   () => {
     page.value = 1;
   },
-  { deep: true },
 );
 
 const catalog = useQuery({
@@ -588,6 +594,58 @@ function reason(run: Run) {
     runErrorReason(run.error_code, t, te) || t("monitoring.runErrors.other")
   );
 }
+// The call just opened keeps the row hover color until the mouse moves over
+// the calls.
+const openedRun = ref(saved?.openedRun ?? "");
+function rowClass(id: string) {
+  if (!openedRun.value) return "";
+  // Back can leave the still mouse over another row: only one is highlighted.
+  return id === openedRun.value
+    ? "bg-gray-100 dark:bg-gray-800"
+    : "hover:bg-transparent! dark:hover:bg-transparent!";
+}
+const runRow = (id: string) =>
+  document.querySelector(`[data-run-id="${CSS.escape(id)}"]`);
+onBeforeRouteLeave((next) => {
+  const id = next.params.id;
+  if (typeof id !== "string" || !next.path.startsWith("/activity/")) return;
+  list.saved = {
+    periodFilter: periodFilter.value,
+    from: from.value,
+    to: to.value,
+    windowEnd: windowEnd.value,
+    agentFilter: agentFilter.value,
+    providerFilter: providerFilter.value,
+    outcomeFilter: outcomeFilter.value,
+    search: search.value,
+    page: page.value,
+    pageSize: pageSize.value,
+    openedRun: id,
+    rowTop: runRow(id)?.getBoundingClientRect().top,
+    scrollY: window.scrollY,
+  };
+});
+if (saved) {
+  // The counters and the notices above the calls move the rows: wait for them.
+  const stop = watch(
+    () =>
+      summary.isLoading.value || health.isLoading.value || runs.isLoading.value,
+    async (loading) => {
+      if (loading) return;
+      await nextTick();
+      stop();
+      const row = runRow(saved.openedRun);
+      // Follow the row, since new calls can move it down the list.
+      window.scrollTo({
+        top:
+          row && saved.rowTop !== undefined
+            ? window.scrollY + row.getBoundingClientRect().top - saved.rowTop
+            : saved.scrollY,
+      });
+    },
+    { immediate: true, flush: "post" },
+  );
+}
 function refresh() {
   windowEnd.value = new Date();
   void summary.refetch();
@@ -771,10 +829,12 @@ function refresh() {
             ><span class="sr-only">{{ t("actions") }}</span></NeTableHeadCell
           >
         </NeTableHead>
-        <NeTableBody>
+        <NeTableBody @mousemove="openedRun = ''">
           <NeTableRow
             v-for="run in runs.data.value?.items || []"
             :key="run.run_id"
+            :data-run-id="run.run_id"
+            :class="rowClass(run.run_id)"
           >
             <NeTableCell :data-label="t('monitoringPage.started')"
               ><span class="inline-block min-w-24 whitespace-normal">{{

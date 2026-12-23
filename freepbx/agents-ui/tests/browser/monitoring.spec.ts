@@ -272,3 +272,67 @@ test('counter values sit on the right of their title', async ({page}) => {
   }
   await page.screenshot({path: '/tmp/voice-agent-monitoring-cards-it.png'});
 });
+
+for (const back of ['Back button', 'browser history']) {
+  test(`returning from call details keeps the list as it was (${back})`, async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 700});
+    const seen = await mock(page, 'en');
+    await page.route('**/freepbx/rest/agents/runs/search', async route => {
+      const body = route.request().postDataJSON();
+      seen.searches.push(body);
+      await route.fulfill({json: {total: 60, page_size: 25, has_more: true,
+        items: Array.from({length: 25}, (_, i) => ({...run, run_id: `s-${body.page}-${i}`}))}});
+    });
+    await page.route(/\/runs\/s-[^/]+$/, route => route.fulfill({json: {...run, run_id: 's-2-15'}}));
+    await page.route(/\/runs\/s-[^/]+\/trace/, route => route.fulfill({json: {items: [], next_cursor: null}}));
+    await page.goto('./#/activity');
+    await page.getByRole('button', {name: 'Open filter Agent'}).click();
+    await page.getByRole('checkbox', {name: 'Receptionist'}).check();
+    await page.keyboard.press('Escape');
+    const search = page.getByPlaceholder('Caller name, number, agent or run ID');
+    await search.fill('555');
+    const pagination = page.getByTestId('calls-pagination');
+    await expect(pagination).toContainText('1 - 25 of 60');
+    await pagination.getByRole('button', {name: '2', exact: true}).click();
+    await expect(pagination).toContainText('26 - 50 of 60');
+
+    const row = page.locator('[data-run-id="s-2-15"]');
+    const other = page.locator('[data-run-id="s-2-14"]');
+    const color = (target: typeof row) => target.evaluate(el => getComputedStyle(el).backgroundColor);
+    const plain = await color(other);
+    await row.scrollIntoViewIfNeeded();
+    await row.hover();
+    await expect.poll(() => color(row)).not.toBe(plain);
+    await page.waitForTimeout(300);
+    const hover = await color(row);
+    const top = (await row.boundingBox())!.y;
+    await row.getByRole('button', {name: 'Details'}).click();
+    await expect(page.getByRole('heading', {name: 'Call details'})).toBeVisible();
+    await expect(page.getByTestId('run-summary')).toBeVisible();
+    if (back === 'Back button') await page.getByRole('button', {name: 'Back', exact: true}).click();
+    else await page.goBack();
+
+    await expect(search).toHaveValue('555');
+    await expect(pagination).toContainText('26 - 50 of 60');
+    await expect.poll(async () => Math.abs((await row.boundingBox())!.y - top)).toBeLessThan(2);
+    expect(seen.searches.at(-1)).toMatchObject({query: '555', page: 2, agent_id: 'receptionist'});
+    expect(seen.summary.at(-1)!.get('agent_id')).toBe('receptionist');
+    expect(page.url()).not.toContain('555');
+    // The opened call has the hover color until the mouse moves over the calls.
+    await page.waitForTimeout(500);
+    expect(await color(row)).toBe(hover);
+    // A mouse left still over another row does not highlight that one too.
+    const colors = await page.locator('[data-run-id]').evaluateAll(rows => rows.map(el => getComputedStyle(el).backgroundColor));
+    expect(colors.filter(value => value === hover)).toHaveLength(1);
+    await other.hover();
+    await expect.poll(() => color(row)).toBe(plain);
+    await expect.poll(() => color(other)).toBe(hover);
+
+    // Any other way into Monitoring starts from the full list.
+    await page.route('**/freepbx/rest/agents/trunks', route => route.fulfill({json: {items: []}}));
+    await page.locator('#main-sidebar a[href="#/trunks"]').click();
+    await expect(search).toHaveCount(0);
+    await page.locator('#main-sidebar a[href="#/activity"]').click();
+    await expect(search).toHaveValue('');
+  });
+}
