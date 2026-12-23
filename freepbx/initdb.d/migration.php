@@ -102,6 +102,16 @@ function migrateCtiMacroPermissions(\PDO $db): void
 # Disable obsolete chan_sip TLS, including on already-migrated installations.
 $db->exec("UPDATE `asterisk`.`sipsettings` SET `data` = 'no' WHERE `keyword` = 'tlsenable' AND `type` = 0");
 
+# FreePBX 17 defaults send_connected_line to no. Restore the old default for
+# imported phones missed by the upgrade UPDATE, even on migrated installations.
+$db->exec("INSERT INTO `asterisk`.`sip` (`id`, `keyword`, `data`)
+	SELECT DISTINCT `phone`.`extension`, 'send_connected_line', 'yes'
+	FROM `asterisk`.`rest_devices_phones` AS `phone`
+	LEFT JOIN `asterisk`.`sip` AS `setting`
+	ON `setting`.`id` = `phone`.`extension` AND `setting`.`keyword` = 'send_connected_line'
+	WHERE `phone`.`extension` IS NOT NULL AND `phone`.`extension` <> ''
+	AND `setting`.`id` IS NULL");
+
 # FreePBX 17 reads account whenever mailbox exists, even if its value is empty.
 # Run before the version guard to repair installations whose first reload failed.
 $db->exec("DELETE `mailbox` FROM `asterisk`.`sip` AS `mailbox`
