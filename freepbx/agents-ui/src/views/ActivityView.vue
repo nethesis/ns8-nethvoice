@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
 import {
@@ -35,7 +35,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { useI18n } from "vue-i18n";
 import { useLoadError } from "../composables/useLoadError";
-import { errorCode, request } from "../api";
+import { auth, errorCode, request } from "../api";
 import { useMonitoringList } from "../stores/monitoringList";
 import PageHeader from "../components/PageHeader.vue";
 import MessageActivity from "../components/MessageActivity.vue";
@@ -610,6 +610,7 @@ onBeforeRouteLeave((next) => {
   const id = next.params.id;
   if (typeof id !== "string" || !next.path.startsWith("/activity/")) return;
   list.saved = {
+    user: auth.user,
     periodFilter: periodFilter.value,
     from: from.value,
     to: to.value,
@@ -626,25 +627,41 @@ onBeforeRouteLeave((next) => {
   };
 });
 if (saved) {
-  // The counters and the notices above the calls move the rows: wait for them.
-  const stop = watch(
-    () =>
-      summary.isLoading.value || health.isLoading.value || runs.isLoading.value,
-    async (loading) => {
+  const queries = [summary, health, runs];
+  // Follow the row, since new calls can move it down the list.
+  const align = () => {
+    const row = runRow(saved.openedRun);
+    if (row && saved.rowTop !== undefined)
+      window.scrollBy(0, row.getBoundingClientRect().top - saved.rowTop);
+    else if (!row) window.scrollTo(0, saved.scrollY);
+  };
+  // The list shows the cached calls first, then the first refresh can move the
+  // row again. Keep it still until then, unless the user moves the page.
+  const inputs = ["wheel", "touchmove", "pointerdown", "keydown"];
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    unwatch();
+    for (const input of inputs) window.removeEventListener(input, stop);
+  };
+  const unwatch = watch(
+    () => [
+      queries.some((query) => query.isLoading.value),
+      queries.some((query) => query.isFetching.value),
+      ...queries.map((query) => query.dataUpdatedAt.value),
+    ],
+    async ([loading, fetching]) => {
       if (loading) return;
       await nextTick();
-      stop();
-      const row = runRow(saved.openedRun);
-      // Follow the row, since new calls can move it down the list.
-      window.scrollTo({
-        top:
-          row && saved.rowTop !== undefined
-            ? window.scrollY + row.getBoundingClientRect().top - saved.rowTop
-            : saved.scrollY,
-      });
+      if (stopped) return;
+      align();
+      if (!fetching) stop();
     },
     { immediate: true, flush: "post" },
   );
+  for (const input of inputs)
+    window.addEventListener(input, stop, { passive: true });
+  onUnmounted(stop);
 }
 function refresh() {
   windowEnd.value = new Date();

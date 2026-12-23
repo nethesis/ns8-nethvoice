@@ -336,3 +336,91 @@ for (const back of ['Back button', 'browser history']) {
     await expect(search).toHaveValue('');
   });
 }
+
+// 25 calls found by a search, after `added` newer ones.
+const found = (added: number) => Array.from({length: 25}, (_, i) => ({...run, run_id: i < added ? `new-${i}` : `s-${i - added}`}));
+async function openFoundCall(page: Page, id: string) {
+  await page.route(/\/runs\/s-[^/]+$/, route => route.fulfill({json: {...run, run_id: id}}));
+  await page.route(/\/runs\/s-[^/]+\/trace/, route => route.fulfill({json: {items: [], next_cursor: null}}));
+  await page.goto('./#/activity');
+  await page.getByPlaceholder('Caller name, number, agent or run ID').fill('555');
+  const row = page.locator(`[data-run-id="${id}"]`);
+  await row.scrollIntoViewIfNeeded();
+  const top = (await row.boundingBox())!.y;
+  await row.getByRole('button', {name: 'Details'}).click();
+  await expect(page.getByTestId('run-summary')).toBeVisible();
+  return {row, top};
+}
+
+test('another account does not get the search of the previous one', async ({page}) => {
+  const seen = await mock(page, 'en');
+  const users: string[] = [];
+  await page.route('**/freepbx/rest/agents/runs/search', async route => {
+    users.push(route.request().headers()['user']);
+    seen.searches.push(route.request().postDataJSON());
+    await route.fulfill({json: {total: 25, page_size: 25, has_more: false, items: found(0)}});
+  });
+  await openFoundCall(page, 's-10');
+  await page.evaluate(() => {
+    localStorage.setItem('secretkey', JSON.stringify({user: 'second', hash: 'synthetic'}));
+    window.dispatchEvent(new StorageEvent('storage', {key: 'secretkey'}));
+  });
+  await expect(page.getByTestId('run-summary')).toBeVisible();
+  const lists = seen.runs.length;
+  await page.getByRole('button', {name: 'Back', exact: true}).click();
+  await expect(page.getByPlaceholder('Caller name, number, agent or run ID')).toHaveValue('');
+  await expect.poll(() => seen.runs.length).toBeGreaterThan(lists);
+  await expect(page.getByTestId('run-caller').first()).toBeVisible();
+  expect(new Set(users)).toEqual(new Set(['administrator']));
+});
+
+test('a session that resumes for the same account keeps the list', async ({page}) => {
+  await mock(page, 'en');
+  await page.route('**/freepbx/rest/agents/runs/search', route => route.fulfill({json: {total: 25, page_size: 25, has_more: false, items: found(0)}}));
+  await openFoundCall(page, 's-10');
+  await page.evaluate(() => {
+    localStorage.setItem('secretkey', JSON.stringify({user: 'administrator', hash: 'renewed'}));
+    window.dispatchEvent(new StorageEvent('storage', {key: 'secretkey'}));
+  });
+  await expect(page.getByTestId('run-summary')).toBeVisible();
+  await page.getByRole('button', {name: 'Back', exact: true}).click();
+  await expect(page.getByPlaceholder('Caller name, number, agent or run ID')).toHaveValue('555');
+});
+
+for (const scrolls of [false, true]) {
+  test(`newer calls from a delayed refresh ${scrolls ? 'do not undo a scroll of the user' : 'keep the opened call in place'}`, async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 700});
+    await page.clock.install();
+    await mock(page, 'en');
+    let added = 0;
+    let release = () => {};
+    let held = Promise.resolve();
+    await page.route('**/freepbx/rest/agents/runs/search', async route => {
+      const items = found(added);
+      await held;
+      await route.fulfill({json: {total: 40, page_size: 25, has_more: true, items}});
+    });
+    const {row, top} = await openFoundCall(page, 's-1');
+    // The cached calls are stale after 10 seconds: Back shows them and asks again.
+    await page.clock.fastForward(11000);
+    added = 5;
+    held = new Promise(resolve => {release = resolve;});
+    const asked = page.waitForRequest('**/runs/search');
+    await page.getByRole('button', {name: 'Back', exact: true}).click();
+    await asked;
+    const offset = async () => Math.abs((await row.boundingBox())!.y - top);
+    await expect.poll(offset).toBeLessThan(2);
+    if (scrolls) {
+      await page.mouse.wheel(0, 300);
+      await expect.poll(offset).toBeGreaterThan(200);
+    }
+    await page.waitForTimeout(300);
+    const position = await page.evaluate(() => window.scrollY);
+    release();
+    await expect(page.locator('[data-run-id="new-0"]')).toHaveCount(1);
+    await page.waitForTimeout(300);
+    if (scrolls) expect(await offset()).toBeGreaterThan(200);
+    else expect(await offset()).toBeLessThan(2);
+    if (!scrolls) expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(position + 200);
+  });
+}
