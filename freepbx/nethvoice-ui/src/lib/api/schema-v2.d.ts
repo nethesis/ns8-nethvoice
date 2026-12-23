@@ -871,7 +871,7 @@ export interface paths {
     put?: never
     /**
      * Open a FreePBX GUI session for the advanced pages
-     * @description Superadmin only, refused to API keys: the session cookie gives full access to the FreePBX GUI. Creates the session like `POST /admin-phone/sessions` creates the one of the administrator phone.
+     * @description For the NethVoice administrator and the administrators with full access that is not read-only (`freepbx_access` of `GET /v2/me`), refused to every other administrator, to a session that must enroll two-factor authentication and to API keys: the session cookie gives full access to the FreePBX GUI. The session runs as the own FreePBX account of the caller (`pbx-<username>`, without a usable password), created when missing, and ends with the REST session, with that access or with the account. Creates the session like `POST /admin-phone/sessions` creates the one of the administrator phone.
      */
     post: operations['openFreepbxSession']
     delete?: never
@@ -8250,6 +8250,8 @@ export interface operations {
                 two_factor_required: boolean
                 /** @description Every route but the two-factor setup, GET /me and the sign-out answers 403 `two_factor_setup_required` until two-factor authentication is enabled. */
                 two_factor_setup_required: boolean
+                /** @description The administrator may open the FreePBX GUI (`POST /v2/freepbx-sessions`) as its own FreePBX account: the NethVoice administrator and the administrators with full access that is not read-only. */
+                freepbx_access: boolean
               }
             }
           }

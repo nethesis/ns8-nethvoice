@@ -87,7 +87,7 @@ const {
 
 const { t } = useI18n()
 const { state, asyncStatus, refetch } = useOutboundRoutes()
-const { isSuperadmin } = usePermissions()
+const { hasFreepbxAccess } = usePermissions()
 const readOnly = useSectionReadOnly('routes')
 const { getRouteTitleAmong, getRouteDescription } = useOutboundRouteLabels()
 const { state: trunksState } = useTrunks()
@@ -208,7 +208,7 @@ watch(
 )
 
 onMounted(() => {
-  if (isSuperadmin.value) {
+  if (hasFreepbxAccess.value) {
     refreshFreepbxSession()
   }
 })
@@ -378,7 +378,7 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
                   <span class="sr-only">{{ getRouteTitle(item) }}</span>
                 </NeButton>
                 <NeDropdown
-                  v-if="variant === 'admin' && isSuperadmin"
+                  v-if="variant === 'admin' && hasFreepbxAccess"
                   :items="getKebabMenuItems(item)"
                   :align-to-right="true"
                   :open-menu-aria-label="t('routes.open_route_menu', { name: getRouteTitle(item) })"

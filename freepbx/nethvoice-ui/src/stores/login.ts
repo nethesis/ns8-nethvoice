@@ -8,7 +8,7 @@ import { configureApiClient, type Credentials } from '@/lib/api/client'
 import { apiV2 } from '@/lib/api/v2'
 import { CREDENTIALS_STORAGE_KEY } from '@/lib/config'
 import { checkStoredAccount, postSignIn, SignInError } from '@/lib/auth'
-import { isSuperadmin, ME_KEY } from '@/lib/permissions/permissions'
+import { ME_KEY } from '@/lib/permissions/permissions'
 import { clearCachedChecks } from '@/lib/integrations/checkCache'
 
 const LAST_USER_STORAGE_KEY = 'lastUser'
@@ -61,6 +61,7 @@ export const useLoginStore = defineStore('login', () => {
   // the setup page or finds that no enrollment is pending: the page of the app is hidden meanwhile,
   // so that the refusal never shows up as an error of the page.
   const leavingForTwoFactorSetup = ref(false)
+  const freepbxSessionOpened = ref(false)
 
   const isAuthenticated = computed(() => credentials.value !== null)
   const username = computed(() => credentials.value?.user ?? '')
@@ -105,6 +106,7 @@ export const useLoginStore = defineStore('login', () => {
     clearCachedChecks()
     forgetMe()
     leavingForTwoFactorSetup.value = false
+    freepbxSessionOpened.value = false
     storeCredentials(null)
     queryCache.invalidateQueries(undefined, false).catch(() => undefined)
   }
@@ -137,13 +139,22 @@ export const useLoginStore = defineStore('login', () => {
         : localStorage.removeItem(REMEMBERED_USERNAME_STORAGE_KEY),
     )
 
-    if (!signIn.twoFactorSetupRequired && isSuperadmin(signIn.permissions)) {
+    if (!signIn.twoFactorSetupRequired && signIn.freepbxAccess) {
       await openFreepbxSession()
     }
   }
 
   const openFreepbxSession = async () => {
-    await apiV2.POST('/freepbx-sessions').catch(() => undefined)
+    freepbxSessionOpened.value = true
+    await apiV2.POST('/freepbx-sessions').catch(() => {
+      freepbxSessionOpened.value = false
+    })
+  }
+
+  const ensureFreepbxSession = async () => {
+    if (!freepbxSessionOpened.value) {
+      await openFreepbxSession()
+    }
   }
 
   const endServerSession = async (sessionCredentials: Credentials | null): Promise<boolean> => {
@@ -277,6 +288,7 @@ export const useLoginStore = defineStore('login', () => {
     rememberedUsername,
     login,
     openFreepbxSession,
+    ensureFreepbxSession,
     replaceSecretKey,
     logout,
     handleAuthenticationFailure,

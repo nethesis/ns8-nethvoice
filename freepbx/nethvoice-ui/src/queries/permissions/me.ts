@@ -54,6 +54,9 @@ export const usePermissions = () => {
     readOnly,
     isSuperadmin: computed(() => isSuperadmin(permissions.value)),
     isReadOnlyAdmin: computed(() => isReadOnlyAdmin(permissions.value, readOnly.value)),
+    hasFreepbxAccess: computed(
+      () => !!state.value.data?.freepbxAccess && !state.value.data.twoFactorSetupRequired,
+    ),
     can: (permission: Permission) => canAccess(permissions.value, permission),
     canWrite: (section: Section) => canWrite(permissions.value, readOnly.value, section),
   }

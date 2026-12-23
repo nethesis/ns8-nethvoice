@@ -3545,6 +3545,8 @@ export interface components {
       two_factor_required: boolean
       /** @description The session must enable two-factor authentication before reaching any other route. */
       two_factor_setup_required: boolean
+      /** @description The administrator may open the FreePBX GUI (`POST /v2/freepbx-sessions`) as its own FreePBX account, once two-factor authentication is set up when required. */
+      freepbx_access: boolean
       /** @enum {string} */
       source: 'domain'
     }

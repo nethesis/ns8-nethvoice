@@ -24,7 +24,6 @@ import TwoFactorRecoveryCodes from '@/components/account/TwoFactorRecoveryCodes.
 import { useTwoFactorEnrollment } from '@/composables/useTwoFactorEnrollment'
 import { OTP_MAX_LENGTH } from '@/lib/account/twoFactor'
 import type { Focusable } from '@/lib/common'
-import { isSuperadmin } from '@/lib/permissions/permissions'
 import { getInternalRedirect } from '@/lib/setup/guard'
 import { useMe } from '@/queries/permissions/me'
 import { useLoginStore } from '@/stores/login'
@@ -112,7 +111,7 @@ async function verify() {
   try {
     const me = await refetchMe()
 
-    if (me.data && isSuperadmin(me.data.permissions)) {
+    if (me.data?.freepbxAccess) {
       await loginStore.openFreepbxSession()
     }
   } finally {

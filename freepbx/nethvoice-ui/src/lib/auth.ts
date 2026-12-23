@@ -36,6 +36,7 @@ export type SignInResult = {
   secretkey: string
   permissions: Permission[]
   twoFactorSetupRequired: boolean
+  freepbxAccess: boolean
 }
 
 export class SignInError extends Error {
@@ -57,6 +58,7 @@ const SignInResponseSchema = v.object({
   secretkey: v.pipe(v.string(), v.nonEmpty()),
   permissions: v.array(v.string()),
   two_factor_setup_required: v.optional(v.boolean(), false),
+  freepbx_access: v.optional(v.boolean(), false),
 })
 
 export const parseSignInResult = (raw: unknown): SignInResult => {
@@ -69,6 +71,7 @@ export const parseSignInResult = (raw: unknown): SignInResult => {
       PERMISSIONS.includes(permission),
     ),
     twoFactorSetupRequired: result.two_factor_setup_required,
+    freepbxAccess: result.freepbx_access,
   }
 }
 

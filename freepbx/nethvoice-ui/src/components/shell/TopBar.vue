@@ -50,13 +50,23 @@ const { state: subscriptionState } = useDashboardSubscription()
 const isEnterprise = computed(() => subscriptionState.value.data?.plan === 'enterprise')
 const runtimeConfigStore = useRuntimeConfigStore()
 const notificationsStore = useNotificationsStore()
-const { isSuperadmin, permissions } = usePermissions()
+const { isSuperadmin, hasFreepbxAccess, permissions } = usePermissions()
 
 const topBarButtonClasses =
   'flex rounded-full p-2.5 text-secondary-neutral hover:bg-elevation-2 hover:text-primary-neutral transition-colors duration-(--duration-small)'
 const shakeNotificationsIcon = ref(false)
 
 const roleLabel = useAccountRole()
+
+watch(
+  hasFreepbxAccess,
+  (access) => {
+    if (access) {
+      loginStore.ensureFreepbxSession()
+    }
+  },
+  { immediate: true },
+)
 
 const accountMenuOptions = computed(() => {
   const accountItems = [
@@ -70,7 +80,7 @@ const accountMenuOptions = computed(() => {
           },
         ]
       : []),
-    ...(isSuperadmin.value
+    ...(hasFreepbxAccess.value
       ? [
           {
             id: 'advancedSettings',

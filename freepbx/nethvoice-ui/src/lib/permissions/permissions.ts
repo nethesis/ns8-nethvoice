@@ -39,6 +39,7 @@ export type Me = {
   administrator: boolean
   twoFactorRequired: boolean
   twoFactorSetupRequired: boolean
+  freepbxAccess: boolean
 }
 
 export const NO_ACCESS_ROUTE = 'no-access'
@@ -88,6 +89,7 @@ const MeSchema = v.object({
   administrator: v.optional(v.boolean(), false),
   two_factor_required: v.optional(v.boolean(), false),
   two_factor_setup_required: v.optional(v.boolean(), false),
+  freepbx_access: v.optional(v.boolean(), false),
 })
 
 export const parseMe = (raw: unknown): Me => {
@@ -103,6 +105,7 @@ export const parseMe = (raw: unknown): Me => {
     administrator: me.administrator,
     twoFactorRequired: me.two_factor_required,
     twoFactorSetupRequired: me.two_factor_setup_required,
+    freepbxAccess: me.freepbx_access,
   }
 }
 
