@@ -62,7 +62,7 @@ class OpenAILiveAdapter(_RealtimeAdapter):
         self._caller_turn = 0
         self._backend_turn = -1
         self._backend_started = asyncio.Event()
-        self._lookup_continuations = {}
+        self._continuations = {}
         self._generation = 0
         self._backend_instructions = ""
         self._closed_event = asyncio.Event()
@@ -273,9 +273,11 @@ class OpenAILiveAdapter(_RealtimeAdapter):
             if record["generation"] != self._generation:
                 return
             record["continued"] = True
-            if record.get("directory_lookup") and record["delegation_id"] is not None:
-                # The next response on this delegation continues the lookup.
-                self._lookup_continuations[record["delegation_id"]] = record["caller_turn"]
+            # A caller may speak between response.create and response.created.
+            # A lookup also keeps its original turn for stale decision checks.
+            turn = self._caller_turn
+            decision_turn = record["caller_turn"] if record.get("directory_lookup") else turn
+            self._continuations[record["delegation_id"]] = (turn, decision_turn)
             await self._send({"type": "response.create"})
 
     async def _handle(self, raw):
@@ -343,12 +345,14 @@ class OpenAILiveAdapter(_RealtimeAdapter):
                 return
             if len(self._responses) >= MAX_EVENTS:
                 raise ProviderError("provider_response_capacity_exceeded")
-            self._backend_turn = self._caller_turn
+            turn, decision_turn = self._continuations.pop(delegation_id, (self._caller_turn, self._caller_turn))
+            # A late continuation cannot undo progress on a newer delegation.
+            self._backend_turn = max(self._backend_turn, turn)
             self._backend_started.set()
             self._response_id = response_id
             self._responses[response_id] = {"generation": self._generation, "delegation_id": delegation_id,
                 "started_at": time.monotonic(),
-                "caller_turn": self._lookup_continuations.pop(delegation_id, self._caller_turn),
+                "caller_turn": decision_turn,
                 "pending": set(), "done": False, "continued": False, "has_tools": False,
                 "dispatched": False}
             return

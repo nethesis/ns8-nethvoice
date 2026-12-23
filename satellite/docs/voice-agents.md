@@ -50,10 +50,13 @@ Actual pronunciation and name selection still require human listening acceptance
 A published v9 receptionist can use a consultation assistant for attended transfer.
 On GPT-Live WebSocket calls, only the consultation coordinator cues the hold
 announcement. After a reason question, the first caller input cancels the
-reminder. If four seconds of quiet pass without delegation or pending backend
-work, Satellite requests one backend response in the same session. This uses
-the usual tools and consent checks. If no response starts within ten seconds
-of that request, the call takes the configured fallback.
+reminder. Satellite waits for four seconds of quiet, capped at eight seconds
+from the first input in case of persistent noise. It lets earlier backend
+work finish and checks whether the reply already triggered a delegation.
+If the reply still needs a response, Satellite requests one in the same
+session with the usual tools and consent checks. If the question's pending
+continuation or the recovery request fails to start within ten seconds of
+waiting for it, the call takes the configured fallback.
 
 Public GPT-Live calls and private GPT-Live consultations share the default limit of
 two. Overload takes the native fallback. ARI disconnect also attempts fallback

@@ -2324,7 +2324,10 @@ async def test_persistent_invitation_uses_same_verified_identity_as_relay():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('progress', ['missing', 'delegated', 'responded', 'pending', 'ended', 'consulting', 'timeout'])
+@pytest.mark.parametrize('progress', [
+    'missing', 'noise', 'slow_question', 'early_reply', 'late_start', 'overtaken',
+    'delegated', 'responded', 'pending', 'ended', 'consulting', 'timeout', 'question_timeout',
+])
 async def test_live_reason_reply_recovery_uses_the_backend_once(monkeypatch, progress):
     from aiohttp.test_utils import TestServer
     from test_agent_models import snapshot
@@ -2351,28 +2354,56 @@ async def test_live_reason_reply_recovery_uses_the_backend_once(monkeypatch, pro
             await emulator.tool(wire, arguments={})
             await eventually(lambda: 'c1' in session._invocations and session._responses['r1']['done'])
             await runtime.handle_tool(call, await asyncio.wait_for(session._queue.get(), 1))
-            await emulator.event('response.created', response='follow')
-            await emulator.event('response.completed', response='follow')
-            await eventually(lambda: session._responses.get('follow', {}).get('done'))
+
             def requests():
                 return sum(e['type'] == 'response.create' for e in emulator.received)
-            assert requests() == 1  # Normal continuation for the question.
+
+            await eventually(lambda: requests() == 1)  # Normal continuation for the question.
+            if progress not in ('early_reply', 'late_start', 'overtaken', 'question_timeout'):
+                await emulator.event('response.created', response='follow')
+                await eventually(lambda: 'follow' in session._responses)
+                if progress != 'slow_question':
+                    await emulator.event('response.completed', response='follow')
+                    await eventually(lambda: session._responses['follow']['done'])
             await session.send_audio(b'\x80' * 160)
             async for event in session.events():
                 runtime.observe(call, event)
                 if event['type'] == 'input_speech':
                     break
-            if progress == 'delegated':
+            if progress in ('slow_question', 'early_reply', 'late_start', 'overtaken'):
+                if progress != 'early_reply':
+                    await asyncio.sleep(.09)
+                    assert requests() == 1
+                if progress == 'overtaken':
+                    # The normal reply wins even if the question acknowledges last.
+                    await emulator.event('response.created', response='new', delegation='d2')
+                    await emulator.event('response.completed', response='new', delegation='d2')
+                if progress != 'slow_question':
+                    await emulator.event('response.created', response='follow')
+                await emulator.event('response.completed', response='follow')
+                await eventually(lambda: session._responses.get('follow', {}).get('done'))
+                assert session._backend_turn == (1 if progress == 'overtaken' else 0)
+                if progress != 'overtaken':
+                    await eventually(lambda: requests() == 2)
+                    await emulator.event('response.created', response='recovery', delegation='d2')
+            elif progress == 'noise':
+                # Steady PCMU noise at about -42 dBFS never meets the quiet threshold.
+                async with asyncio.timeout(.5):
+                    while requests() == 1:
+                        await session.send_audio(b'\x67' * 160)
+                        await asyncio.sleep(.01)
+                await emulator.event('response.created', response='recovery', delegation='d2')
+            elif progress == 'delegated':
                 await session._handle({'type': 'session.delegation.created', 'target': 'responses'})
             elif progress in ('responded', 'pending'):
                 await emulator.event('response.created', response='normal', delegation='d2')
                 await eventually(lambda: 'normal' in session._responses)
                 if progress == 'responded':
                     await session._response_event({'type': 'response.completed', 'response_id': 'normal'}, 'd2')
-            elif progress == 'timeout':
+            elif progress in ('timeout', 'question_timeout'):
                 session.reason_backend_timeout = .05
                 await eventually(lambda: controller.continue_channel.await_count == 1)
-                assert requests() == 2
+                assert requests() == (1 if progress == 'question_timeout' else 2)
                 assert controller.continue_channel.await_args.args[1]['context'].startswith('voice-agent-fallback-')
                 return
             elif progress == 'ended':
@@ -2381,7 +2412,7 @@ async def test_live_reason_reply_recovery_uses_the_backend_once(monkeypatch, pro
                 call.consultation = object()
             else:
                 # Do not evaluate while the caller is still speaking.
-                for _ in range(4):
+                for _ in range(3):
                     await asyncio.sleep(.02)
                     await session.send_audio(b'\x80' * 160)
                 assert requests() == 1
@@ -2390,7 +2421,8 @@ async def test_live_reason_reply_recovery_uses_the_backend_once(monkeypatch, pro
                 await emulator.tool(transfer, response='recovery', delegation='d2', invocation='c2',
                                     arguments={'destination_id': 'extension:203', 'reason': 'delivery'})
             await asyncio.sleep(.1)
-            assert requests() == (2 if progress == 'missing' else 1)
+            recovered = progress in ('missing', 'noise', 'slow_question', 'early_reply', 'late_start')
+            assert requests() == (2 if recovered else 1)
             if progress == 'missing':
                 # The recovery response still needs explicit confirmation.
                 async with asyncio.timeout(1):
