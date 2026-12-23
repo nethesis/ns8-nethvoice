@@ -211,6 +211,46 @@
       "reason": "Freshness of the voice agents monitoring data.",
       "domain_only": true,
       "session_only": true
+    },
+    "GET /agents/profiles/{id}/messaging": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": [
+        "legacy"
+      ],
+      "reason": "Messaging settings of a voice agent (the messages it may send after a call), read by the Agents UI while the Agents preview is enabled."
+    },
+    "PUT /agents/profiles/{id}/messaging": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": [
+        "legacy"
+      ],
+      "reason": "Saves the messaging settings of a voice agent with expected_revision; needs the Agents CSRF token and the section with write access."
+    },
+    "GET /agents/messages": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": [
+        "legacy"
+      ],
+      "reason": "Messages sent by the voice agents after their calls, with their delivery state, filtered and paginated."
+    },
+    "GET /agents/messages/{id}/attempts": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": [
+        "legacy"
+      ],
+      "reason": "Delivery attempts of one message sent by a voice agent."
+    },
+    "POST /agents/messages/{id}/retry-message": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": [
+        "legacy"
+      ],
+      "reason": "Sends a failed message of a voice agent again with expected_revision; needs the Agents CSRF token and the section with write access."
     }
   }
 }
