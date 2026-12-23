@@ -55,6 +55,9 @@ $one=$service->save($one['agent_id'],['name'=>$one['name'],'draft'=>$draft],$one
 assert($one['workflow_version']===1 && $one['draft_version']===2);
 assert($service->destinations(['agent_id'=>$one['agent_id'],'query'=>'happiness'])['items'][0]['id']==='queue:600');
 $catalog=$service->catalog();
+foreach ($catalog['tools'] as $tool) if ($tool['id']==='pbx.transfer') {
+    assert($tool['configuration_schema']['properties']['extension_allowlist']['maxItems']===1000);
+}
 assert(array_values(array_filter($catalog['tools'],fn($t)=>$t['id']==='pbx.find_destinations'))[0]['editor']['automatic']);
 $transfer=array_values(array_filter($catalog['tools'],fn($t)=>$t['id']==='pbx.transfer'))[0];
 assert(array_column($transfer['editor']['categories'],'inventory')===['extensions','queues','extensions']);

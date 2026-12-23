@@ -9,11 +9,13 @@ import {
   NeTextInput,
 } from "@nethesis/vue-components";
 import { useI18n } from "vue-i18n";
-import type { Destination } from "../composables/useDestinations";
-export type DestinationSelection = {
-  extensions: Record<string, string>;
-  queues: Record<string, string>;
-};
+import { MAX_EXTENSIONS } from "../agentForm";
+import {
+  MAX_ROUTING_DESCRIPTIONS,
+  routingDescriptions,
+  type Destination,
+  type DestinationSelection,
+} from "../composables/useDestinations";
 const props = defineProps<{
   isShown: boolean;
   selection: DestinationSelection;
@@ -22,7 +24,6 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ close: []; save: [value: DestinationSelection] }>();
 const { t } = useI18n();
-const MAX_EXTENSIONS = 100;
 const draft = ref<DestinationSelection>({ extensions: {}, queues: {} });
 const tab = ref<"extensions" | "queues">("queues");
 const search = ref("");
@@ -64,8 +65,14 @@ const tabs = computed(() => [
     }),
   },
 ]);
-const tooMany = computed(
+const tooManyExtensions = computed(
   () => Object.keys(draft.value.extensions).length > MAX_EXTENSIONS,
+);
+const descriptionCount = computed(
+  () => routingDescriptions(draft.value).length,
+);
+const tooManyDescriptions = computed(
+  () => descriptionCount.value > MAX_ROUTING_DESCRIPTIONS,
 );
 function toggle(id: string, on: boolean) {
   if (on) {
@@ -89,6 +96,14 @@ function selectTab(value: string) {
   >
     <div class="flex flex-col gap-6">
       <p class="text-muted">{{ t("destinations.help") }}</p>
+      <p class="text-muted -mt-2" aria-live="polite">
+        {{
+          t("destinations.descriptionCount", {
+            count: descriptionCount,
+            max: MAX_ROUTING_DESCRIPTIONS,
+          })
+        }}
+      </p>
       <NeTabs
         :tabs="tabs"
         :selected="tab"
@@ -128,7 +143,7 @@ function selectTab(value: string) {
         >
       </div>
       <NeInlineNotification
-        v-if="tooMany"
+        v-if="tooManyExtensions"
         kind="error"
         :title="t('destinations.tooMany', { max: MAX_EXTENSIONS })"
       />
@@ -167,13 +182,22 @@ function selectTab(value: string) {
           </div>
         </li>
       </ul>
+      <NeInlineNotification
+        v-if="tooManyDescriptions"
+        kind="error"
+        :title="
+          t('destinations.tooManyDescriptions', {
+            max: MAX_ROUTING_DESCRIPTIONS,
+          })
+        "
+      />
       <div class="border-divider flex justify-end gap-4 border-t pt-6">
         <NeButton kind="tertiary" @click="emit('close')">{{
           t("cancel")
         }}</NeButton>
         <NeButton
           kind="primary"
-          :disabled="tooMany"
+          :disabled="tooManyExtensions || tooManyDescriptions"
           @click="emit('save', draft)"
           >{{ t("saveAction") }}</NeButton
         >

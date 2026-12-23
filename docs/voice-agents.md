@@ -75,8 +75,9 @@ Each agent owns its own enabled bindings, configuration and grants.
 | Setting | Fresh default |
 | --- | --- |
 | Directory discovery and transfer | Enabled |
-| Direct extensions | Disabled, empty explicit allowlist |
+| Direct extensions | Disabled, empty explicit allowlist of up to 1,000 extensions |
 | Queues | Enabled, empty explicit allowlist |
+| Routing descriptions | None, up to 100 in total across extensions and queues |
 | Recent callbacks | Enabled, seven-day window, separate extension denylist |
 | Agent-controlled hangup | Disabled; optional bounded goodbye playback |
 | Debug transcripts | Disabled; encrypted text, 1–24 hour retention when enabled |

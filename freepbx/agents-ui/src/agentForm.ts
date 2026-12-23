@@ -10,6 +10,7 @@ import type {
 export type AgentType = "basic_voice" | "consultation" | "cleverai";
 export type Step = "general" | "conversation" | "tools";
 export type FieldErrors = Record<string, string>;
+export const MAX_EXTENSIONS = 1000;
 
 // Steps of the Create agent drawer, by agent type.
 export function stepsFor(type: string): Step[] {
@@ -223,6 +224,10 @@ export function validateAgent(
       const config = transfer.config;
       const count = (key: string) =>
         Array.isArray(config[key]) ? (config[key] as unknown[]).length : 0;
+      if (count("extension_allowlist") > MAX_EXTENSIONS)
+        errors.destinations = t("destinations.tooMany", {
+          max: MAX_EXTENSIONS,
+        });
       if (
         publishing &&
         !(config.queues_enabled === true && count("queue_allowlist")) &&
