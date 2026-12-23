@@ -39,7 +39,7 @@ messages, checking that entered fields and group controls are preserved.
 
 ### FreePBX 17 compatibility regressions
 
-Check mailbox cleanup during migration against a disposable MariaDB server
+Check SIP settings during migration against a disposable MariaDB server
 with an empty root password (requires PHP with `pdo_mysql`):
 
 ```bash
@@ -47,8 +47,9 @@ php local_testing/mailbox_migration_test.php 'mysql:host=127.0.0.1;port=3306'
 ```
 
 The test refuses an existing `asterisk` database, creates and removes its own
-synthetic fixture, and checks migration versions 1 and 2, repeated execution,
-valid and empty mailbox settings, and preservation of unrelated settings.
+synthetic fixture, and checks migration versions 1, 2 and 3 on two consecutive
+runs. It covers missing and saved `send_connected_line` values, mailbox cleanup,
+chan_sip TLS and preservation of unrelated settings.
 
 Check automatic hotel-service access against the same kind of disposable MariaDB,
 using the Custom Contexts and framework sources pinned in `freepbx/Containerfile`:
