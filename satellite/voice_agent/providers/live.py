@@ -232,8 +232,9 @@ class OpenAILiveAdapter(_RealtimeAdapter):
             raise ValueError("unknown invocation ID")
         record = self._responses[response_id]
         if self._superseded_c0_search(record):
-            # Complete the pending function call without delivering stale evidence.
+            # Resume with a neutral result so the backend can use the latest input.
             result = C0_CALLER_CONTINUED
+            record['c0_result_discarded'] = True
         output = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
         await self._send({"type": "response.item.create", "item": {
             "type": "function_call_output", "call_id": invocation_id, "output": output}})
@@ -274,18 +275,23 @@ class OpenAILiveAdapter(_RealtimeAdapter):
             return
         async with self._respond_lock:
             record = self._responses.get(response_id)
-            if (record is None or record["continued"] or record["generation"] != self._generation
-                    or self._superseded_c0_search(record)):
+            if record is None or record["continued"] or record["generation"] != self._generation:
+                return
+            # A correction after evidence was sent must not resume that answer.
+            if self._superseded_c0_search(record) and not record.get('c0_result_discarded'):
                 return
             async with self._condition:
                 await asyncio.wait_for(self._condition.wait_for(
                     lambda: self._closed or (record["done"] and not record["pending"])), 30)
             if self._closed:
                 raise ProviderError("openai live sideband closed")
-            if record["generation"] != self._generation or self._superseded_c0_search(record):
+            if record["generation"] != self._generation:
+                return
+            if self._superseded_c0_search(record) and not record.get('c0_result_discarded'):
                 return
             record["continued"] = True
-            if record.get("lookup") and record["delegation_id"] is not None:
+            if (record.get("lookup") and record["delegation_id"] is not None
+                    and not record.get('c0_result_discarded')):
                 # The next response on this delegation continues the lookup.
                 self._lookup_continuations[record["delegation_id"]] = record["caller_turn"]
             await self._send({"type": "response.create"})

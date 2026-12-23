@@ -116,10 +116,18 @@ def test_contract_and_manifest(snapshot):
             assert validate_snapshot(candidate) == candidate
 
 
-@pytest.mark.parametrize('address', ['127.0.0.1', '10.0.0.1', '169.254.169.254', '::1', 'fc00::1', '::ffff:127.0.0.1'])
-def test_private_resolved_addresses_blocked(address):
-    with pytest.raises(OSError):
-        c0._public_socket((socket.AF_INET, socket.SOCK_STREAM, 0, '', (address, 443)))
+@pytest.mark.parametrize('address', ['127.0.0.1', '169.254.169.254', '::1', 'fe80::1',
+                                     '::ffff:127.0.0.1', '0.0.0.0', '224.0.0.1', '100.100.100.200'])
+def test_special_use_addresses_remain_blocked(address):
+    with pytest.raises(OSError, match='invalid_c0_address'):
+        c0._c0_socket((socket.AF_INET, socket.SOCK_STREAM, 0, '', (address, 443)))
+
+
+@pytest.mark.parametrize('address', ['8.8.8.8', '10.0.0.1', '172.16.0.1', '192.168.1.1', 'fd00::1', '::ffff:10.0.0.1'])
+def test_c0_accepts_public_and_on_premises_addresses(address, monkeypatch):
+    monkeypatch.setattr(c0.socket, 'socket', lambda *args: args)
+    assert c0._c0_socket((socket.AF_INET, socket.SOCK_STREAM, 0, '', (address, 443))) == (
+        socket.AF_INET, socket.SOCK_STREAM, 0)
 
 
 @pytest.mark.asyncio
@@ -226,7 +234,11 @@ async def test_live_c0_result_respects_the_originating_turn(correction):
             assert 'passages' not in outputs[0]
         else:
             assert outputs[0] == passages
-        assert sum(command['type'] == 'response.create' for command in commands) == (correction is None)
+        assert sum(command['type'] == 'response.create' for command in commands) == (correction != 'before_resume')
+        if correction == 'during_search':
+            # Neutral completion lets the same delegation act on the correction.
+            await adapter._response_event({'type': 'response.created', 'response_id': 'revised'}, 'delegation')
+            assert adapter._responses['revised']['caller_turn'] == adapter._caller_turn
     finally:
         await runtime.finish(call, 'completed')
 

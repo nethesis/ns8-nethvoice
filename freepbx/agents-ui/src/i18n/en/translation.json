@@ -82,7 +82,7 @@
     "keyHelp": "Use a dedicated read-only key. Test the connection to select a space. Leave blank to keep the saved key and space.",
     "test": "Test connection",
     "success": "Search succeeded in this space.",
-    "failure": "Search failed. Check the HTTPS URL, key and read access to the space.",
+    "failure": "Search failed. Check that the HTTPS hostname is reachable and has a trusted certificate. Check the API key and space permissions.",
     "required": "Enter the C0 URL and key, then test the connection before saving.",
     "sources": "Sources {ids}"
   },

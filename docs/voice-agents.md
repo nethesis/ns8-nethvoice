@@ -104,8 +104,11 @@ Manage documents and website sources there. For FAQs, use a Wiki page with
 one question per heading and a short answer that stands on its own. Under
 **Account → API keys → Create API key**, select just that space and **Read**.
 
-In **Receptionist → Tools**, enable **C0 Search**. Enter the public HTTPS
-origin (for example `https://c0.example.com`) and key. **Test connection**
+In **Receptionist → Tools**, enable **C0 Search**. Enter the HTTPS origin
+(for example `https://c0.example.com`) and key. The hostname can resolve to a
+private network address if Satellite can reach it. C0 must present a certificate
+that matches the hostname and chains to a certificate authority trusted by Satellite.
+**Test connection**
 selects the single authorized space automatically. If several are available,
 choose one from the list to run the test search. A search can succeed with
 no matches. To change spaces, enter the key again and repeat the test.

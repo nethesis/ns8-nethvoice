@@ -21,13 +21,17 @@ TIMEOUT = 3
 MAX_RESPONSE = 1024 * 1024
 MAX_OUTPUT = 4096
 MAX_RESULTS = 3
+LAN_NETWORKS = tuple(map(ipaddress.ip_network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7')))
 
 
-def _public_socket(address):
-    # Check the resolved address actually used to connect, including after DNS changes.
+def _c0_socket(address):
+    # Check the resolved address used for the connection, including after DNS changes.
     family, kind, proto, _, endpoint = address
     ip = ipaddress.ip_address(endpoint[0])
-    if not ip.is_global or ip.is_multicast or ip.is_reserved:
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    public = ip.is_global and not ip.is_multicast and not ip.is_reserved
+    if not public and not any(ip in network for network in LAN_NETWORKS):
         raise OSError('invalid_c0_address')
     return socket.socket(family, kind, proto)
 
@@ -104,7 +108,7 @@ class C0Search:
         if (secret['url'] != self.config['url'] or secret.get('space_id') != self.config.get('space_id')
                 or not re.fullmatch(r'c0k_[A-Za-z0-9_-]{43}', secret['api_key'])):
             raise ValueError
-        self.client = aiohttp.ClientSession(connector=aiohttp.TCPConnector(socket_factory=_public_socket),
+        self.client = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=True, socket_factory=_c0_socket),
             cookie_jar=aiohttp.DummyCookieJar(), headers={'Authorization': 'Bearer ' + secret['api_key'],
             'Accept': 'application/json, text/event-stream'})
         result = await self._post('initialize', {'protocolVersion': PROTOCOL, 'capabilities': {},

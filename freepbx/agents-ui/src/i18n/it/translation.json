@@ -82,7 +82,7 @@
     "keyHelp": "Usa una chiave dedicata di sola lettura. Verifica la connessione per scegliere lo spazio. Lascia vuoto per mantenere la chiave e lo spazio salvati.",
     "test": "Verifica connessione",
     "success": "Ricerca riuscita in questo spazio.",
-    "failure": "Ricerca non riuscita. Controlla l’URL HTTPS, la chiave e i permessi di lettura dello spazio.",
+    "failure": "Ricerca non riuscita. Verifica che il nome host HTTPS sia raggiungibile e abbia un certificato attendibile. Controlla la chiave API e i permessi dello spazio.",
     "required": "Inserisci URL di C0 e chiave, poi verifica la connessione prima di salvare.",
     "sources": "Fonti {ids}"
   },
