@@ -86,6 +86,7 @@ const mockEnrollment = (
           administrator: permissions.includes('superadmin'),
           two_factor_required: pending,
           two_factor_setup_required: pending,
+          freepbx_access: permissions.includes('superadmin'),
           source: 'domain',
         },
       }
@@ -105,6 +106,7 @@ const mockEnrollment = (
             administrator: permissions.includes('superadmin'),
             two_factor_required: true,
             two_factor_setup_required: pending,
+            freepbx_access: permissions.includes('superadmin'),
           },
         })
       }),

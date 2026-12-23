@@ -75,6 +75,13 @@ describe('parseMe', () => {
     })
   })
 
+  it('should read whether the FreePBX GUI may be opened, never by default', () => {
+    expect(
+      parseMe({ username: 'alice', permissions: ['users'], freepbx_access: true }).freepbxAccess,
+    ).toBe(true)
+    expect(parseMe({ username: 'admin', permissions: ['superadmin'] }).freepbxAccess).toBe(false)
+  })
+
   it('should reject a malformed answer', () => {
     expect(() => parseMe({ username: 'alice' })).toThrow()
     expect(() => parseMe(null)).toThrow()

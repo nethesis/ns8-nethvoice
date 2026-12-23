@@ -6,7 +6,7 @@ $rest = __DIR__ . '/../var/www/html/freepbx/rest';
 require $rest . '/vendor/autoload.php';
 require $rest . '/lib/libAdmins.php';
 require $rest . '/lib/AuthMiddleware.php';
-require $rest . '/lib/libFreepbxSession.php';
+require_once $rest . '/lib/libFreepbxSession.php';
 
 use Slim\Psr7\Factory\ResponseFactory;
 use Slim\Psr7\Factory\ServerRequestFactory;
@@ -146,6 +146,7 @@ class Fixture {
     public int $now;
     public int $randoms = 0;
     public string $directory;
+    public array $ended = [];
 
     public function __construct() {
         $this->now = time();
@@ -154,6 +155,7 @@ class Fixture {
         $this->db->exec("CREATE TABLE ampusers (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, password_sha1 TEXT NOT NULL, extension_low TEXT NOT NULL DEFAULT '', extension_high TEXT NOT NULL DEFAULT '', deptname TEXT NOT NULL DEFAULT '', sections BLOB NOT NULL, email TEXT DEFAULT '', extension TEXT DEFAULT '')");
         $this->db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, domain TEXT NOT NULL, created_at TEXT NOT NULL, synced_at TEXT NULL, key_issued_at TEXT NULL, key_used_at TEXT NULL, two_factor_verified_at TEXT NULL)");
         $this->db->exec("CREATE TABLE rest_admin_avatars (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, mime TEXT NOT NULL, image BLOB NOT NULL, updated_at TEXT NOT NULL)");
+        $this->db->exec("CREATE TABLE rest_freepbx_accounts (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, owner TEXT NOT NULL COLLATE NOCASE UNIQUE, created_at TEXT NOT NULL)");
         $this->db->exec("CREATE TABLE rest_api_keys (id TEXT PRIMARY KEY, username TEXT NOT NULL COLLATE NOCASE, name TEXT NOT NULL, key_public TEXT NOT NULL UNIQUE, key_secret_sha256 TEXT NOT NULL, mode TEXT NOT NULL, expires_at TEXT NOT NULL, last_used_at TEXT NULL, last_used_ip TEXT NULL, revoked_at TEXT NULL, created_at TEXT NOT NULL)");
         $this->db->exec("CREATE TABLE rest_api_key_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, api_key_id TEXT NULL, username TEXT NULL, event TEXT NOT NULL, reason TEXT NULL, key_name TEXT NULL, key_mode TEXT NULL, ip TEXT NULL, method TEXT NULL, path TEXT NULL, created_at TEXT NOT NULL)");
         $this->local('admin', 'Admin-Password-1', '*');
@@ -220,8 +222,21 @@ class Fixture {
             fn() => $this->now,
             function () { $this->randoms++; return str_repeat(dechex($this->randoms % 16), 40); },
             $this->external,
-            $this->local ?? $this->twoFactor->client()
+            $this->local ?? $this->twoFactor->client(),
+            $this->freepbx()
         );
+    }
+
+    public function freepbx(): FreepbxAccounts {
+        return new FreepbxAccounts($this->db, function (string $owner) { $this->ended[] = $owner; }, fn() => $this->now);
+    }
+
+    public function accounts(): array {
+        return $this->db->query('SELECT username, owner FROM rest_freepbx_accounts ORDER BY username')->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+
+    public function freepbxAccess(): callable {
+        return fn(string $username) => adminAccess($username, $this->adminStore(), $this->administrator);
     }
 
     public function useLocalTwoFactor(string $domain = DOMAIN): LocalTwoFactor {
@@ -398,8 +413,9 @@ $tests['the administrator is the environment variable, never a reserved name'] =
     if ($saved === null) { unset($_ENV['NETHVOICE_ADMIN_USER']); } else { $_ENV['NETHVOICE_ADMIN_USER'] = $saved; }
     $f = new Fixture();
     $store = $f->adminStore();
-    check(adminAccess('bob', $store, 'Bob') === ['administrator' => true, 'permissions' => ['superadmin'], 'read_only' => [], 'two_factor_required' => true], 'the administrator, any case');
-    check(adminAccess('carol', $store, 'Bob') === ['administrator' => false, 'permissions' => NETHVOICE_SECTIONS, 'read_only' => NETHVOICE_SECTIONS, 'two_factor_required' => false], 'full access read-only');
+    check(adminAccess('bob', $store, 'Bob') === ['administrator' => true, 'permissions' => ['superadmin'], 'read_only' => [], 'two_factor_required' => true, 'freepbx' => true], 'the administrator, any case');
+    check(adminAccess('carol', $store, 'Bob') === ['administrator' => false, 'permissions' => NETHVOICE_SECTIONS, 'read_only' => NETHVOICE_SECTIONS, 'two_factor_required' => false, 'freepbx' => false], 'full access read-only');
+    check(adminAccess('alice', $store, 'Bob')['freepbx'] === false, 'limited sections');
     check(adminAccess('dave', $store, 'Bob') === null && adminAccess('alice', $store, '') === null, 'nobody else, and nobody without the administrator');
     $f->store(['bob' => ['permissions' => ['users'], 'read_only' => true, 'two_factor_required' => false]]);
     check(adminAccess('Bob', $store, 'Bob')['administrator'] === true, 'an entry of the administrator must be ignored');
@@ -912,6 +928,7 @@ $tests['the FreePBX session of the administrator ends with its REST session'] = 
     $lookup = fn(string $username) => freepbxSessionLookup($f->db, $username);
     $open = function () use ($f, $lookup) {
         $session = signIn($f, 'bob', PASSWORD, '192.0.2.10', '123456')[1];
+        $f->freepbx()->ensure('Bob');
         $row = $lookup('Bob');
         return [$session, [FREEPBX_SESSION_BINDING => freepbxSessionBindingOf('Bob', $row['password_sha1'], $row['key_issued_at'])]];
     };
@@ -948,6 +965,149 @@ $tests['the FreePBX session of the administrator ends with its REST session'] = 
     check($allowed($session), 'a new session after the enrollment is valid');
     $f->administrator = 'carol';
     check($f->admins()->sync() === true && $lookup('Bob') === null && !$allowed($session, 'carol'), 'it ends when the administrator is replaced and the session forgotten');
+    check($f->accounts() === ['pbx-carol' => 'carol'] && in_array('Bob', $f->ended, true), 'the FreePBX account moves to the new administrator: ' . json_encode($f->accounts()));
+    $f->cleanup();
+};
+
+$tests['the administrator and the administrators with full access that is not read-only get their own FreePBX account'] = function () {
+    $f = new Fixture();
+    $admin = $f->row('admin');
+    $f->responses['list-users'] = users(['alice', 'Bob', 'carol', 'dave', 'erin']);
+    check($f->admins()->sync() === true && $f->accounts() === ['pbx-bob' => 'Bob'], 'only the administrator at first: ' . json_encode($f->accounts()));
+    $row = $f->row('pbx-bob');
+    check($row['sections'] === FREEPBX_ACCOUNT_SECTIONS && freepbxAccountPasswordUnusable($row['password_sha1']) && strlen($row['password_sha1']) <= 40, 'a full FreePBX account without a usable password: ' . json_encode($row));
+    $full = ['permissions' => ['full_access'], 'read_only' => false, 'two_factor_required' => false];
+    check($f->admins()->grant(['username' => 'dave'] + $full)[0] === 201 && isset($f->accounts()['pbx-dave']), 'full access creates the account');
+    check($f->admins()->grant(['username' => 'erin', 'read_only' => true] + $full)[0] === 201 && !isset($f->accounts()['pbx-erin']), 'read-only full access does not');
+    check($f->admins()->update('carol', $full)[0] === 200 && isset($f->accounts()['pbx-carol']), 'full access that is no longer read-only creates it');
+    $f->ended = [];
+    check($f->admins()->update('carol', ['read_only' => true] + $full)[0] === 200 && !isset($f->accounts()['pbx-carol']) && $f->row('pbx-carol') === null && $f->ended === ['carol'], 'full access made read-only removes it and its sessions');
+    check($f->admins()->update('dave', ['permissions' => ['users', 'trunks']] + $full)[0] === 200 && $f->row('pbx-dave') === null && $f->ended === ['carol', 'dave'], 'limited sections remove it');
+    check($f->admins()->update('dave', $full)[0] === 200 && $f->row('pbx-dave') !== null, 'full access again');
+    check($f->admins()->remove('dave')[0] === 200 && $f->row('pbx-dave') === null && end($f->ended) === 'dave', 'removing the access removes it');
+    check($f->admins()->update('alice', $full)[0] === 200 && $f->row('pbx-alice') !== null, 'alice gets full access');
+    check($f->admins()->userDeleted('ALICE') === true && $f->row('pbx-alice') === null && end($f->ended) === 'ALICE', 'a deleted user loses it');
+    check($f->admins()->update('erin', $full)[0] === 200 && $f->row('pbx-erin') !== null, 'erin gets full access');
+    $f->responses['list-users'] = users(['Bob', 'carol']);
+    check($f->admins()->sync() === true && $f->row('pbx-erin') === null && $f->accounts() === ['pbx-bob' => 'Bob'], 'a user missing from the domain loses it at the housekeeping: ' . json_encode($f->accounts()));
+    check($f->row('admin') === $admin, 'the local admin account is untouched');
+    $f->cleanup();
+};
+
+$tests['the housekeeping restores a FreePBX account changed from the FreePBX administrators page'] = function () {
+    $f = new Fixture();
+    $f->store(['carol' => ['permissions' => ['full_access'], 'read_only' => false, 'two_factor_required' => false]]);
+    $f->local('pbx-tech', 'Tech-Password-1', '*');
+    $tech = $f->row('pbx-tech');
+    check($f->admins()->sync() === true && $f->accounts() === ['pbx-bob' => 'Bob', 'pbx-carol' => 'carol'], 'the accounts: ' . json_encode($f->accounts()));
+    $f->db->exec("UPDATE ampusers SET password_sha1 = '" . sha1('Known-Password-1') . "', sections = 'nethvoice:users' WHERE username = 'pbx-carol'");
+    $f->db->exec("DELETE FROM ampusers WHERE username = 'pbx-bob'");
+    check($f->admins()->sync() === true, 'the housekeeping');
+    $carol = $f->row('pbx-carol');
+    check($carol['sections'] === '*' && freepbxAccountPasswordUnusable($carol['password_sha1']), 'the password and the sections are restored: ' . json_encode($carol));
+    check($f->row('pbx-bob') !== null && freepbxAccountPasswordUnusable($f->row('pbx-bob')['password_sha1']), 'a deleted account is created again');
+    check($f->row('pbx-tech') === $tech && !isset($f->accounts()['pbx-tech']), 'a local account with the prefix is not managed');
+    $f->responses['list-users'] = users(['alice', 'Bob', 'carol', 'tech']);
+    check($f->admins()->grant(['username' => 'tech', 'permissions' => ['full_access'], 'read_only' => false, 'two_factor_required' => false])[0] === 201, 'tech is granted');
+    check($f->row('pbx-tech') === $tech && !isset($f->accounts()['pbx-tech']), 'an account is never made over a local account of the same name');
+    $f->cleanup();
+};
+
+$tests['a FreePBX account is created once, with a name that fits'] = function () {
+    $f = new Fixture();
+    check($f->freepbx()->ensure('Bob') === 'pbx-bob' && $f->freepbx()->ensure('BOB') === 'pbx-bob' && $f->accounts() === ['pbx-bob' => 'Bob'], 'one account per owner, any case');
+    check($f->freepbx()->ensure(str_repeat('a', 187)) === null && $f->freepbx()->ensure('') === null && count($f->accounts()) === 1, 'no account when the name does not fit');
+    $f->db->exec("INSERT INTO rest_freepbx_accounts (username, owner, created_at) VALUES ('pbx-old-carol', 'carol', '2026-01-01 00:00:00')");
+    check($f->freepbx()->ensure('carol') === 'pbx-carol' && $f->accounts() === ['pbx-bob' => 'Bob', 'pbx-carol' => 'carol'], 'an account of an earlier name is replaced');
+    $f->db->exec("CREATE TRIGGER refuse_dave BEFORE INSERT ON ampusers WHEN NEW.username = 'pbx-dave' BEGIN SELECT RAISE(ABORT, 'refused'); END");
+    check($f->freepbx()->ensure('dave') === null && !isset($f->accounts()['pbx-dave']), 'an account row that cannot be written leaves no entry behind');
+    $f->cleanup();
+};
+
+$tests['the FreePBX accounts follow a change of the administrator'] = function () {
+    $f = new Fixture();
+    $f->store(['carol' => ['permissions' => ['full_access'], 'read_only' => false, 'two_factor_required' => false]]);
+    check($f->admins()->sync() === true && array_keys($f->accounts()) === ['pbx-bob', 'pbx-carol'], 'before');
+    $f->administrator = '';
+    check($f->admins()->revokeAccess('Bob') === false && $f->row('pbx-bob') === null && $f->ended === ['Bob'], 'the revoked administrator loses it at once');
+    check($f->admins()->revokeAccess('carol') === false && $f->row('pbx-carol') === null, 'without an administrator nobody keeps one');
+    $f->administrator = 'Bob';
+    $f->ended = [];
+    check($f->admins()->sync() === true && $f->admins()->revokeAccess('carol') === false && $f->row('pbx-carol') !== null && $f->ended === [], 'a full access grant keeps it when its sessions are revoked');
+    $f->administrator = 'dave';
+    check($f->admins()->sync() === true && array_keys($f->accounts()) === ['pbx-carol', 'pbx-dave'], 'the new administrator gets one, the previous one not: ' . json_encode($f->accounts()));
+    $f->administrator = '';
+    check($f->admins()->sync() === true && $f->accounts() === [] && $f->row('admin') !== null, 'without an administrator there is none');
+    $f->cleanup();
+};
+
+$tests['the FreePBX accounts are never credentials'] = function () {
+    $f = new Fixture();
+    check($f->admins()->sync() === true && $f->row('pbx-bob') !== null, 'the account');
+    $hash = $f->row('pbx-bob')['password_sha1'];
+    check($f->request('GET', '/trunks', ['user' => 'pbx-bob', 'secretkey' => sha1('pbx-bob' . $hash . SECRET)])[0] === 403, 'not a local account of the REST API, even with its stored hash');
+    $f->db->exec("UPDATE ampusers SET password_sha1 = '" . sha1('Known-Password-1') . "' WHERE username = 'pbx-bob'");
+    check($f->request('GET', '/trunks', ['user' => 'pbx-bob', 'secretkey' => sha1('pbx-bob' . sha1('Known-Password-1') . SECRET)])[0] === 403, 'nor with a password set from FreePBX');
+    check($f->request('GET', '/login', ['user' => 'pbx-bob', 'secretkey' => sha1('pbx-bob' . sha1('Known-Password-1') . SECRET)])[0] === 403, 'nor for the previous wizard');
+    check($f->request('GET', '/trunks', ['user' => 'admin', 'secretkey' => sha1('admin' . sha1('Admin-Password-1') . SECRET)])[0] === 200, 'the local admin account still is');
+    $f->local('pbx-tech', 'Tech-Password-1', '*');
+    check($f->request('GET', '/trunks', ['user' => 'pbx-tech', 'secretkey' => sha1('pbx-tech' . sha1('Tech-Password-1') . SECRET)])[0] === 200, 'and so is a local account that only shares the prefix');
+    $f->cleanup();
+};
+
+$tests['the FreePBX session of a full access administrator ends with that access or with its account'] = function () {
+    $f = new Fixture();
+    $full = ['permissions' => ['full_access'], 'read_only' => false, 'two_factor_required' => false];
+    $f->store(['alice' => $full]);
+    signIn($f, 'alice');
+    $f->admins()->sync();
+    $row = freepbxSessionLookup($f->db, 'alice');
+    check($row['freepbx_account'] === 'pbx-alice' && $row['freepbx_sections'] === '*', 'the lookup returns the account: ' . json_encode($row));
+    $session = [FREEPBX_SESSION_BINDING => freepbxSessionBindingOf('alice', $row['password_sha1'], $row['key_issued_at'])];
+    check($session[FREEPBX_SESSION_BINDING]['account'] === 'pbx-alice', 'the binding names the account');
+    $allowed = fn(array $session) => freepbxSessionAllowed($session, fn($username) => freepbxSessionLookup($f->db, $username), $f->administrator, $f->now, $f->freepbxAccess());
+    check($allowed($session), 'a full access administrator keeps the session');
+    check(!freepbxSessionAllowed($session, fn($username) => freepbxSessionLookup($f->db, $username), $f->administrator, $f->now), 'the default check reads the real administrators file, missing here');
+    $tampered = $session;
+    $tampered[FREEPBX_SESSION_BINDING]['account'] = 'pbx-bob';
+    check(!$allowed($tampered), 'a binding to another account');
+    $f->db->exec("UPDATE ampusers SET sections = 'nethvoice:users' WHERE username = 'pbx-alice'");
+    check(!$allowed($session), 'an account whose sections were changed');
+    $f->db->exec("DELETE FROM ampusers WHERE username = 'pbx-alice'");
+    check(!$allowed($session), 'an account that is gone');
+    $f->admins()->sync();
+    check($allowed($session), 'restored by the housekeeping');
+    $f->store(['alice' => ['read_only' => true] + $full]);
+    check(!$allowed($session), 'a grant made read-only ends it at once');
+    $f->store(['alice' => ['permissions' => ['users']] + $full]);
+    check(!$allowed($session), 'limited sections too');
+    $f->store(['alice' => $full]);
+    check($allowed($session) && $f->admins()->remove('alice')[0] === 200 && !$allowed($session), 'and the removal');
+    $f->store(['alice' => ['two_factor_required' => true] + $full]);
+    signIn($f, 'alice');
+    $f->db->exec("UPDATE rest_domain_admins SET two_factor_verified_at = NULL WHERE username = 'alice'");
+    $f->db->exec("UPDATE ampusers SET sections = 'nethvoice:users' WHERE username = 'alice'");
+    $f->admins()->sync();
+    $row = freepbxSessionLookup($f->db, 'alice');
+    $session = [FREEPBX_SESSION_BINDING => freepbxSessionBindingOf('alice', $row['password_sha1'], $row['key_issued_at'])];
+    check(!$allowed($session), 'a mandatory second factor that was not verified');
+    $f->db->exec("UPDATE rest_domain_admins SET two_factor_verified_at = '2026-01-01 00:00:00' WHERE username = 'alice'");
+    $f->admins()->sync();
+    check($allowed($session), 'and once verified');
+    $f->cleanup();
+};
+
+$tests['a session of the previous wizard that runs as a FreePBX account ends'] = function () {
+    $f = new Fixture();
+    $f->admins()->sync();
+    $owner = fn(string $username) => freepbxAccountOwner($f->db, $username);
+    $check = fn($user) => freepbxSessionAllowed(['AMP_user' => $user], fn() => null, 'Bob', $f->now, null, $owner);
+    check($check('admin') && $check(null), 'the local admin and a signed-out session are kept');
+    check(!$check('pbx-bob') && !$check('PBX-BOB'), 'a FreePBX account signed in from the login form ends');
+    $f->local('pbx-tech', 'Tech-Password-1', '*');
+    check($check('pbx-tech'), 'a local account that only shares the prefix is kept');
+    check(!freepbxSessionAllowed(['AMP_user' => 'pbx-tech'], fn() => null, 'Bob', $f->now), 'without the account check a name with the prefix ends');
+    check(!freepbxSessionAllowed(['AMP_user' => 'pbx-tech'], fn() => null, 'Bob', $f->now, null, function () { throw new RuntimeException('down'); }), 'and when it cannot be checked');
     $f->cleanup();
 };
 

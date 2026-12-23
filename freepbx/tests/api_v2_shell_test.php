@@ -37,9 +37,13 @@ $tests = [];
 
 $tests['the signed-in administrator is read by every administrator, never by API keys'] = function () {
     [$status, $json] = v2Call('GET', '/me', null, READER);
-    check($status === 200 && $json['data'] === ['me' => ['username' => 'alice', 'permissions' => ['users', 'trunks'], 'read_only' => ['trunks'], 'administrator' => false, 'two_factor_required' => false, 'two_factor_setup_required' => false]], 'unexpected me: ' . json_encode($json));
+    check($status === 200 && $json['data'] === ['me' => ['username' => 'alice', 'permissions' => ['users', 'trunks'], 'read_only' => ['trunks'], 'administrator' => false, 'two_factor_required' => false, 'two_factor_setup_required' => false, 'freepbx_access' => false]], 'unexpected me: ' . json_encode($json));
     [, $json] = v2Call('GET', '/me', null, BOSS + ['two_factor_setup' => true]);
-    check($json['data']['me']['administrator'] === true && $json['data']['me']['two_factor_required'] === true && $json['data']['me']['two_factor_setup_required'] === true, 'the administrator that must enroll: ' . json_encode($json));
+    check($json['data']['me']['administrator'] === true && $json['data']['me']['two_factor_required'] === true && $json['data']['me']['two_factor_setup_required'] === true && $json['data']['me']['freepbx_access'] === true, 'the administrator that must enroll: ' . json_encode($json));
+    [, $json] = v2Call('GET', '/me', null, ['username' => 'carol', 'permissions' => NETHVOICE_SECTIONS, 'freepbx' => true]);
+    check($json['data']['me']['administrator'] === false && $json['data']['me']['freepbx_access'] === true, 'a full access administrator that is not read-only: ' . json_encode($json));
+    [, $json] = v2Call('GET', '/me', null, ['username' => 'carol', 'permissions' => NETHVOICE_SECTIONS, 'read_only' => NETHVOICE_SECTIONS]);
+    check($json['data']['me']['freepbx_access'] === false, 'a read-only full access administrator: ' . json_encode($json));
     expectV2Error(v2Call('GET', '/me', null, READER_KEY), 403, 'forbidden', null, 'API key');
     expectV2Error(v2Call('GET', '/me?x=1', null, READER), 400, 'validation_error', ['x:unknown_field'], 'unknown parameter');
 };

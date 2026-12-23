@@ -64,6 +64,8 @@ const savedViewState = (page: Page, id: string) =>
     `${id}ViewState`,
   )
 
+const FULL_ACCESS = ['dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations']
+
 const routeRow = (page: Page, title: string) =>
   page
     .getByRole('grid', { name: 'Outbound routes' })
@@ -530,5 +532,40 @@ test.describe('routes: outbound, read-only access', () => {
 
     await expect(page.getByTestId('read-only-notice')).toHaveCount(0)
     await expect(routeRow(page, 'National').getByRole('button', { name: /^Edit/ })).toBeVisible()
+  })
+
+  test('opens the FreePBX page of a route for an administrator with full access that is not read-only', async ({
+    page,
+    mockApi,
+  }) => {
+    await recordWindowOpen(page)
+    mockPermissions(mockApi, FULL_ACCESS, 'operator', [], {}, true)
+    mockApi.on('POST', `${REST_V2}/freepbx-sessions`, v2(null, 201))
+    await page.goto('./routes/outbound')
+
+    await expect(routeRow(page, 'Emergency')).toBeVisible()
+    await expect
+      .poll(() => mockApi.callsTo('POST', `${REST_V2}/freepbx-sessions`).length)
+      .toBeGreaterThan(0)
+    await page.getByRole('button', { name: 'Open the menu of route Emergency' }).click()
+    await page.getByRole('menuitem', { name: 'Route advanced settings' }).click()
+
+    expect(await openedUrls(page)).toEqual([
+      '/freepbx/admin/config.php?display=routing&view=form&id=8',
+    ])
+  })
+
+  test('offers no FreePBX page to an administrator with read-only full access', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, FULL_ACCESS, 'viewer', FULL_ACCESS)
+    await page.goto('./routes/outbound')
+
+    await expect(routeRow(page, 'Emergency')).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Open the menu of route Emergency' }),
+    ).toHaveCount(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/freepbx-sessions`)).toHaveLength(0)
   })
 })

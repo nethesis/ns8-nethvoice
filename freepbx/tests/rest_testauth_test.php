@@ -16,7 +16,10 @@ const ACCOUNTS = [
     'qa_users' => ['Users-Password-1', 'nethvoice:users'],
     'qa_boss' => ['Boss-Password-1', 'nethvoice:superadmin'],
     'qa_star' => ['Star-Password-1', '*'],
+    'pbx-qa_boss' => ['Tampered-Password-1', '*'],
+    'pbx-tech' => ['Tech-Password-1', '*'],
 ];
+const FREEPBX_ACCOUNTS = ['pbx-qa_boss' => 'qa_boss'];
 
 function check($condition, $message) {
     if (!$condition) { throw new RuntimeException($message); }
@@ -37,6 +40,12 @@ class FakeStatement {
     public function fetchColumn() { return $this->value; }
 }
 
+class OwnerStatement {
+    private $value = false;
+    public function execute($params) { $this->value = FREEPBX_ACCOUNTS[strtolower($params[0])] ?? false; return true; }
+    public function fetchColumn() { return $this->value; }
+}
+
 class UsageStatement {
     public function __construct(private string $sql) {}
     public function execute($params) {
@@ -52,6 +61,9 @@ class FakeDatabase {
     public function prepare($sql) {
         if (str_contains($sql, 'rest_legacy_wizard_usage')) {
             return new UsageStatement($sql);
+        }
+        if ($sql === 'SELECT owner FROM rest_freepbx_accounts WHERE username = ?') {
+            return new OwnerStatement();
         }
         check($sql === 'SELECT username FROM ampusers WHERE username = ?', "unexpected query: $sql");
         return new FakeStatement();
@@ -159,6 +171,11 @@ foreach (['admin', 'ADMIN', 'admin  '] as $username) {
 check(testauth($app, 'admin', 'Admin-Password-1', '192.0.2.11')->getStatusCode() === 200, 'another address must not be throttled');
 $star = testauth($app, 'qa_star', 'Star-Password-1');
 check($star->getStatusCode() === 200 && json_decode((string) $star->getBody(), true) === ['result' => SECRET], 'another FreePBX superadmin must receive the secret: ' . $star->getStatusCode());
+$twoFactorStatus = ['qa_star' => false, 'pbx-tech' => false, 'pbx-qa_boss' => false];
+$account = testauth($app, 'pbx-qa_boss', 'Tampered-Password-1', '192.0.2.30');
+check($account->getStatusCode() === 401 && !str_contains((string) $account->getBody(), SECRET), 'the FreePBX account of an administrator of the new UI is never a credential, even with a password set from FreePBX: ' . $account->getStatusCode());
+$tech = testauth($app, 'pbx-tech', 'Tech-Password-1', '192.0.2.30');
+check($tech->getStatusCode() === 200 && json_decode((string) $tech->getBody(), true) === ['result' => SECRET], 'a local account that only shares the prefix signs in as before: ' . $tech->getStatusCode());
 $boss = testauth($app, 'qa_boss', 'Boss-Password-1');
 check($boss->getStatusCode() === 401 && !str_contains((string) $boss->getBody(), SECRET), 'a superadmin of the sections of the new UI must not reach the previous wizard: ' . $boss->getStatusCode());
 for ($i = 0; $i < ADMINS_FAILURES_PER_ACCOUNT; $i++) {

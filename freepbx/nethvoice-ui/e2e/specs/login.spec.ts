@@ -200,6 +200,24 @@ test.describe('login', () => {
     expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(0)
   })
 
+  test('opens the FreePBX session after an administrator with full access that is not read-only signs in', async ({
+    page,
+    mockApi,
+  }) => {
+    const sections = ['dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations']
+    mockApi.allowUnmockedCalls()
+    mockSignIn(mockApi, sections, undefined, false, true)
+    mockPermissions(mockApi, sections, 'operator', [], {}, true)
+
+    await page.goto('./login')
+    await page.getByRole('textbox', { name: 'Username' }).fill('operator')
+    await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
+    await page.getByRole('button', { name: 'Sign in' }).click()
+
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
+    expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(1)
+  })
+
   test('opens the FreePBX session after a superadmin signs in', async ({ page, mockApi }) => {
     mockApi.allowUnmockedCalls()
 

@@ -118,11 +118,12 @@
       "domain_only": true
     },
     "POST /v2/freepbx-sessions": {
-      "intent": "superadmin",
+      "intent": "freepbx",
       "callers": [
-        "ui:routes"
+        "ui:routes",
+        "ui:shell"
       ],
-      "reason": "Opens a FreePBX GUI session for the advanced pages, which gives full access to the PBX.",
+      "reason": "Opens a FreePBX GUI session for the advanced pages, as the own FreePBX account of the caller, which gives full access to the PBX: only for the superadmin and the administrators with full access that is not read-only.",
       "session_only": true,
       "domain_only": true
     }

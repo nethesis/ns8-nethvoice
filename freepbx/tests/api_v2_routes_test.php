@@ -36,6 +36,7 @@ $app->add(function (Request $request, RequestHandlerInterface $handler): Respons
         ->withAttribute(NETHVOICE_READ_ONLY_ATTRIBUTE, $as['read_only'] ?? [])
         ->withAttribute(NETHVOICE_AUTH_KIND_ATTRIBUTE, $as['kind'] ?? 'domain_admin')
         ->withAttribute(NETHVOICE_TWO_FACTOR_SETUP_ATTRIBUTE, $as['setup'] ?? false)
+        ->withAttribute(NETHVOICE_FREEPBX_ATTRIBUTE, $as['freepbx'] ?? in_array('superadmin', $as['permissions'], true))
         ->withAttribute(NETHVOICE_USERNAME_ATTRIBUTE, 'boss'));
 });
 $app->addErrorMiddleware(false, false, false);
@@ -46,6 +47,8 @@ const SUPERADMIN = ['permissions' => ['superadmin']];
 const TRUNKER = ['permissions' => ['trunks']];
 const ROUTER = ['permissions' => ['routes']];
 const READ_ROUTER = ['permissions' => ['routes'], 'read_only' => ['routes']];
+const FULL = ['permissions' => NETHVOICE_SECTIONS, 'freepbx' => true];
+const READ_FULL = ['permissions' => NETHVOICE_SECTIONS, 'read_only' => NETHVOICE_SECTIONS];
 const INVALID = 400;
 
 function call(string $method, string $path, $body = null, array $case = [], array $caller = SUPERADMIN, ?callable $build = null): array {
@@ -379,21 +382,41 @@ $tests['the PBX language is a lookup'] = function () {
     check(call('GET', '/settings/language', null, ['returns' => ['Soundlang' => ['getLanguage' => 'de']]])[1]['data']['language'] === null, 'an unsupported default is not reported');
 };
 
-$tests['a FreePBX session is opened only for a superadmin'] = function () {
+$tests['a FreePBX session is opened only for a superadmin or a full access administrator that is not read-only, as its own FreePBX account'] = function () {
     ini_set('session.save_path', $GLOBALS['run']);
     ini_set('session.use_cookies', '0');
     expectError(call('POST', '/freepbx-sessions', null, [], ROUTER), 403, 'forbidden', null, 'routes administrator');
     check(session_status() !== PHP_SESSION_ACTIVE, 'a refused request must not start a session');
-    $owner = ['rows' => [['/FROM ampusers a JOIN rest_domain_admins d/', [['password_sha1' => 'k3y', 'sections' => 'nethvoice:superadmin', 'key_issued_at' => '2026-12-10 08:00:00', 'two_factor_verified_at' => '2026-12-10 08:00:00']]]]];
-    // The handler checks again what the route rules require: the administrator's own, complete session.
-    foreach (['an API key' => ['kind' => 'api_key'], 'the local account' => ['kind' => 'session'], 'a pending enrollment' => ['setup' => true]] as $label => $extra) {
-        expectError(call('POST', '/freepbx-sessions', null, $owner, SUPERADMIN + $extra), 403, 'forbidden', null, $label);
+    expectError(call('POST', '/freepbx-sessions', null, [], READ_FULL), 403, 'forbidden', null, 'read-only full access');
+    expectError(call('POST', '/freepbx-sessions', null, [], ['permissions' => NETHVOICE_SECTIONS]), 403, 'forbidden', null, 'every section without full access');
+    $row = ['password_sha1' => 'k3y', 'sections' => 'nethvoice:superadmin', 'key_issued_at' => '2026-12-10 08:00:00', 'two_factor_verified_at' => '2026-12-10 08:00:00'];
+    $owner = ['rows' => [['/FROM ampusers a JOIN rest_domain_admins d/', [$row]]]];
+    $account = ['rows' => [
+        ['/FROM ampusers a JOIN rest_domain_admins d/', [$row]],
+        ['/SELECT username, owner FROM rest_freepbx_accounts WHERE username/', [['username' => 'pbx-boss', 'owner' => 'boss']]],
+        ['/SELECT password_sha1, sections FROM ampusers/', [['password_sha1' => '!' . str_repeat('a', 38), 'sections' => '*']]],
+    ]];
+    // The handler checks again what the route rules require: an own, complete session with that access.
+    foreach (['an API key' => ['kind' => 'api_key'], 'the local account' => ['kind' => 'session'], 'a pending enrollment' => ['setup' => true], 'no FreePBX access' => ['freepbx' => false]] as $label => $extra) {
+        expectError(call('POST', '/freepbx-sessions', null, $account, SUPERADMIN + $extra), 403, 'forbidden', null, $label);
         check(session_status() !== PHP_SESSION_ACTIVE, "$label: a refused request must not start a session");
     }
-    expectError(call('POST', '/freepbx-sessions', null, [], SUPERADMIN), 403, 'forbidden', null, 'a session without its row');
-    [$status, $json] = @call('POST', '/freepbx-sessions', null, $owner);
-    check($status === 201 && $json['data'] === null && ($_SESSION['AMP_user'] ?? null) instanceof ampuser && $_SESSION['AMP_user']->username === 'admin', 'the FreePBX session must be opened: ' . json_encode($json));
-    check(($_SESSION[FREEPBX_SESSION_BINDING] ?? null) === ['username' => 'boss', 'key' => hash('sha256', 'k3y'), 'issued_at' => '2026-12-10 08:00:00'], 'the session must be bound to the REST session that opened it: ' . json_encode($_SESSION[FREEPBX_SESSION_BINDING] ?? null));
+    $conflict = ['rows' => [['/FROM ampusers a JOIN rest_domain_admins d/', [$row]], ['/SELECT password_sha1, sections FROM ampusers/', [['password_sha1' => sha1('x'), 'sections' => '*']]]]];
+    expectError(call('POST', '/freepbx-sessions', null, $conflict, SUPERADMIN), 403, 'forbidden', null, 'a local account holds the name');
+    expectError(call('POST', '/freepbx-sessions', null, ['rows' => array_slice($account['rows'], 1)], SUPERADMIN), 403, 'forbidden', null, 'a session without its row');
+    foreach (['the administrator' => SUPERADMIN, 'a full access administrator' => FULL] as $label => $caller) {
+        [$status, $json, $log] = @call('POST', '/freepbx-sessions', null, $owner, $caller);
+        check($status === 201 && $json['data'] === null && ($_SESSION['AMP_user'] ?? null) instanceof ampuser && $_SESSION['AMP_user']->username === 'pbx-boss', "$label: the FreePBX session must be opened as the own account: " . json_encode($json));
+        check(($_SESSION[FREEPBX_SESSION_BINDING] ?? null) === ['username' => 'boss', 'key' => hash('sha256', 'k3y'), 'issued_at' => '2026-12-10 08:00:00', 'account' => 'pbx-boss'], "$label: the session must be bound to the REST session that opened it: " . json_encode($_SESSION[FREEPBX_SESSION_BINDING] ?? null));
+        $inserts = array_values(array_filter($log, fn($effect) => $effect[0] === 'execute' && str_starts_with($effect[1], 'INSERT INTO ampusers')));
+        check(count($inserts) === 1 && $inserts[0][2][0] === 'pbx-boss' && freepbxAccountPasswordUnusable($inserts[0][2][1]) && $inserts[0][2][2] === '*', "$label: the account is created when missing: " . json_encode($inserts));
+        session_destroy();
+    }
+    $_SESSION = ['AMP_user' => new ampuser('admin')];
+    [$status, $json, $log] = @call('POST', '/freepbx-sessions', null, $account, SUPERADMIN);
+    check($status === 201 && $_SESSION['AMP_user']->username === 'pbx-boss' && !array_filter($log, fn($effect) => $effect[0] === 'execute' && str_starts_with($effect[1], 'INSERT')), 'a session of the previous wizard is taken over by the own account, an existing account is kept: ' . json_encode($log));
+    @freepbxOpenSession();
+    check($_SESSION['AMP_user']->username === 'admin' && !isset($_SESSION[FREEPBX_SESSION_BINDING]), 'the previous wizard takes a bound session over as admin, as before');
     session_destroy();
 };
 

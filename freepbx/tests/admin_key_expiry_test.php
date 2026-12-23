@@ -58,6 +58,7 @@ class Fixture {
         $this->db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->db->exec("CREATE TABLE ampusers (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, password_sha1 TEXT NOT NULL, extension_low TEXT NOT NULL DEFAULT '', extension_high TEXT NOT NULL DEFAULT '', deptname TEXT NOT NULL DEFAULT '', sections BLOB NOT NULL, email TEXT DEFAULT '', extension TEXT DEFAULT '')");
         $this->db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, domain TEXT NOT NULL, created_at TEXT NOT NULL, synced_at TEXT NULL, key_issued_at TEXT NULL, key_used_at TEXT NULL, two_factor_verified_at TEXT NULL)");
+        $this->db->exec("CREATE TABLE rest_freepbx_accounts (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, owner TEXT NOT NULL COLLATE NOCASE UNIQUE, created_at TEXT NOT NULL)");
         $this->local('admin', 'Admin-Password-1', '*');
         $this->local('qa_trunks', 'Trunks-Password-1', 'nethvoice:trunks');
         $this->directory = sys_get_temp_dir() . '/admin-key-' . bin2hex(random_bytes(6));

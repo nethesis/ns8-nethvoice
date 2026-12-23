@@ -3,6 +3,8 @@
 
 import { E2E_CREDENTIALS, expect, mockPermissions, REST_V2, test, v2 } from '../fixtures/mockApi'
 
+const FULL_ACCESS = ['dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations']
+
 const readLocale = (user: string) =>
   JSON.parse(localStorage.getItem(`preferences-${user}`) ?? '{}').locale ?? null
 
@@ -114,11 +116,16 @@ test.describe('account menu, advanced settings', () => {
     mockApi.allowUnmockedCalls()
   })
 
-  test('opens the advanced settings in a new tab for the superadmin', async ({ page, context }) => {
+  test('opens the advanced settings in a new tab for the superadmin', async ({
+    page,
+    context,
+    mockApi,
+  }) => {
     await context.route('**/freepbx/admin/**', (route) =>
       route.fulfill({ status: 200, contentType: 'text/html', body: '<html></html>' }),
     )
     await page.goto('./dashboard')
+    await expect.poll(() => mockApi.callsTo('POST', `${REST_V2}/freepbx-sessions`).length).toBe(1)
     await page.getByRole('button', { name: 'Open account menu' }).click()
 
     const popupPromise = page.waitForEvent('popup')
@@ -128,16 +135,48 @@ test.describe('account menu, advanced settings', () => {
     expect(new URL(popup.url()).pathname).toBe('/freepbx/admin/')
   })
 
-  test('is not offered to an administrator with every section', async ({ page, mockApi }) => {
-    mockPermissions(
-      mockApi,
-      ['dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations'],
-      'operator',
+  test('opens the advanced settings for an administrator with full access that is not read-only', async ({
+    page,
+    context,
+    mockApi,
+  }) => {
+    await context.route('**/freepbx/admin/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<html></html>' }),
     )
+    mockPermissions(mockApi, FULL_ACCESS, 'operator', [], {}, true)
+    await page.goto('./dashboard')
+    await expect.poll(() => mockApi.callsTo('POST', `${REST_V2}/freepbx-sessions`).length).toBe(1)
+    await page.getByRole('button', { name: 'Open account menu' }).click()
+
+    const popupPromise = page.waitForEvent('popup')
+    await page.getByRole('menuitem', { name: 'Open advanced settings' }).click()
+    const popup = await popupPromise
+
+    expect(new URL(popup.url()).pathname).toBe('/freepbx/admin/')
+  })
+
+  test('is not offered to an administrator with every section without that access', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, FULL_ACCESS, 'operator')
     await page.goto('./dashboard')
     await page.getByRole('button', { name: 'Open account menu' }).click()
 
     await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Open advanced settings' })).toHaveCount(0)
+  })
+
+  test('is not offered to an administrator with read-only full access', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, FULL_ACCESS, 'operator', FULL_ACCESS)
+    await page.goto('./dashboard')
+    await page.getByRole('button', { name: 'Open account menu' }).click()
+
+    await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Open advanced settings' })).toHaveCount(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/freepbx-sessions`)).toHaveLength(0)
   })
 })

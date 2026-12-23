@@ -109,7 +109,10 @@ const routeKey = (method: string, path: string) => `${method.toUpperCase()} ${pa
 const toPattern = (path: string) =>
   new RegExp(`^${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[A-Za-z_]+/g, '[^/]+')}$`)
 
-const AMBIENT_CALLS = new Set([routeKey('POST', `${REST_V2}/admin-phone/sessions`)])
+const AMBIENT_CALLS = new Set([
+  routeKey('POST', `${REST_V2}/admin-phone/sessions`),
+  routeKey('POST', `${REST_V2}/freepbx-sessions`),
+])
 
 export class MockApi {
   readonly allCalls: RecordedCall[] = []
@@ -258,6 +261,7 @@ export const mockPermissions = (
   username = E2E_CREDENTIALS.user,
   readOnly: string[] = [],
   twoFactor: { required?: boolean; setupRequired?: boolean } = {},
+  freepbxAccess = permissions.includes('superadmin'),
 ) =>
   mockApi.on(
     'GET',
@@ -270,6 +274,7 @@ export const mockPermissions = (
         administrator: permissions.includes('superadmin'),
         two_factor_required: twoFactor.required ?? permissions.includes('superadmin'),
         two_factor_setup_required: twoFactor.setupRequired ?? false,
+        freepbx_access: freepbxAccess,
       },
     }),
   )
@@ -279,6 +284,7 @@ export const mockSignIn = (
   permissions: string[] = ['superadmin'],
   user?: string,
   twoFactorSetupRequired = false,
+  freepbxAccess = permissions.includes('superadmin'),
 ) =>
   mockApi.on('POST', SIGN_IN_PATH, (request) => ({
     json: {
@@ -289,6 +295,7 @@ export const mockSignIn = (
       administrator: permissions.includes('superadmin'),
       two_factor_required: permissions.includes('superadmin'),
       two_factor_setup_required: twoFactorSetupRequired,
+      freepbx_access: freepbxAccess,
       source: 'domain',
     },
   }))

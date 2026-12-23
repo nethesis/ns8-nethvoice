@@ -18,7 +18,7 @@ use Tancredi\Entity\NethVoiceAuth;
 
 const SECRET = 'server-secret';
 const TANCREDI_SECRET = 'tancredi-secret';
-const INTENTS = ['public', 'superadmin', 'lookup', 'dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations'];
+const INTENTS = ['public', 'superadmin', 'freepbx', 'lookup', 'dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations'];
 const VERBS = ['get', 'post', 'put', 'patch', 'delete', 'options', 'any', 'map', 'group', 'redirect'];
 
 function check($condition, $message) {
@@ -182,7 +182,7 @@ function personaAccess(string $username): ?array {
         return null;
     }
     $administrator = $permissions === [NETHVOICE_SUPERADMIN];
-    return ['administrator' => $administrator, 'permissions' => $permissions, 'read_only' => nethvoiceReadOnlySections($sections), 'two_factor_required' => $administrator];
+    return ['administrator' => $administrator, 'permissions' => $permissions, 'read_only' => nethvoiceReadOnlySections($sections), 'two_factor_required' => $administrator, 'freepbx' => $administrator || !empty($GLOBALS['personas'][$username]['freepbx'])];
 }
 
 function managedColumns(string $username): array {
@@ -220,6 +220,9 @@ function expectedAllowed(array $entry, array $persona, string $method, string $p
     }
     if ($intent === ['superadmin']) {
         return false;
+    }
+    if ($intent === ['freepbx']) {
+        return !empty($persona['freepbx']);
     }
     if ($write) {
         $grants = array_diff($grants, $persona['read_only'] ?? []);
@@ -346,7 +349,7 @@ check(!$stale, "authz/routes.json names routes that are not registered:\n  " . i
 foreach ($spec['routes'] as $key => $entry) {
     $intent = (array) ($entry['intent'] ?? []);
     check($intent && !array_diff($intent, INTENTS), "$key: invalid intent " . json_encode($entry['intent'] ?? null));
-    check(count($intent) === 1 || !array_intersect($intent, ['public', 'superadmin', 'lookup']), "$key: public, superadmin and lookup cannot be combined with sections");
+    check(count($intent) === 1 || !array_intersect($intent, ['public', 'superadmin', 'freepbx', 'lookup']), "$key: public, superadmin, freepbx and lookup cannot be combined with sections");
     check(is_string($entry['reason'] ?? null) && $entry['reason'] !== '', "$key: every intent needs a reason");
     check(!array_key_exists('known_finding', $entry) || (is_string($entry['known_finding']) && $entry['known_finding'] !== ''), "$key: a known finding must be described");
     check(!array_key_exists('domain_only', $entry) || $entry['domain_only'] === true, "$key: domain_only can only be true");

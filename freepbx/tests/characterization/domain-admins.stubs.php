@@ -53,6 +53,7 @@ final class World
         self::$db->exec("CREATE TABLE ampusers (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, password_sha1 TEXT NOT NULL, extension_low TEXT NOT NULL DEFAULT '', extension_high TEXT NOT NULL DEFAULT '', deptname TEXT NOT NULL DEFAULT '', sections BLOB NOT NULL, email TEXT DEFAULT '', extension TEXT DEFAULT '')");
         self::$db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, domain TEXT NOT NULL, created_at TEXT NOT NULL, synced_at TEXT NULL, key_issued_at TEXT NULL, key_used_at TEXT NULL, two_factor_verified_at TEXT NULL)");
         self::$db->exec("CREATE TABLE rest_admin_avatars (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, mime TEXT NOT NULL, image BLOB NOT NULL, updated_at TEXT NOT NULL)");
+        self::$db->exec("CREATE TABLE rest_freepbx_accounts (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, owner TEXT NOT NULL COLLATE NOCASE UNIQUE, created_at TEXT NOT NULL)");
         self::$db->exec("CREATE TABLE rest_api_keys (id TEXT PRIMARY KEY, username TEXT NOT NULL COLLATE NOCASE, name TEXT NOT NULL, key_public TEXT NOT NULL UNIQUE, key_secret_sha256 TEXT NOT NULL, mode TEXT NOT NULL, expires_at TEXT NOT NULL, last_used_at TEXT NULL, last_used_ip TEXT NULL, revoked_at TEXT NULL, created_at TEXT NOT NULL)");
         self::$db->exec("CREATE TABLE rest_api_key_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, api_key_id TEXT NULL, username TEXT NULL, event TEXT NOT NULL, reason TEXT NULL, key_name TEXT NULL, key_mode TEXT NULL, ip TEXT NULL, method TEXT NULL, path TEXT NULL, created_at TEXT NOT NULL)");
         self::$db->prepare('INSERT INTO ampusers (username, password_sha1, sections) VALUES (?, ?, ?)')->execute(['admin', sha1('admin-password'), '*']);
@@ -316,7 +317,8 @@ function adminsTestApp(string $sandbox)
             ->withAttribute(NETHVOICE_USERNAME_ATTRIBUTE, $as['username'] ?? 'boss')
             ->withAttribute(NETHVOICE_ADMINISTRATOR_ATTRIBUTE, $as['administrator'] ?? in_array('superadmin', $as['permissions'], true))
             ->withAttribute(NETHVOICE_TWO_FACTOR_REQUIRED_ATTRIBUTE, $as['two_factor_required'] ?? in_array('superadmin', $as['permissions'], true))
-            ->withAttribute(NETHVOICE_TWO_FACTOR_SETUP_ATTRIBUTE, $as['two_factor_setup'] ?? false);
+            ->withAttribute(NETHVOICE_TWO_FACTOR_SETUP_ATTRIBUTE, $as['two_factor_setup'] ?? false)
+            ->withAttribute(NETHVOICE_FREEPBX_ATTRIBUTE, $as['freepbx'] ?? in_array('superadmin', $as['permissions'], true));
         if (isset($as['api_key'])) {
             $request = $request->withAttribute(NETHVOICE_API_KEY_ATTRIBUTE, ['id' => 'key', 'mode' => $as['api_key']]);
         }

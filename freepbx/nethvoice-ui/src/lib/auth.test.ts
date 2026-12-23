@@ -37,7 +37,21 @@ describe('parseSignInResult', () => {
       secretkey: 'b'.repeat(40),
       permissions: ['users', 'phones'],
       twoFactorSetupRequired: false,
+      freepbxAccess: false,
     })
+  })
+
+  it('tells whether the administrator may open the FreePBX GUI', () => {
+    expect(
+      parseSignInResult({
+        user: 'a.miller',
+        secretkey: 'b'.repeat(40),
+        permissions: ['dashboard', 'users'],
+        two_factor_setup_required: false,
+        freepbx_access: true,
+        source: 'domain',
+      }).freepbxAccess,
+    ).toBe(true)
   })
 
   it('tells when the session must set up two-factor authentication', () => {

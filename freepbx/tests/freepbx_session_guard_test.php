@@ -14,7 +14,7 @@ function check($condition, $message) {
     if (!$condition) { throw new RuntimeException($message); }
 }
 
-const ROW = ['password_sha1' => 'k3y', 'sections' => 'nethvoice:superadmin', 'key_issued_at' => '2026-12-10 08:00:00', 'two_factor_verified_at' => '2026-12-10 08:00:01'];
+const ROW = ['password_sha1' => 'k3y', 'sections' => 'nethvoice:superadmin', 'key_issued_at' => '2026-12-10 08:00:00', 'two_factor_verified_at' => '2026-12-10 08:00:01', 'freepbx_account' => 'pbx-bob', 'freepbx_sections' => '*'];
 
 // A stored session as FreePBX writes it (serialize_handler php), with a fresh id.
 function stored(array $data): string {
@@ -50,8 +50,13 @@ if (getenv('FREEPBX_SESSION_GUARD_REQUEST') !== false) {
         }
         return $request['row'];
     };
-    $kept = @freepbxSessionGuard($lookup, $request['administrator'], $request['now']);
-    $result = ['kept' => $kept, 'session_set' => isset($_SESSION), 'status' => session_status(), 'cookie' => $_COOKIE[session_name()] ?? null, 'lookups' => $lookups];
+    $owners = [];
+    $owner = function ($username) use ($request, &$owners) {
+        $owners[] = $username;
+        return $request['owners'][strtolower($username)] ?? null;
+    };
+    $kept = @freepbxSessionGuard($lookup, $request['administrator'], $request['now'], fn($username) => $request['grants'][strtolower($username)] ?? null, $owner);
+    $result = ['kept' => $kept, 'session_set' => isset($_SESSION), 'status' => session_status(), 'cookie' => $_COOKIE[session_name()] ?? null, 'lookups' => $lookups, 'owners' => $owners];
     // What FreePBX config.php does next.
     if (!isset($_SESSION)) {
         session_start();
@@ -62,8 +67,8 @@ if (getenv('FREEPBX_SESSION_GUARD_REQUEST') !== false) {
     exit(0);
 }
 
-function request(?string $cookie, $row, string $administrator, int $now): array {
-    $request = json_encode(['save_path' => ini_get('session.save_path'), 'cookie' => $cookie, 'row' => $row, 'administrator' => $administrator, 'now' => $now]);
+function request(?string $cookie, $row, string $administrator, int $now, array $grants = [], array $owners = []): array {
+    $request = json_encode(['save_path' => ini_get('session.save_path'), 'cookie' => $cookie, 'row' => $row, 'administrator' => $administrator, 'now' => $now, 'grants' => (object) $grants, 'owners' => (object) $owners]);
     $output = shell_exec('FREEPBX_SESSION_GUARD_REQUEST=' . escapeshellarg($request) . ' ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' 2>/dev/null');
     $result = json_decode((string) $output, true);
     check(is_array($result), 'the request failed: ' . $output);
@@ -84,7 +89,12 @@ register_shutdown_function(function () use ($directory) {
 });
 
 function bound(string $username = 'Bob', array $row = ROW): array {
-    return ['AMP_user' => 'admin', FREEPBX_SESSION_BINDING => freepbxSessionBindingOf($username, $row['password_sha1'], $row['key_issued_at'])];
+    return ['AMP_user' => freepbxAccountName($username), FREEPBX_SESSION_BINDING => freepbxSessionBindingOf($username, $row['password_sha1'], $row['key_issued_at'])];
+}
+
+// The AMP_user object of FreePBX as the guard reads it: its class is not loaded before FreePBX.
+function ampUser(string $username): object {
+    return unserialize('O:7:"ampuser":1:{s:8:"username";s:' . strlen($username) . ':"' . $username . '";}');
 }
 
 $tests = [];
@@ -136,13 +146,58 @@ $tests['the guard destroys a session whose REST session is over'] = function () 
     check($forged['id'] !== 'forged0123456789abcdefabc', 'an unknown session id is never adopted (strict mode)');
 };
 
+$tests['the guard keeps the session of a full access administrator only while the access and the account last'] = function () {
+    $now = strtotime('2026-12-10 09:00:00 UTC');
+    $row = ['sections' => 'nethvoice:users;nethvoice:trunks', 'freepbx_account' => 'pbx-alice'] + ROW;
+    $full = ['alice' => ['administrator' => false, 'permissions' => NETHVOICE_SECTIONS, 'read_only' => [], 'two_factor_required' => false, 'freepbx' => true]];
+    $id = stored(bound('alice', $row));
+    $result = request($id, $row, 'Bob', $now, $full);
+    check($result['kept'] === true && $result['lookups'] === ['alice'] && $result['id'] === $id, 'kept: ' . json_encode($result));
+    $unverified = ['two_factor_verified_at' => null] + $row;
+    check(request(stored(bound('alice', $row)), $unverified, 'Bob', $now, $full)['kept'] === true, 'a second factor the access does not require');
+    $required = ['alice' => ['two_factor_required' => true] + $full['alice']];
+    check(request(stored(bound('alice', $row)), $unverified, 'Bob', $now, $required)['kept'] === false, 'a second factor the access requires');
+    $cases = [
+        'read-only' => [$row, ['alice' => ['freepbx' => false, 'read_only' => NETHVOICE_SECTIONS] + $full['alice']]],
+        'no access' => [$row, []],
+        'account gone' => [['freepbx_account' => null, 'freepbx_sections' => null] + $row, $full],
+        'account of someone else' => [['freepbx_account' => 'pbx-bob'] + $row, $full],
+        'account sections changed' => [['freepbx_sections' => 'nethvoice:users'] + $row, $full],
+    ];
+    foreach ($cases as $label => [$current, $grants]) {
+        $id = stored(bound('alice', $row));
+        $result = request($id, $current, 'Bob', $now, $grants);
+        check($result['kept'] === false && !is_file(sessionFile($id)) && $result['data'] === [], "$label: must end: " . json_encode($result));
+    }
+    $id = stored(bound('alice', $row));
+    check(request($id, $row, '', $now, $full)['kept'] === false, 'nobody keeps it while the administrator is revoked');
+    $legacy = bound('Bob');
+    unset($legacy[FREEPBX_SESSION_BINDING]['account']);
+    check(request(stored($legacy), ROW, 'Bob', $now)['kept'] === false, 'a binding of an earlier build, which ran as admin, ends');
+};
+
+$tests['the guard ends a session of the previous wizard that runs as a FreePBX account'] = function () {
+    $now = strtotime('2026-12-10 09:00:00 UTC');
+    $id = stored(['AMP_user' => ampUser('pbx-bob')]);
+    $result = request($id, 'throw', 'Bob', $now, [], ['pbx-bob' => 'Bob']);
+    check($result['kept'] === false && $result['owners'] === ['pbx-bob'] && !is_file(sessionFile($id)) && $result['lookups'] === [], 'must end: ' . json_encode($result));
+    $id = stored(['AMP_user' => ampUser('pbx-tech')]);
+    $result = request($id, 'throw', 'Bob', $now);
+    check($result['kept'] === true && $result['owners'] === ['pbx-tech'] && is_file(sessionFile($id)), 'a local account that only shares the prefix is kept: ' . json_encode($result));
+    $id = stored(['AMP_user' => ampUser('admin')]);
+    $result = request($id, 'throw', 'Bob', $now);
+    check($result['kept'] === true && $result['owners'] === [] && $result['lookups'] === [], 'the local admin costs no lookup: ' . json_encode($result));
+};
+
 $tests['adminRevoke.php deletes only the FreePBX sessions bound to the user'] = function () {
     array_map('unlink', glob(ini_get('session.save_path') . '/sess_*') ?: []);
     $bob = stored(bound('Bob'));
     $alice = stored(bound('alice'));
     $legacy = stored(['AMP_user' => 'admin']);
     $robert = stored(bound('Bobby'));
-    check(freepbxSessionEndAll('BOB') === 1, 'one session of Bob');
+    $previous = ['AMP_user' => 'admin', FREEPBX_SESSION_BINDING => ['username' => 'Bob', 'key' => 'k', 'issued_at' => 'x']];
+    $earlier = stored($previous);
+    check(freepbxSessionEndAll('BOB') === 2 && !is_file(sessionFile($earlier)), 'the session of Bob and one of an earlier build');
     check(!is_file(sessionFile($bob)) && is_file(sessionFile($alice)) && is_file(sessionFile($legacy)) && is_file(sessionFile($robert)), 'the other sessions stay');
 };
 

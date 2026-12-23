@@ -37,6 +37,7 @@ const signIn = (overrides: Partial<SignInResult> = {}): SignInResult => ({
   secretkey: 'a'.repeat(40),
   permissions: ['superadmin'],
   twoFactorSetupRequired: false,
+  freepbxAccess: true,
   ...overrides,
 })
 
@@ -99,6 +100,17 @@ describe('useLoginStore login', () => {
     expect(sessionCalls()).toHaveLength(1)
   })
 
+  it('should open the FreePBX session for a full access administrator that is not read-only', async () => {
+    vi.mocked(postSignIn).mockResolvedValue(
+      signIn({ user: 'operator', permissions: ['dashboard', 'users'], freepbxAccess: true }),
+    )
+    const store = createStore()
+
+    await store.login('operator', 'Password,1', false)
+
+    expect(sessionCalls()).toHaveLength(1)
+  })
+
   it('should not open the FreePBX session before two-factor authentication is set up', async () => {
     vi.mocked(postSignIn).mockResolvedValue(signIn({ twoFactorSetupRequired: true }))
     const store = createStore()
@@ -111,7 +123,7 @@ describe('useLoginStore login', () => {
 
   it('should not open the FreePBX session for a section administrator', async () => {
     vi.mocked(postSignIn).mockResolvedValue(
-      signIn({ user: 'operator', permissions: ['dashboard', 'users'] }),
+      signIn({ user: 'operator', permissions: ['dashboard', 'users'], freepbxAccess: false }),
     )
     const store = createStore()
 
@@ -133,6 +145,25 @@ describe('useLoginStore login', () => {
     expect(localStorage.getItem('secretkey')).toBeNull()
     expect(store.rememberedUsername()).toBe('')
     expect(sessionCalls()).toHaveLength(0)
+  })
+
+  it('should open the FreePBX session once per page load, again after a failure or a sign-out', async () => {
+    vi.mocked(postSignIn).mockResolvedValue(signIn())
+    const store = createStore()
+
+    await store.ensureFreepbxSession()
+    await store.ensureFreepbxSession()
+    expect(sessionCalls()).toHaveLength(1)
+
+    await store.login('admin', 'Password,1', false)
+    await store.ensureFreepbxSession()
+    expect(sessionCalls()).toHaveLength(2)
+
+    await store.logout()
+    vi.mocked(apiV2.POST).mockRejectedValueOnce(new Error('refused'))
+    await store.ensureFreepbxSession()
+    await store.ensureFreepbxSession()
+    expect(sessionCalls()).toHaveLength(4)
   })
 })
 
