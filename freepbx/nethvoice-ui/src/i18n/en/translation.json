@@ -3388,7 +3388,7 @@
     "error": {
       "provider_catalog_unavailable": "The provider is unavailable. Retry the credential test.",
       "provider_permission_denied": "This key lacks permission to list models.",
-      "sip_lab_required": "SIP Realtime models are experimental and not enabled on this system. Select GPT Live 1.",
+      "sip_lab_required": "SIP Realtime models are experimental and not enabled on this system. Select GPT Live 1.1.",
       "consultation_assistant_unavailable": "Publish an available internal consultation assistant first.",
       "consultation_chat_model_required": "Set a text model on the internal assistant before enabling chat consultation.",
       "consultation_chat_model_unsupported": "Choose a text model for chat consultation.",
@@ -3898,11 +3898,11 @@
       "greeting_help": "What the agent says when it answers. Leave empty to let the agent greet the caller in its own words.",
       "chat_model": "Chat model ID",
       "chat_model_placeholder": "e.g. gpt-6-luna",
-      "chat_model_help": "Text model of this provider that answers chat consultations. Leave empty to use the text model of GPT Live 1. Voice-only models need a separate text model for chat.",
+      "chat_model_help": "Text model of this provider that answers chat consultations. Leave empty to use the text model of GPT Live 1.1. Voice-only models need a separate text model for chat.",
       "select_trunk_title": "Select a provider connection",
       "select_trunk_help": "Voice models and voices depend on the provider connection. Select it in @:{'agents.general_settings'}.",
       "live_experimental": "Experimental: calls use the WebSocket connection of the agent service.",
-      "sip_model_unavailable": "The saved model is an experimental SIP Realtime model, not enabled on this system. Select GPT Live 1 to publish the agent.",
+      "sip_model_unavailable": "The saved model is an experimental SIP Realtime model, not enabled on this system. Select GPT Live 1.1 to publish the agent.",
       "advanced_settings_of": "Advanced settings of {model}",
       "model_hints": {
         "gpt_realtime_2_1": "Best quality, highest cost",
@@ -3910,7 +3910,8 @@
         "gpt_realtime_2": "Previous version",
         "gpt_realtime_1_5": "Older version",
         "gpt_live_1": "Fastest answers, text model for complex requests",
-        "grok": "Grok chooses the model"
+        "grok": "Grok chooses the model",
+        "gpt_live_1_1": "Fastest answers, text model for complex requests"
       },
       "live": {
         "backend_model": "Text model",
@@ -3986,7 +3987,7 @@
         "phone": "Phone call",
         "chat": "Chat message",
         "chat_help": "Sends a message to the colleague in the NethVoice CTI chat. The colleague needs the chat permission of NethVoice CTI.",
-        "chat_needs_model": "Not available: {name} has no text model for chat. Set its @:{'agents.agent_editor.chat_model'}, or use GPT Live 1 as its voice model.",
+        "chat_needs_model": "Not available: {name} has no text model for chat. Set its @:{'agents.agent_editor.chat_model'}, or use GPT Live 1.1 as its voice model.",
         "chat_disabled": "Enable NethVoice chat in Integrations to use chat consultation."
       },
       "errors": {
@@ -4015,7 +4016,7 @@
         "conversation_required_voice": "Select a voice",
         "conversation_required_instructions": "Enter the conversation instructions",
         "model_required": "Select a voice model",
-        "sip_lab_required": "SIP Realtime models are experimental and not enabled on this system. Select GPT Live 1."
+        "sip_lab_required": "SIP Realtime models are experimental and not enabled on this system. Select GPT Live 1.1."
       },
       "server_errors": {
         "fallback_managed_by_visualplan": "The fallback destination is managed in VisualPlan.",

@@ -47,6 +47,7 @@ import AppEmptyState from '@/components/agents/AppEmptyState.vue'
 import TrunkDrawer from '@/components/agents/TrunkDrawer.vue'
 import StatusBadge from '@/components/agents/StatusBadge.vue'
 import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
+import { isLiveModel } from '@/lib/agents/conversationModel'
 
 const WEBHOOK_STATUSES: Record<string, string> = {
   configured: 'completed',
@@ -110,7 +111,7 @@ function supportsWebhook(trunk: Trunk) {
     (!snapshots.length ||
       snapshots.some(
         (snapshot) =>
-          snapshot && 'conversation' in snapshot && snapshot.conversation.model !== 'gpt-live-1',
+          snapshot && 'conversation' in snapshot && !isLiveModel(snapshot.conversation.model),
       ))
   )
 }

@@ -28,6 +28,7 @@ import {
   type ProviderCheck,
 } from '@/lib/agents/credentials'
 import type { ConversationModel, Draft, ModelCatalog, Trunk } from '@/lib/agents/types'
+import { currentModel, LIVE } from '@/lib/agents/conversationModel'
 const props = defineProps<{
   modelValue: Draft['conversation']
   binding?: Trunk
@@ -43,7 +44,6 @@ const emit = defineEmits<{
   check: [value: ProviderCheck]
 }>()
 const { t, te } = useI18n()
-const LIVE = 'gpt-live-1'
 const {
   state: modelsState,
   asyncStatus: modelsAsyncStatus,
@@ -70,7 +70,9 @@ const modelsData = computed(() => modelsState.value.data)
 const modelsFetching = computed(() => modelsAsyncStatus.value === 'loading')
 const usable = (item: ConversationModel) => props.sipLab || item.adapter === 'live'
 const items = computed(() => (modelsData.value?.items || []).filter(usable))
-const selected = computed(() => items.value.find((item) => item.id === props.modelValue.model))
+const selected = computed(() =>
+  items.value.find((item) => item.id === currentModel(props.modelValue.model)),
+)
 const { state: voicesState, refetch: refetchVoices } = useQuery({
   key: () => [AGENTS_KEY, 'voices', props.binding?.binding_id ?? '', props.modelValue.model ?? ''],
   enabled: () =>
@@ -96,7 +98,7 @@ const modelOptions = computed(() => [
   ...(props.modelValue.model && !selected.value
     ? [
         {
-          id: props.modelValue.model,
+          id: currentModel(props.modelValue.model),
           label:
             props.modelValue.model +
             (modelsData.value ? ' (' + t('agents.model_unavailable') + ')' : ''),
@@ -171,7 +173,7 @@ watch(
 )
 function chooseModel(value: string) {
   const item = items.value.find((item) => item.id === value)
-  if (!item || value === props.modelValue.model) return
+  if (!item || value === currentModel(props.modelValue.model)) return
   emit('clearError', 'model')
   emit('update:modelValue', {
     ...props.modelValue,
@@ -267,7 +269,7 @@ const optionValue = (key: string) => {
 const modelName = computed(() =>
   props.modelValue.model === 'provider-default'
     ? t('agents.provider_managed_model')
-    : props.modelValue.model || t('agents.not_selected'),
+    : currentModel(props.modelValue.model) || t('agents.not_selected'),
 )
 </script>
 <template>
@@ -300,7 +302,7 @@ const modelName = computed(() =>
   <div v-else class="flex flex-col gap-6" :aria-busy="modelsFetching">
     <div data-field="model">
       <FieldCombobox
-        :model-value="modelValue.model || ''"
+        :model-value="currentModel(modelValue.model) || ''"
         :label="t('agents.voice_model')"
         :invalid-message="errors?.model"
         :options="modelOptions"
@@ -388,7 +390,7 @@ const modelName = computed(() =>
       kind="warning"
       :title="
         t(
-          sipLab || modelValue.model === LIVE
+          sipLab || currentModel(modelValue.model) === LIVE
             ? 'agents.saved_model_unavailable'
             : 'agents.agent_editor.sip_model_unavailable',
         )

@@ -2,6 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Agent, Catalog, CleverAiConfiguration, Draft, ToolBinding } from '@/lib/agents/types'
+import { isLiveModel } from '@/lib/agents/conversationModel'
 
 export type AgentType = 'basic_voice' | 'consultation' | 'cleverai'
 export type Step = 'general' | 'conversation' | 'tools'
@@ -171,7 +172,7 @@ export function validateAgent(
       errors.voice = t('agents.agent_editor.errors.voice')
     if (publishing && !conversation.instructions.trim())
       errors.instructions = t('agents.agent_editor.errors.instructions')
-    if (conversation.model === 'gpt-live-1') {
+    if (isLiveModel(conversation.model)) {
       const options = conversation.options || {}
       if (!integer(options.max_output_tokens, 16, 8192))
         errors.max_output_tokens = t('agents.agent_editor.errors.range', {

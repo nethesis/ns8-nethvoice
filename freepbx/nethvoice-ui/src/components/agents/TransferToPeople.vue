@@ -13,6 +13,7 @@ import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import ReadOnlyListField from '@/components/common/ReadOnlyListField.vue'
 import type { AgentForm } from '@/composables/agents/useAgentForm'
 import type { Agent, Catalog } from '@/lib/agents/types'
+import { isLiveModel } from '@/lib/agents/conversationModel'
 const props = defineProps<{
   form: AgentForm
   catalog?: Catalog
@@ -31,9 +32,9 @@ const unpublished = computed(() =>
   (props.agents || []).find((item) => item.agent_type === 'consultation' && !item.workflow_version),
 )
 const chatModelMissing = computed(() => {
-  if (known.value?.model) return !known.value.chat_model && known.value.model !== 'gpt-live-1'
+  if (known.value?.model) return !known.value.chat_model && !isLiveModel(known.value.model)
   const published = props.agents?.find((item) => item.agent_id === selected.value)?.published
-  return !!published && !published.chat_model && published.conversation?.model !== 'gpt-live-1'
+  return !!published && !published.chat_model && !isLiveModel(published.conversation?.model)
 })
 const chatDisabled = computed(() => props.catalog?.chat_enabled === false)
 const chatDescription = computed(() => {

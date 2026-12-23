@@ -164,7 +164,7 @@ test.describe('voice agents for a read-only administrator', () => {
     await expect(form.getByRole('textbox', { name: 'Provider connection' })).toHaveValue(
       'OpenAI production',
     )
-    await expect(form.getByRole('textbox', { name: 'Voice model' })).toHaveValue('gpt-live-1')
+    await expect(form.getByRole('textbox', { name: 'Voice model' })).toHaveValue('gpt-live-1.1')
     await expect(form.getByRole('textbox', { name: 'Reasoning effort' })).toBeVisible()
     await expect(form.getByRole('textbox', { name: 'Greeting' })).toHaveValue(
       'Welcome to the office',

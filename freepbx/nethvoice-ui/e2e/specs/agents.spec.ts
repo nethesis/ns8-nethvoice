@@ -39,7 +39,7 @@ function ready(values: Record<string, unknown> = {}): ProfileMock {
   draft.provider_binding_id = 'trunk_openai'
   draft.conversation = {
     ...draft.conversation,
-    model: 'gpt-live-1',
+    model: 'gpt-live-1.1',
     voice: 'coral',
     instructions: 'Greet the caller and transfer them.',
     options: {
@@ -269,7 +269,7 @@ test.describe('voice agents: create', () => {
     await drawerButton(page, 'Next').click()
 
     await expect(drawer(page).getByText('Step 2/3')).toBeVisible()
-    await expect(page.getByRole('combobox', { name: 'Voice model' })).toHaveValue(/GPT Live 1/)
+    await expect(page.getByRole('combobox', { name: 'Voice model' })).toHaveValue(/GPT Live 1\.1/)
     await drawerButton(page, 'Next').click()
     await expect(drawer(page).getByText('Step 2/3')).toBeVisible()
     await expect(drawer(page).getByText('Select a voice', { exact: true })).toBeVisible()
@@ -286,7 +286,7 @@ test.describe('voice agents: create', () => {
     expect(mockApi.callsTo('POST', `${AGENTS_PATH}/profiles/agent_new/publish`)).toHaveLength(1)
     expect(mock.csrfHeaders.every((header) => header === AGENTS_CSRF)).toBe(true)
     expect(mock.profiles.agent_new?.draft.conversation).toMatchObject({
-      model: 'gpt-live-1',
+      model: 'gpt-live-1.1',
       voice: 'coral',
       language: 'it',
     })
@@ -386,6 +386,25 @@ test.describe('voice agents: agent page', () => {
     await page.getByRole('button', { name: 'Publish', exact: true }).click()
     await expect(page.getByText('Agent published', { exact: true })).toBeVisible()
     await expect(page).toHaveURL(/\/agents\/agents$/)
+    expect(mock.profiles.front_desk?.workflow_version).toBe(2)
+  })
+
+  test('opens an agent saved with a retired model as its current model and publishes it', async ({
+    page,
+    mockApi,
+  }) => {
+    const agent = ready({ draft_version: 2 })
+    agent.draft.conversation.model = 'gpt-live-1'
+    const mock = mockAgents(mockApi, { profiles: { front_desk: agent } })
+    await page.goto('./agents/agents/front_desk')
+
+    await expect(page.getByRole('combobox', { name: 'Voice model' })).toHaveValue(/GPT Live 1\.1/)
+    await expect(page.getByRole('combobox', { name: 'Voice', exact: true })).toHaveValue('Coral')
+    await expect(page.getByTestId('publish-blocked')).toHaveCount(0)
+    await expect(page.getByText('The saved model is unavailable', { exact: false })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Publish', exact: true }).click()
+    await expect(page.getByText('Agent published', { exact: true })).toBeVisible()
     expect(mock.profiles.front_desk?.workflow_version).toBe(2)
   })
 

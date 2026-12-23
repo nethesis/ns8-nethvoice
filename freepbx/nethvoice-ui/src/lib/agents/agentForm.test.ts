@@ -118,6 +118,10 @@ describe('agent form', () => {
     ])
     expect(firstInvalid(errors)).toBe('max_output_tokens')
     expect(Object.keys(validateAgent(input(draft), true, t, ['tools']))).toEqual(['destinations'])
+    draft.conversation.model = 'gpt-live-1.1'
+    expect(Object.keys(validateAgent(input(draft), true, t))).toContain('backend_instructions')
+    draft.conversation.model = 'gpt-realtime-2.1'
+    expect(Object.keys(validateAgent(input(draft), true, t))).not.toContain('backend_instructions')
   })
 
   it('requires an assistant and a channel for consultation, even in a draft', () => {
