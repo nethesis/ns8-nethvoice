@@ -35,7 +35,8 @@ function enable($extension, $hour, $start) {
     global $enabled;
     $enabled[] = [$extension, $hour, $start];
 }
-function exitError() { throw new RuntimeException('alarm-input-rejected'); }
+class AgiRejected extends RuntimeException {}
+function exitError() { throw new AgiRejected(); }
 foreach ([['2359'], ['2460', '2359'], ['2400', '2360', '2359']] as $attempts) {
     $inputs = $attempts;
     $enabled = [];
@@ -47,8 +48,8 @@ $enabled = [];
 try {
     edit('88991');
     throw new RuntimeException('Alarm accepted three invalid attempts');
-} catch (RuntimeException $e) {
-    check($e->getMessage() === 'alarm-input-rejected', $e->getMessage());
+} catch (AgiRejected $e) {
+    // Expected after three invalid attempts.
 }
 check($enabled === [] && $inputs === [], 'Rejected alarm changed the saved configuration');
 
@@ -59,5 +60,35 @@ foreach ([[2, ['2', '00']], [2.50, ['2', '50']], [0.05, ['0', '05']],
     [12.99, ['12', '99']], [1.995, ['2', '00']], [1234.50, ['1234', '50']]] as [$tot, $expected]) {
     eval($splitAmount);
     check($num === $expected, 'Checkout must announce the correct euros and cents');
+}
+
+// Run the room routing decision without terminating the test process.
+$source = file_get_contents($directory.'/camere.php');
+$routing = str_replace('exit(0);', 'return;', substr($source, strpos($source, 'if($numtocall[0]')));
+$agi = new class {
+    public array $commands = [];
+    public function evaluate($command) { $this->commands[] = $command; }
+    public function set_variable($name, $value) { $this->commands[] = "SET $name $value"; }
+    public function exec($app, $args) { $this->commands[] = "$app $args"; }
+};
+function findRate($number, $rates) { return $rates[$number] ?? false; }
+$target = '88991';
+$numtocall = '05550100';
+$options = ['prefix' => '0'];
+foreach ([[1, 1, 1], [0, 1, 1], [1, 0, 1], [1, 1, 0]] as [$registered, $externalcalls, $enabled]) {
+    $rates = ['5550100' => ['enabled' => $enabled]];
+    $agi->commands = [];
+    $allowed = $registered && $externalcalls && $enabled;
+    try {
+        eval($routing);
+        check($allowed, 'Unauthorized room call was accepted');
+    } catch (AgiRejected $e) {
+        check(!$allowed, 'Authorized room call was rejected');
+    }
+    check($agi->commands === ($allowed ? [
+        'GOSUB macro-user-callerid s 1 LIMIT,EXTERNAL',
+        'SET CDR(cnum) 88991',
+        'Goto hotel,05550100,3',
+    ] : []), 'Only authorized room calls should initialize caller ID and resume the Hotel route');
 }
 echo "NethHotel AGI regressions passed\n";

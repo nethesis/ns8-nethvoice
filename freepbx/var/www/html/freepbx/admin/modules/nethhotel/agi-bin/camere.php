@@ -119,6 +119,8 @@ if($numtocall[0] == $options['prefix']) //check if call is internal or external
             if($rate && $rate['enabled'] == '1'){
                 //Rate found. Call allowed
                 neth_debug("external call allowed to ".$numtocall);
+                // Resuming at priority 3 skips the outbound route's caller ID setup.
+                $agi->evaluate('GOSUB macro-user-callerid s 1 LIMIT,EXTERNAL');
                 @$agi->set_variable("CDR(cnum)",$target);
                 @$agi->exec("Goto","hotel,".$numtocall.",3");
                 exit(0);
