@@ -29,6 +29,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 require_once __DIR__ . '/Permissions.php';
 require_once __DIR__ . '/libApiKeys.php';
 require_once __DIR__ . '/libAdminStore.php';
+require_once __DIR__ . '/libFreepbxAccounts.php';
 
 const NETHVOICE_NOT_ENABLED = ['code' => 'not_enabled', 'message' => 'Not found'];
 const NETHVOICE_TWO_FACTOR_SETUP_REQUIRED = ['code' => 'two_factor_setup_required', 'message' => 'Set up two-factor authentication to continue'];
@@ -91,7 +92,7 @@ class AuthMiddleware implements MiddlewareInterface
         $managed = ($user['nethvoice_managed'] ?? null) !== null;
         $permissions = $username && !$managed ? nethvoicePermissionsFor($user) : [];
 
-        if (!$username || (!$managed && (!$permissions || !nethvoiceLocalAccountAllowed($permissions, $path)))) {
+        if (!$username || (!$managed && (!$permissions || !nethvoiceLocalAccountAllowed($permissions, $path) || freepbxAccountManaged($dbh, $username)))) {
             return $this->jsonResponse(['error' => 'Forbidden: invalid user'], 403);
         }
         $hash = sha1($username . $password_sha1 . $this->secret);
@@ -137,6 +138,7 @@ class AuthMiddleware implements MiddlewareInterface
                 ->withAttribute(NETHVOICE_ADMINISTRATOR_ATTRIBUTE, $access['administrator'])
                 ->withAttribute(NETHVOICE_TWO_FACTOR_REQUIRED_ATTRIBUTE, $access['two_factor_required'])
                 ->withAttribute(NETHVOICE_TWO_FACTOR_SETUP_ATTRIBUTE, $setup)
+                ->withAttribute(NETHVOICE_FREEPBX_ATTRIBUTE, ($access['freepbx'] ?? false) === true)
                 ->withAttribute(NETHVOICE_AUTH_KIND_ATTRIBUTE, 'domain_admin')
                 ->withAttribute('nethvoice_admin', $username)
         );

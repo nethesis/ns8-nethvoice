@@ -15,6 +15,7 @@ require_once __DIR__ . '/libMiddleware.php';
 require_once __DIR__ . '/libCsvImport.php';
 require_once __DIR__ . '/libApiKeys.php';
 require_once __DIR__ . '/libClientAddress.php';
+require_once __DIR__ . '/libFreepbxSession.php';
 
 const ADMINS_LOCK = '/var/run/nethvoice/admins.lock';
 const ADMINS_FAILURES = '/var/run/nethvoice/signin-failures.json';
@@ -264,6 +265,7 @@ class Admins
     private array $phoneChanges = [];
     private ?array $phoneKeep = null;
     private SignInThrottle $throttle;
+    private FreepbxAccounts $freepbx;
 
     public function __construct(
         private $dbh,
@@ -278,8 +280,10 @@ class Admins
         ?callable $clock = null,
         ?callable $random = null,
         private ?UserDirectory $external = null,
-        private ?AdminTwoFactor $twoFactor = null
+        private ?AdminTwoFactor $twoFactor = null,
+        ?FreepbxAccounts $freepbx = null
     ) {
+        $this->freepbx = $freepbx ?? new FreepbxAccounts($dbh, null, $clock);
         $this->portal = $portal;
         $this->clock = $clock ?? 'time';
         $this->random = $random ?? fn() => bin2hex(random_bytes(20));
@@ -405,6 +409,7 @@ class Admins
             'administrator' => $access['administrator'],
             'two_factor_required' => $access['two_factor_required'],
             'two_factor_setup_required' => $setup,
+            'freepbx_access' => ($access['freepbx'] ?? false) === true,
             'source' => 'domain',
         ], []];
     }
@@ -770,6 +775,7 @@ class Admins
             }
             $this->forgetTwoFactor($username, 'access removed');
             $this->notePhone($username, 'delete');
+            $this->freepbx->remove($username);
             $managed = $this->managedName($username);
             if ($managed !== null) {
                 $this->forget($managed, 'access_removed');
@@ -855,6 +861,7 @@ class Admins
         return $this->locked(function () use ($username) {
             $managed = $this->managedName($username);
             apiKeysRevokeOwner($this->dbh, $managed ?? $username, $this->now(), 'administrator_revoked');
+            $this->followFreepbx($username, $this->access($username));
             if ($managed === null) {
                 return false;
             }
@@ -888,6 +895,7 @@ class Admins
             }
             $this->forgetTwoFactor($username, 'user deleted');
             $this->notePhone($username, 'delete');
+            $this->freepbx->remove($username);
             apiKeysRevokeOwner($this->dbh, $username, $this->now(), 'user_deleted');
             $managed = $this->managedName($username);
             if ($managed !== null) {
@@ -954,6 +962,7 @@ class Admins
                     $this->setSections($row['username'], $row['sections'], $this->sessionSections($row['username'], $row['access']));
                 }
             }
+            $this->freepbx->reconcile($this->freepbxOwners($admins));
             return $admins !== null && $users !== null;
         });
     }
@@ -992,6 +1001,29 @@ class Admins
             adminStoreLog('INFO', 'removed the grant of ' . $admins[$key]['username'] . ': ' . $reason);
         }
         return array_diff_key($admins, $stale);
+    }
+
+    private function freepbxOwners(?array $admins): array
+    {
+        if ($this->administrator === '') {
+            return [];
+        }
+        $owners = [$this->administrator];
+        foreach ($admins ?? [] as $entry) {
+            if ((adminAccessOf($entry['username'], $this->administrator, $admins)['freepbx'] ?? false) === true) {
+                $owners[] = $entry['username'];
+            }
+        }
+        return $owners;
+    }
+
+    private function followFreepbx(string $username, ?array $access): void
+    {
+        if (($access['freepbx'] ?? false) === true) {
+            $this->freepbx->ensure($username);
+        } else {
+            $this->freepbx->remove($username);
+        }
     }
 
     // The cached sections of a session: restricted to the enrollment while a mandatory second factor
@@ -1053,6 +1085,7 @@ class Admins
         if (adminCallsTrunks($before) && !adminCallsTrunks($after)) {
             $this->notePhone($username, 'rotate');
         }
+        $this->followFreepbx($username, $after);
         $row = $this->ampuser($username);
         if ($row === null || !$this->isManaged($username) || $row['sections'] === '') {
             return null;

@@ -15,7 +15,8 @@
 #   php adminRevoke.php --clear
 #
 # <username> loses its session key, its cached sections, its verified second
-# factor and its API keys; its FreePBX GUI sessions are deleted. When it is the
+# factor and its API keys; its FreePBX GUI sessions are deleted, and so is its
+# FreePBX account unless a full access grant still gives it one. When it is the
 # NethVoice administrator of NETHVOICE_ADMIN_USER, the marker
 # /var/lib/nethvoice/admins/revoked-administrator.json is written first: while
 # it names NETHVOICE_ADMIN_USER nobody is the administrator (no sign-in, no

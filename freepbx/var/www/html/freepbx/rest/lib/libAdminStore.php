@@ -216,7 +216,7 @@ function adminAccessOf(string $username, string $administrator, ?array $admins):
         return null;
     }
     if (strcasecmp($username, $administrator) === 0) {
-        return ['administrator' => true, 'permissions' => [NETHVOICE_SUPERADMIN], 'read_only' => [], 'two_factor_required' => true];
+        return ['administrator' => true, 'permissions' => [NETHVOICE_SUPERADMIN], 'read_only' => [], 'two_factor_required' => true, 'freepbx' => true];
     }
     $entry = $admins[strtolower($username)] ?? null;
     if ($entry === null) {
@@ -228,6 +228,7 @@ function adminAccessOf(string $username, string $administrator, ?array $admins):
         'permissions' => $sections,
         'read_only' => $entry['read_only'] ? $sections : [],
         'two_factor_required' => $entry['two_factor_required'],
+        'freepbx' => $entry['permissions'] === [ADMIN_FULL_ACCESS] && !$entry['read_only'],
     ];
 }
 

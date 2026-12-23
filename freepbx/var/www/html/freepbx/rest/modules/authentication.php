@@ -72,7 +72,7 @@ $app->post('/testauth', function (Request $request, Response $response, $args) {
         // not logged in, and have provided a user/pass: the session starts only once they are right
         include_once(__DIR__.'/../../admin/libraries/ampuser.class.php');
         $user = new ampuser($username);
-        if ($user->checkPassword($password) && $user->checkSection('*')) {
+        if ($user->checkPassword($password) && $user->checkSection('*') && !freepbxAccountManaged(FreePBX::Database(), $username)) {
             $throttle->succeed($address, $account);
             // An account with the second factor of the administration interface (two-factor.json, not the one of
             // NethVoice CTI) must not get in with the password only: 403, and 503 while that state is unknown.

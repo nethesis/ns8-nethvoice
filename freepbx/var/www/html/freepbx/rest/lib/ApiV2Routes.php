@@ -8,7 +8,8 @@
 const NETHVOICE_V2_PREFIX = '/v2';
 const NETHVOICE_V2_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 const NETHVOICE_V2_ROUTE_OPTIONS = ['access', 'read_access', 'write_access', 'session_only', 'limited_check', 'limited_filter', 'summary'];
-const NETHVOICE_V2_ACCESS_KEYWORDS = ['superadmin', 'lookup'];
+const NETHVOICE_V2_FREEPBX_ACCESS = 'freepbx';
+const NETHVOICE_V2_ACCESS_KEYWORDS = ['superadmin', 'lookup', NETHVOICE_V2_FREEPBX_ACCESS];
 const NETHVOICE_V2_SECTION_NAME = '/^[a-z][a-z0-9-]*$/D';
 
 function &nethvoiceV2Registry(): array

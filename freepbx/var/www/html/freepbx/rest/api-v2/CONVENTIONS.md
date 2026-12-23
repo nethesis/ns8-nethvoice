@@ -132,7 +132,7 @@ Each entry of a route table declares its access:
 ['PUT', '/phones/{mac}', 'nethvoiceV2UpdatePhone', ['access' => ['users', 'phones']]],
 ```
 
-- `access`: a section (`dashboard`, `users`, `trunks`, `routes`, `phones`, `agents`, `integrations`), a list of sections (any one is enough), `lookup` (every administrator) or `superadmin`.
+- `access`: a section (`dashboard`, `users`, `trunks`, `routes`, `phones`, `agents`, `integrations`), a list of sections (any one is enough), `lookup` (every administrator), `superadmin`, or `freepbx` (the superadmin and the administrators with full access that is not read-only, the `freepbx` key of `adminAccess()`: only `POST /freepbx-sessions`).
 - `read_access` (POST that only reads), `write_access` (GET that needs the writable section, such as a download with passwords), `session_only` (refused to every API key), `limited_check`, `limited_filter`.
 - Read-only sections reach `GET` and `read_access` routes only.
 - Fail closed: a `/v2` route that is not in a route table is refused to everyone, the superadmin included, and to every API key.

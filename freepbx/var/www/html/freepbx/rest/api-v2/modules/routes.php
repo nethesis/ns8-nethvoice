@@ -424,14 +424,19 @@ function nethvoiceV2PbxLanguage(Request $request, Response $response, array $arg
 function nethvoiceV2OpenFreepbxSession(Request $request, Response $response, array $args): Response
 {
     nethvoiceV2Body($request, []);
-    // The route rules already require the administrator's own session: checked again here, because the
-    // FreePBX GUI gives full access to the PBX and is out of reach of every later check.
-    if (!nethvoiceRequestIsSuperadmin($request) || $request->getAttribute(NETHVOICE_AUTH_KIND_ATTRIBUTE) !== 'domain_admin'
+    // The route rules already require the own session of the administrator or of a full access
+    // administrator that is not read-only: checked again here, because the FreePBX GUI gives full access
+    // to the PBX and is out of reach of every later check.
+    if ($request->getAttribute(NETHVOICE_FREEPBX_ATTRIBUTE) !== true || $request->getAttribute(NETHVOICE_AUTH_KIND_ATTRIBUTE) !== 'domain_admin'
         || $request->getAttribute(NETHVOICE_TWO_FACTOR_SETUP_ATTRIBUTE) === true) {
         nethvoiceV2Fail(403, 'forbidden');
     }
     $username = (string) $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE, '');
-    $row = freepbxSessionLookup(FreePBX::Database(), $username);
+    $dbh = FreePBX::Database();
+    if ((new FreepbxAccounts($dbh))->ensure($username) === null) {
+        nethvoiceV2Fail(403, 'forbidden');
+    }
+    $row = freepbxSessionLookup($dbh, $username);
     if ($row === null) {
         nethvoiceV2Fail(403, 'forbidden');
     }

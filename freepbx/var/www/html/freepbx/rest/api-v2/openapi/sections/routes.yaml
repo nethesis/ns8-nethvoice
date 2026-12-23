@@ -614,7 +614,7 @@ paths:
       operationId: openFreepbxSession
       tags:
       - Routes
-      description: 'Superadmin only, refused to API keys: the session cookie gives full access to the FreePBX GUI. Creates the session like `POST /admin-phone/sessions` creates the one of the administrator phone.'
+      description: 'For the NethVoice administrator and the administrators with full access that is not read-only (`freepbx_access` of `GET /v2/me`), refused to every other administrator, to a session that must enroll two-factor authentication and to API keys: the session cookie gives full access to the FreePBX GUI. The session runs as the own FreePBX account of the caller (`pbx-<username>`, without a usable password), created when missing, and ends with the REST session, with that access or with the account. Creates the session like `POST /admin-phone/sessions` creates the one of the administrator phone.'
       responses:
         '201':
           description: Created

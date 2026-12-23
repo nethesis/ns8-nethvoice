@@ -25,6 +25,7 @@ function nethvoiceV2Me(Request $request, Response $response, array $args): Respo
         'administrator' => $request->getAttribute(NETHVOICE_ADMINISTRATOR_ATTRIBUTE) === true,
         'two_factor_required' => $request->getAttribute(NETHVOICE_TWO_FACTOR_REQUIRED_ATTRIBUTE) === true,
         'two_factor_setup_required' => $request->getAttribute(NETHVOICE_TWO_FACTOR_SETUP_ATTRIBUTE) === true,
+        'freepbx_access' => $request->getAttribute(NETHVOICE_FREEPBX_ATTRIBUTE) === true,
     ]]);
 }
 

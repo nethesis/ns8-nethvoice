@@ -247,6 +247,14 @@ $db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_users_origin` (
   PRIMARY KEY (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+$db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_freepbx_accounts` (
+  `username` varchar(190) NOT NULL,
+  `owner` varchar(190) NOT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`username`),
+  UNIQUE KEY `owner` (`owner`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
 $db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_legacy_wizard_usage` (
   `username` varchar(190) NOT NULL,
   `used_at` datetime NOT NULL,

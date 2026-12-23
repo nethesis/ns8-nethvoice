@@ -6646,6 +6646,7 @@ components:
       - administrator
       - two_factor_required
       - two_factor_setup_required
+      - freepbx_access
       - source
       properties:
         user:
@@ -6673,6 +6674,11 @@ components:
           type: boolean
           description: The session must enable two-factor authentication before
             reaching any other route.
+        freepbx_access:
+          type: boolean
+          description: The administrator may open the FreePBX GUI (`POST /v2/freepbx-sessions`)
+            as its own FreePBX account, once two-factor authentication is set up when
+            required.
         source:
           type: string
           enum:

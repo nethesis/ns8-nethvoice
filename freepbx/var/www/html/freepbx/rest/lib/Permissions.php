@@ -28,6 +28,7 @@ const NETHVOICE_DOMAIN_ONLY_PATHS = ['/signin'];
 const NETHVOICE_ADMINISTRATOR_ATTRIBUTE = 'nethvoice_administrator';
 const NETHVOICE_TWO_FACTOR_REQUIRED_ATTRIBUTE = 'nethvoice_two_factor_required';
 const NETHVOICE_TWO_FACTOR_SETUP_ATTRIBUTE = 'nethvoice_two_factor_setup';
+const NETHVOICE_FREEPBX_ATTRIBUTE = 'nethvoice_freepbx';
 const NETHVOICE_TWO_FACTOR_SETUP_ROUTES = [
     'GET /freepbx/rest/v2/me',
     'GET /freepbx/rest/v2/me/two-factor',
@@ -307,7 +308,7 @@ function nethvoiceRouteAccess(string $method, string $pattern): array
     return nethvoiceNormalizeAccess($match === null ? NETHVOICE_SUPERADMIN : NETHVOICE_PREFIX_RULES[$match]);
 }
 
-function nethvoiceIsAllowed(array $permissions, string $method, string $pattern, array $readOnly = []): bool
+function nethvoiceIsAllowed(array $permissions, string $method, string $pattern, array $readOnly = [], bool $freepbx = false): bool
 {
     if (nethvoiceIsV2Pattern($pattern) && nethvoiceV2RouteFor($method, $pattern) === null) {
         return false;
@@ -320,6 +321,9 @@ function nethvoiceIsAllowed(array $permissions, string $method, string $pattern,
     }
 
     $access = nethvoiceRouteAccess($method, $pattern);
+    if (in_array(NETHVOICE_V2_FREEPBX_ACCESS, $access['sections'], true)) {
+        return $freepbx;
+    }
     if (in_array(NETHVOICE_LOOKUP, $access['sections'], true)) {
         return true;
     }
@@ -755,7 +759,8 @@ class PermissionMiddleware implements MiddlewareInterface
             nethvoiceRequestPermissions($request),
             strtoupper($request->getMethod()),
             $route->getPattern(),
-            nethvoiceRequestReadOnly($request)
+            nethvoiceRequestReadOnly($request),
+            $request->getAttribute(NETHVOICE_FREEPBX_ATTRIBUTE) === true
         );
     }
 }
