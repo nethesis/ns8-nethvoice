@@ -381,6 +381,32 @@ func TestCallEndedNeedsTheOriginatingChannel(t *testing.T) {
 	assert.False(t, notifications.CallEnded(rows))
 	assert.False(t, notifications.CallEnded(nil))
 
-	rows = append(rows, queueRow("10:00:00", "402", "205", "0001", "NO ANSWER"))
+	rows = append(rows,
+		queueRow("10:00:00", "402", "205", "0001", "NO ANSWER"),
+		queueRow("10:00:20", "402", "202", "0002", "NO ANSWER"))
 	assert.True(t, notifications.CallEnded(rows))
+}
+
+func TestCallEndedNeedsTheQueueRowOfEveryQueueRing(t *testing.T) {
+	origin := leg("09:58:00", 60, 50, "ANSWERED", "200", "201", "PJSIP/201-00000001")
+	rows := []cdr{
+		origin,
+		queueRing("10:00:00", 15, 0, "NO ANSWER", "202", "0001", "1.3"),
+		queueRing("10:00:00", 15, 0, "NO ANSWER", "205", "0002", "1.4"),
+	}
+	assert.False(t, notifications.CallEnded(rows))
+
+	rows = append(rows, uid(queueRow("10:00:00", "402", "202", "0001", "NO ANSWER"), "1.2"))
+	assert.False(t, notifications.CallEnded(rows))
+
+	rows = append(rows, uid(queueRow("10:00:00", "402", "205", "0002", "NO ANSWER"), "1.2"))
+	assert.True(t, notifications.CallEnded(rows))
+	assert.False(t, notifications.CallEnded(rows[1:]))
+
+	direct := uid(leg("10:00:00", 15, 0, "NO ANSWER", "200", "202", "PJSIP/202-00000002"), "1.3")
+	assert.True(t, notifications.CallEnded([]cdr{origin, onChannel(direct, "Local/202@from-internal-0001;2")}))
+
+	unreachable := queueRing("10:00:00", 0, 0, "FAILED", "202", "0003", "1.5")
+	unreachable.DstChannel = ""
+	assert.True(t, notifications.CallEnded(append(rows, unreachable)), "a phone that never rang")
 }

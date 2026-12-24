@@ -29,9 +29,32 @@ type MissedCall struct {
 }
 
 func CallEnded(rows []CDRRow) bool {
-	return slices.ContainsFunc(rows, func(row CDRRow) bool {
+	originEnded := slices.ContainsFunc(rows, func(row CDRRow) bool {
 		return row.UniqueID == row.LinkedID
 	})
+	return originEnded && !slices.ContainsFunc(rows, func(ring CDRRow) bool {
+		if !isQueueRing(ring) {
+			return false
+		}
+		_, left := queueRow(rows, ring)
+		return !left
+	})
+}
+
+func isQueueRing(row CDRRow) bool {
+	return strings.Contains(row.Channel, "@from-queue") && strings.HasSuffix(row.Channel, ";2") &&
+		(strings.HasPrefix(row.DstChannel, "PJSIP/") || strings.HasPrefix(row.DstChannel, "SIP/"))
+}
+
+func queueRow(rows []CDRRow, ring CDRRow) (CDRRow, bool) {
+	localPeer := strings.TrimSuffix(ring.Channel, ";2") + ";1"
+	index := slices.IndexFunc(rows, func(row CDRRow) bool {
+		return row.LastApp == "Queue" && row.DstChannel == localPeer
+	})
+	if index < 0 {
+		return CDRRow{}, false
+	}
+	return rows[index], true
 }
 
 func EvaluateMissed(rows []CDRRow, owner func(ext string) (string, bool)) []MissedCall {
@@ -140,17 +163,12 @@ func callOrigin(rows []CDRRow, ring CDRRow) (string, string) {
 }
 
 func queueNumber(rows []CDRRow, ring CDRRow) string {
-	localPeer := strings.TrimSuffix(ring.Channel, ";2") + ";1"
+	if row, ok := queueRow(rows, ring); ok {
+		return row.Dst
+	}
 	var latest CDRRow
-
 	for _, row := range rows {
-		if row.LastApp != "Queue" {
-			continue
-		}
-		if row.DstChannel == localPeer {
-			return row.Dst
-		}
-		if !row.CallDate.After(ring.CallDate) && row.CallDate.After(latest.CallDate) {
+		if row.LastApp == "Queue" && !row.CallDate.After(ring.CallDate) && row.CallDate.After(latest.CallDate) {
 			latest = row
 		}
 	}

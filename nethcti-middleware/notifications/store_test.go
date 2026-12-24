@@ -384,3 +384,54 @@ func TestValidateRejectsWrongQuietHours(t *testing.T) {
 	p.QuietHours = notifications.QuietHours{Enabled: true, Start: "20:00", End: "08:00"}
 	assert.NoError(t, p.Validate())
 }
+
+func TestHoldersListsActiveOwnersOfTheKey(t *testing.T) {
+	reset(t)
+	now := time.Now()
+	create(t, newNotification("mario", notifications.TypeMissedCall, "1.1", now))
+	create(t, newNotification("anna", notifications.TypeMissedCall, "1.1", now))
+	create(t, newNotification("luca", notifications.TypeMissedCall, "2.1", now))
+	create(t, newNotification("luca", notifications.TypeVoicemail, "1.1", now))
+	dismissed := create(t, newNotification("sara", notifications.TypeMissedCall, "1.1", now))
+	require.NoError(t, notifications.Dismiss(ctx, "sara", dismissed.ID))
+
+	holders, err := notifications.Holders(ctx, notifications.TypeMissedCall, "1.1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"anna", "mario"}, holders)
+}
+
+func TestFindByNumberWithinTheWindow(t *testing.T) {
+	reset(t)
+	from := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
+	to := from.Add(5 * time.Minute)
+	at := func(username, key, number string, createdAt time.Time) notifications.Notification {
+		n := newNotification(username, notifications.TypeMissedCall, key, createdAt)
+		n.Data.Number = number
+		return create(t, n)
+	}
+	at("mario", "0", "0721000000", from.Add(-time.Second))
+	first := at("mario", "1", "0721000000", from)
+	last := at("mario", "2", "0721000000", to)
+	at("mario", "3", "0721000000", to.Add(time.Second))
+	at("mario", "4", "0721999999", to)
+	at("anna", "5", "0721000000", to)
+
+	latest := func() (notifications.Notification, error) {
+		return notifications.LatestFromNumber(ctx, "mario", notifications.TypeMissedCall, "0721000000", from, to)
+	}
+	received := func(kind notifications.Type) bool {
+		found, err := notifications.ReceivedFromNumber(ctx, "mario", kind, "0721000000", from, to)
+		require.NoError(t, err)
+		return found
+	}
+	for _, want := range []notifications.Notification{last, first} {
+		found, err := latest()
+		require.NoError(t, err)
+		assert.Equal(t, want, found)
+		require.NoError(t, notifications.Dismiss(ctx, "mario", found.ID))
+	}
+	_, err := latest()
+	assert.ErrorIs(t, err, notifications.ErrNotFound)
+	assert.True(t, received(notifications.TypeMissedCall))
+	assert.False(t, received(notifications.TypeVoicemail))
+}

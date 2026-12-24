@@ -277,6 +277,50 @@ func Exists(ctx context.Context, username string, t Type, key string) (bool, err
 	return exists, err
 }
 
+func Holders(ctx context.Context, t Type, key string) ([]string, error) {
+	conn, err := database()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.QueryContext(ctx,
+		"SELECT username FROM notifications WHERE type = ? AND dedupe_key = ? AND dismissed_at IS NULL ORDER BY username", t, key)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var usernames []string
+	for rows.Next() {
+		var username string
+		if err := rows.Scan(&username); err != nil {
+			return nil, err
+		}
+		usernames = append(usernames, username)
+	}
+	return usernames, rows.Err()
+}
+
+const fromNumber = "username = ? AND type = ? AND created_at BETWEEN ? AND ? AND JSON_VALUE(data, '$.number') = ?"
+
+func LatestFromNumber(ctx context.Context, username string, t Type, number string, from, to time.Time) (Notification, error) {
+	conn, err := database()
+	if err != nil {
+		return Notification{}, err
+	}
+	return queryOne(ctx, conn, fromNumber+" ORDER BY created_at DESC, id DESC LIMIT 1", username, t, from.UTC(), to.UTC(), number)
+}
+
+func ReceivedFromNumber(ctx context.Context, username string, t Type, number string, from, to time.Time) (bool, error) {
+	conn, err := database()
+	if err != nil {
+		return false, err
+	}
+	var received bool
+	err = conn.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM notifications WHERE "+fromNumber+")",
+		username, t, from.UTC(), to.UTC(), number).Scan(&received)
+	return received, err
+}
+
 func DeleteExpired(ctx context.Context) error {
 	_, err := exec(ctx, "DELETE FROM notifications WHERE created_at < ?", time.Now().UTC().AddDate(0, 0, -retentionDays))
 	return err
