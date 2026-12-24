@@ -175,9 +175,17 @@ func reconcileCall(ctx context.Context, linkedID string, recovered bool) (int, e
 		}
 
 		owner := rememberOwners(store.UserByExtension)
+		calls := EvaluateMissed(rows, owner)
+		if len(calls) > 0 {
+			marked, err := markDeclined(ctx, linkedID, rows)
+			if err != nil {
+				return err
+			}
+			calls = EvaluateMissed(marked, owner)
+		}
 		missed := map[string]MissedCall{}
 		var added, outdated []string
-		for _, call := range EvaluateMissed(rows, owner) {
+		for _, call := range calls {
 			missed[call.Username] = call
 			if !slices.Contains(holders, call.Username) {
 				added = append(added, call.Username)

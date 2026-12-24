@@ -142,6 +142,17 @@ func createNotificationTables() error {
 	return nil
 }
 
+const celTable = `
+	CREATE TABLE IF NOT EXISTS cel (
+		id int(11) NOT NULL auto_increment,
+		eventtype varchar(30) NOT NULL DEFAULT '',
+		channame varchar(80) NOT NULL DEFAULT '',
+		linkedid varchar(32) NOT NULL DEFAULT '',
+		extra varchar(512) NOT NULL DEFAULT '',
+		PRIMARY KEY (id),
+		KEY linkedid_index (linkedid)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
+
 func ensureExternalTables() error {
 	if _, err := db.GetCDRDB().Exec(`
 		CREATE TABLE IF NOT EXISTS cdr (
@@ -178,6 +189,9 @@ func ensureExternalTables() error {
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); err != nil {
 		return err
 	}
+	if _, err := db.GetCDRDB().Exec(celTable); err != nil {
+		return err
+	}
 	_, err := db.GetDB().Exec(`
 		CREATE TABLE IF NOT EXISTS user_settings (
 			id int(11) NOT NULL auto_increment,
@@ -198,5 +212,7 @@ func reset(t *testing.T) {
 		require.NoError(t, err)
 	}
 	_, err := db.GetCDRDB().Exec("DELETE FROM cdr")
+	require.NoError(t, err)
+	_, err = db.GetCDRDB().Exec("DELETE FROM cel")
 	require.NoError(t, err)
 }

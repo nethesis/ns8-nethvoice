@@ -8,14 +8,22 @@ package notifications
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
+
+	"github.com/go-sql-driver/mysql"
 
 	"github.com/nethesis/nethcti-middleware/db"
 )
 
-const cdrQueryTimeout = 5 * time.Second
+const (
+	cdrQueryTimeout = 5 * time.Second
+	declinedCause   = 21
+	noSuchTable     = 1146
+)
 
 func queryCDR(ctx context.Context, scan func(*sql.Rows) error, query string, args ...any) error {
 	conn := db.GetCDRDB()
@@ -80,6 +88,45 @@ func callRows(ctx context.Context, linkedID string) ([]CDRRow, error) {
 		src, dst, dcontext, channel, dstchannel, disposition, lastapp
 		FROM cdr WHERE linkedid = ? ORDER BY calldate, uniqueid`, linkedID)
 	return found, err
+}
+
+func declinedChannels(ctx context.Context, linkedID string) (map[string]bool, error) {
+	declined := map[string]bool{}
+	err := queryCDR(ctx, func(rows *sql.Rows) error {
+		var channel, extra string
+		if err := rows.Scan(&channel, &extra); err != nil {
+			return err
+		}
+		var hangup struct {
+			Cause int `json:"hangupcause"`
+		}
+		if json.Unmarshal([]byte(extra), &hangup) == nil && hangup.Cause == declinedCause {
+			declined[channel] = true
+		}
+		return nil
+	}, "SELECT channame, extra FROM cel WHERE linkedid = ? AND eventtype = 'HANGUP'", linkedID)
+	return declined, err
+}
+
+func markDeclined(ctx context.Context, linkedID string, rows []CDRRow) ([]CDRRow, error) {
+	declined, err := declinedChannels(ctx, linkedID)
+	if err != nil {
+		if ctx.Err() != nil || connectionLost(ctx, err) {
+			return nil, err
+		}
+		var failure *mysql.MySQLError
+		if !errors.As(err, &failure) || failure.Number != noSuchTable {
+			logError(fmt.Sprintf("cannot read the events of call %q", linkedID), err)
+		}
+		return rows, nil
+	}
+	marked := slices.Clone(rows)
+	for i, row := range marked {
+		if row.Disposition == "NO ANSWER" && declined[row.DstChannel] {
+			marked[i].Disposition = "BUSY"
+		}
+	}
+	return marked, nil
 }
 
 func reachedVoicemail(rows []CDRRow) bool {
