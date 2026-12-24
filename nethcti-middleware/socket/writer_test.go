@@ -139,11 +139,20 @@ func TestProxyWriteAfterRemoveConnectionWaitsForTheNotification(t *testing.T) {
 	client, backend := proxy.connect(t)
 	proxy.login(t, client, "alice")
 
+	serverConn := onlyServerConn(t, "alice")
+	user, exists := connManager.GetConnection(serverConn)
+	require.True(t, exists)
 	event := createdEvent("alice", 1, notifications.TypeVoicemail)
 	event.Notification.Data.Name = strings.Repeat("a", 32<<20)
 	BroadcastNotification(event)
-	time.Sleep(500 * time.Millisecond)
-	connManager.RemoveConnection(onlyServerConn(t, "alice"))
+	require.Eventually(t, func() bool {
+		if user.writer.mutex.TryLock() {
+			user.writer.mutex.Unlock()
+			return false
+		}
+		return true
+	}, 5*time.Second, 10*time.Millisecond)
+	connManager.RemoveConnection(serverConn)
 	require.NoError(t, backend.WriteMessage(websocket.TextMessage, []byte("3")))
 	time.Sleep(200 * time.Millisecond)
 
