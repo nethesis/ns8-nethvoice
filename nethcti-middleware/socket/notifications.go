@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -145,12 +146,22 @@ func (w *connWriter) drainNotifications() {
 		w.outbox.pending = w.outbox.pending[1:]
 		w.outbox.mutex.Unlock()
 
-		if err := w.writeNotification(pending); err != nil {
-			if w.shutdown() && !connectionClosed(err) {
-				logs.Log(fmt.Sprintf("[ERROR][NOTIFICATIONS] cannot send a notification to %s: %v", pending.recipient.Username, err))
-			}
-			w.conn.Close()
+		w.deliver(pending)
+	}
+}
+
+func (w *connWriter) deliver(pending pendingNotification) {
+	username := pending.recipient.Username
+	defer func() {
+		if failure := recover(); failure != nil {
+			logs.Log(fmt.Sprintf("[ERROR][NOTIFICATIONS] panic while sending a notification to %s: %v\n%s", username, failure, debug.Stack()))
 		}
+	}()
+	if err := w.writeNotification(pending); err != nil {
+		if w.shutdown() && !connectionClosed(err) {
+			logs.Log(fmt.Sprintf("[ERROR][NOTIFICATIONS] cannot send a notification to %s: %v", username, err))
+		}
+		w.conn.Close()
 	}
 }
 

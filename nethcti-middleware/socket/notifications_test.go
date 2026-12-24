@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	jwtv5 "github.com/golang-jwt/jwt/v5"
 	"github.com/gorilla/websocket"
 	"github.com/nethesis/nethcti-middleware/configuration"
+	"github.com/nethesis/nethcti-middleware/logs"
 	"github.com/nethesis/nethcti-middleware/models"
 	"github.com/nethesis/nethcti-middleware/notifications"
 	"github.com/nethesis/nethcti-middleware/store"
@@ -275,6 +277,42 @@ func TestBroadcastNotificationDoesNotWaitForAStuckClient(t *testing.T) {
 	stuck.writer.outbox.mutex.Lock()
 	defer stuck.writer.outbox.mutex.Unlock()
 	require.Empty(t, stuck.writer.outbox.pending)
+}
+
+func TestBroadcastNotificationSurvivesAPanic(t *testing.T) {
+	output := &safeBuffer{}
+	originalLogger := logs.Logs
+	logs.Logs = log.New(output, "", 0)
+	t.Cleanup(func() { logs.Logs = originalLogger })
+
+	server, serverConns := newWSTestServer(t)
+	useTestConnManager(t)
+	var reads atomic.Int32
+	useNethlinkVersion(t, func(context.Context, string) (string, error) {
+		if reads.Add(1) == 1 {
+			panic("broken lookup")
+		}
+		return "1.8.0", nil
+	})
+	cti, user := connectUser(t, server, serverConns, "alice", "")
+	nethlink, _ := connectUser(t, server, serverConns, "alice", "nethlink")
+
+	BroadcastNotification(createdEvent("alice", 1, notifications.TypeVoicemail))
+	require.Equal(t, int64(1), readNotification(t, nethlink).Notification.ID)
+	BroadcastNotification(createdEvent("alice", 2, notifications.TypeVoicemail))
+	require.Equal(t, int64(2), readNotification(t, cti).Notification.ID)
+
+	require.Eventually(t, func() bool {
+		user.writer.outbox.mutex.Lock()
+		defer user.writer.outbox.mutex.Unlock()
+		return !user.writer.outbox.draining
+	}, 3*time.Second, 10*time.Millisecond)
+	BroadcastNotification(createdEvent("alice", 3, notifications.TypeVoicemail))
+	require.Equal(t, int64(3), readNotification(t, cti).Notification.ID)
+
+	require.Equal(t, 1, strings.Count(output.String(), "[ERROR][NOTIFICATIONS] panic"))
+	require.Contains(t, output.String(), "goroutine ")
+	require.NotContains(t, output.String(), "0550000000")
 }
 
 func useWriteTimeout(t *testing.T, timeout time.Duration) {
