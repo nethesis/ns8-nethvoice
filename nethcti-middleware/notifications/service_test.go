@@ -752,3 +752,18 @@ func TestEnqueuedUnknownCallIsDropped(t *testing.T) {
 	assert.Zero(t, notifications.PendingCalls())
 	assert.Empty(t, r.all())
 }
+
+func TestReconcileInternalRingGroupFollowsTheGroupPreference(t *testing.T) {
+	r := setup(t)
+	useRingGroups(t, "601")
+	setPreferences(t, "sara", func(p *notifications.Preferences) { p.MissedCallGroups = false })
+	insertCDR(t, internalGroupRing("601")...)
+	reconcile(t, "1.1")
+
+	assert.Equal(t, []string{"mario created missed_call"}, r.actions())
+	page := list(t, "mario")
+	require.Len(t, page.Notifications, 1)
+	assert.Equal(t, "group", page.Notifications[0].Data.Origin)
+	assert.Equal(t, "601", page.Notifications[0].Data.OriginNumber)
+	assert.Empty(t, list(t, "sara").Notifications)
+}

@@ -11,10 +11,21 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
 var deviceChannelPattern = regexp.MustCompile(`^(PJSIP|SIP)/(\d+)-[0-9a-f]+$`)
+
+var ringGroupCheck atomic.Pointer[func(number string) bool]
+
+func SetRingGroupCheck(fn func(number string) bool) {
+	if fn == nil {
+		ringGroupCheck.Store(nil)
+		return
+	}
+	ringGroupCheck.Store(&fn)
+}
 
 type CDRRow struct {
 	CallDate                                                    time.Time
@@ -178,6 +189,9 @@ func callOrigin(rows []CDRRow, ring CDRRow) (string, string) {
 		return "queue", queueNumber(rows, ring)
 	}
 	if ring.DContext == "ext-group" {
+		return "group", ring.Dst
+	}
+	if check := ringGroupCheck.Load(); check != nil && (*check)(ring.Dst) {
 		return "group", ring.Dst
 	}
 	return "direct", ""

@@ -61,6 +61,11 @@ func getRingGroupNames() map[string]string {
 	return ringGroupCache
 }
 
+func IsRingGroup(number string) bool {
+	_, ok := getRingGroupNames()[number]
+	return ok
+}
+
 // loadRingGroupNames reads grpnum -> description from the FreePBX ringgroups table.
 // Returns nil on any error so the caller can fall back to the previous cache.
 func loadRingGroupNames() map[string]string {

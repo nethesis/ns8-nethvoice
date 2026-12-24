@@ -90,6 +90,7 @@ func main() {
 
 	notifications.SetPublisher(socket.BroadcastNotification)
 	notifications.SetParticipantCheck(methods.UserTookPartInCall)
+	notifications.SetRingGroupCheck(methods.IsRingGroup)
 	go notifications.Start(context.Background())
 
 	// Create router

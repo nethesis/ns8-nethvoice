@@ -462,3 +462,49 @@ func TestEvaluateLongQueueWait(t *testing.T) {
 	answer := queueRing("11:00:10", 15, 10, "ANSWERED", "1007", "ffffffff", "3.1")
 	assert.Empty(t, notifications.EvaluateMissed(append(rows, answer), owner))
 }
+
+func internalGroupRing(number string) []cdr {
+	rows := []cdr{
+		leg("10:00:00", 20, 0, "NO ANSWER", "200", number, "PJSIP/202-0000001a"),
+		leg("10:00:00", 20, 0, "NO ANSWER", "200", number, "PJSIP/205-0000001b"),
+	}
+	for i := range rows {
+		rows[i].DContext = "cti-profile-3"
+	}
+	return rows
+}
+
+func useRingGroups(t *testing.T, numbers ...string) {
+	t.Helper()
+	notifications.SetRingGroupCheck(func(number string) bool { return slices.Contains(numbers, number) })
+	t.Cleanup(func() { notifications.SetRingGroupCheck(nil) })
+}
+
+func TestEvaluateMissedRingGroupCalledInternally(t *testing.T) {
+	useRingGroups(t, "601")
+	assert.Equal(t, []notifications.MissedCall{
+		missed("mario", "group", "601", "1.1", "10:00:00"),
+		missed("sara", "group", "601", "1.1", "10:00:00"),
+	}, notifications.EvaluateMissed(internalGroupRing("601"), cdrOwner))
+
+	direct := []cdr{leg("10:00:00", 20, 0, "NO ANSWER", "200", "202", "PJSIP/202-0000001a")}
+	assert.Equal(t, []notifications.MissedCall{missed("mario", "direct", "", "1.1", "10:00:00")},
+		notifications.EvaluateMissed(direct, cdrOwner))
+}
+
+func TestEvaluateMissedWithoutRingGroupCheckIsDirect(t *testing.T) {
+	assert.Equal(t, []notifications.MissedCall{
+		missed("mario", "direct", "", "1.1", "10:00:00"),
+		missed("sara", "direct", "", "1.1", "10:00:00"),
+	}, notifications.EvaluateMissed(internalGroupRing("601"), cdrOwner))
+}
+
+func TestEvaluateMissedQueueRingStaysQueue(t *testing.T) {
+	useRingGroups(t, "202", "401")
+	rows := []cdr{
+		queueRing("10:00:00", 15, 0, "NO ANSWER", "202", "00000001", "1.2"),
+		queueRow("10:00:00", "401", "202", "00000001", "NO ANSWER"),
+	}
+	assert.Equal(t, []notifications.MissedCall{missed("mario", "queue", "401", "1.2", "10:00:00")},
+		notifications.EvaluateMissed(rows, cdrOwner))
+}
