@@ -378,6 +378,43 @@ test('at most 20 requests are open and drops are logged once', function (done) {
   });
 });
 
+test('a burst of calls does not hold back voicemail events', function (done) {
+  var now = Math.floor(Date.now() / 1000);
+  fakeServer(hang, function (srv) {
+    var ctx = setup(envFor(srv.port), [
+      { id: 31, mailboxuser: '200', callerid: '"Mario Rossi" <5550100>', duration: '8', origtime: String(now - 10) }
+    ]);
+    var i;
+
+    function posted(event) {
+      return srv.requests.filter(function (r) { return r.body.event === event; }).length;
+    }
+
+    for (i = 0; i < 40; i++) {
+      ctx.astProxy.emit('newCdr', { uniqueid: '8.' + i });
+    }
+    waitFor(function () { return posted('cdr') === 20; }, function () {
+      ctx.voicemail.emit('newVoiceMessage', { voicemail: '200', countNew: '1' });
+      ctx.voicemail.emit('updateNewVoiceMessages', { voicemail: '200', countNew: '1' });
+      setTimeout(function () {
+        assert.strictEqual(posted('voicemail_new'), 1);
+        assert.strictEqual(posted('voicemail_update'), 1);
+        assert.strictEqual(ctx.logger.count('warn'), 1);
+        for (i = 0; i < 30; i++) {
+          ctx.voicemail.emit('updateNewVoiceMessages', { voicemail: '200', countNew: '1' });
+        }
+        setTimeout(function () {
+          assert.strictEqual(posted('cdr'), 20);
+          assert.strictEqual(posted('voicemail_new') + posted('voicemail_update'), 20);
+          assert.strictEqual(ctx.logger.count('warn'), 1);
+          noSecrets(ctx.logger);
+          srv.close(done);
+        }, 300);
+      }, 300);
+    });
+  });
+});
+
 test('the listen address selects the host', function (done) {
   var seen = [];
   var original = http.request;

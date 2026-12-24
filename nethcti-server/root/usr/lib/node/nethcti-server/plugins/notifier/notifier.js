@@ -15,7 +15,7 @@ var compAstProxy;
 var compVoicemail;
 var compDbconn;
 var target;
-var openRequests = 0;
+var openRequests = { cdr: 0, voicemail: 0 };
 var pendingCdrs = Object.create(null);
 var pendingCdrCount = 0;
 var dropping = false;
@@ -83,7 +83,8 @@ function errorName(err) {
 }
 
 function post(event) {
-  if (openRequests >= MAX_OPEN_REQUESTS) {
+  var kind = event.event === 'cdr' ? 'cdr' : 'voicemail';
+  if (openRequests[kind] >= MAX_OPEN_REQUESTS) {
     eventDropped();
     return;
   }
@@ -99,8 +100,8 @@ function post(event) {
     }
     finished = true;
     clearTimeout(timer);
-    openRequests--;
-    if (openRequests === 0) {
+    openRequests[kind]--;
+    if (openRequests.cdr + openRequests.voicemail === 0) {
       dropping = false;
     }
     if (failure) {
@@ -110,7 +111,7 @@ function post(event) {
     }
   }
 
-  openRequests++;
+  openRequests[kind]++;
   try {
     req = http.request({
       host: target.host,
