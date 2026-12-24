@@ -206,6 +206,8 @@ $app->get('/{filename}', function(Request $request, Response $response, array $a
     // Remove secrets from scope data
     foreach ($scope_data as $key => $value) {
         if (strpos($key, 'account_') !== FALSE ||
+            strpos($key, 'ldap_user') !== FALSE ||
+            strpos($key, 'ldap_password') !== FALSE ||
             strpos($key, 'adminpw') !== FALSE ||
             strpos($key, 'userpw') !== FALSE ||
             strpos($key, 'door_rtsp_password') !== FALSE ||

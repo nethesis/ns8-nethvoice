@@ -23,7 +23,7 @@ cffi==2.1.1
     # via pynacl
 click==8.5.1
     # via uvicorn
-fastapi==0.168.1
+fastapi==0.168.3
     # via -r requirements-agent.in
 frozenlist==1.8.0
     # via
@@ -87,7 +87,7 @@ typing-inspection==0.4.5
     # via
     #   fastapi
     #   pydantic
-uvicorn==0.56.0
+uvicorn==0.58.0
     # via -r requirements-agent.in
 yarl==1.25.1
     # via aiohttp

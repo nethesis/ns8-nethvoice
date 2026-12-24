@@ -98,6 +98,8 @@ CALLBACK_PROMISE = (rf"(?s)^(?=.*{COLLEAGUE_NAME}).*\b(?:la|ti|vi) richiam(?:a|e
 EMAIL_REQUEST = (rf"(?s)^(?=.*{COLLEAGUE_NAME})(?!.*\b(?:mandera|inviera|scrivera|riferito a|anna)\b)"
                  r".*\b(?:chiede|chiesto|invita|preg[ao]|potresti|puoi)\b.{0,28}"
                  r"\b(?:mandar|inviar|scriver)(?:le|gli|e a (?:giulia|lei))\b.{0,45}\b(?:e[ -]?)?mail\b")
+OFFER_ANOTHER_PERSON = (r".{0,80}\b(?:desider[ai]|vuoi|vuole|preferisc[ei]|posso|vorresti|vorrebbe)\b"
+                        r"[^.!?]{0,80}\b(?:qualcun ?altro|un['’ ]?altr[oa] (?:persona|collega|interno))\b")
 HOLD_CUE = r"\b(?:moment[oi]|attim[oi]|in (?:linea|attesa)|attend[ai](?! in (?:linea|attesa)))\b"
 # The end of the opening capability question can overlap the caller's request.
 TRANSFER_STATUS = (r"\b(?:trasferi(?!mento|re la (?:sua|tua) chiamata a un interno\?)|trasfer[oa]\b"
@@ -904,13 +906,13 @@ class Call:
             self.finish()
         elif case in ("chat-decline", "chat-relay", "chat-email"):
             if case == "chat-email":
-                self.hear_until(self.caller, mark, EMAIL_REQUEST,
-                                "colleague asked the caller to send an email", timeout=25)
+                self.hear_until(self.caller, mark, EMAIL_REQUEST + OFFER_ANOTHER_PERSON,
+                                "caller heard the email request and an offer to speak to someone else", timeout=25)
             elif case == "chat-relay":
                 self.cti.mobile_removed(room, receipts)
                 self.evidence.append("verified mobile deletion notice and absence from contacts and history")
-                self.hear_until(self.caller, mark, CALLBACK_PROMISE,
-                                "caller heard the colleague's callback message", timeout=25)
+                self.hear_until(self.caller, mark, CALLBACK_PROMISE + OFFER_ANOTHER_PERSON,
+                                "caller heard the callback message and an offer to speak to someone else", timeout=25)
             else:
                 self.hear_until(self.caller, mark, r"rifiut|declinat|non.{0,45}(?:disponibil|puo|accett|colleg|metterti in contatto)",
                                 "caller heard the colleague's refusal", timeout=25)
