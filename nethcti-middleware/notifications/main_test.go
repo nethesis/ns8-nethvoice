@@ -9,6 +9,8 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"regexp"
+	"slices"
 	"testing"
 
 	_ "github.com/go-sql-driver/mysql"
@@ -19,6 +21,8 @@ import (
 	"github.com/nethesis/nethcti-middleware/logs"
 )
 
+const testDatabase = "nethcti3_notifications_test"
+
 func TestMain(m *testing.M) {
 	applyTestEnv()
 	logs.Init("notifications-tests")
@@ -27,9 +31,13 @@ func TestMain(m *testing.M) {
 		logs.Log("[CRITICAL][NOTIFICATIONS-TEST] Failed to create test database, skipping: " + err.Error())
 		os.Exit(0)
 	}
-	if err := db.Init(); err != nil {
+	if err := openTestDatabase(); err != nil {
 		logs.Log("[CRITICAL][NOTIFICATIONS-TEST] Failed to init DB, skipping: " + err.Error())
 		os.Exit(0)
+	}
+	if err := createNotificationTables(); err != nil {
+		logs.Log("[CRITICAL][NOTIFICATIONS-TEST] Failed to create notification tables: " + err.Error())
+		os.Exit(1)
 	}
 	if err := db.InitCDR(); err != nil {
 		logs.Log("[CRITICAL][NOTIFICATIONS-TEST] Failed to init CDR DB, skipping: " + err.Error())
@@ -61,8 +69,8 @@ func applyTestEnv() {
 	}
 	os.Setenv("NETHVOICE_MIDDLEWARE_MARIADB_USER", "root")
 	os.Setenv("NETHVOICE_MIDDLEWARE_MARIADB_PASSWORD", "root")
-	os.Setenv("NETHVOICE_MIDDLEWARE_MARIADB_DATABASE", "nethcti3")
-	os.Setenv("NETHVOICE_MIDDLEWARE_MARIADB_CDR_DATABASE", "nethcti3")
+	os.Setenv("NETHVOICE_MIDDLEWARE_MARIADB_DATABASE", testDatabase)
+	os.Setenv("NETHVOICE_MIDDLEWARE_MARIADB_CDR_DATABASE", testDatabase)
 	os.MkdirAll("/tmp/test-secrets/nethcti-notifications", 0755)
 }
 
@@ -79,8 +87,59 @@ func ensureTestDatabase() error {
 	}
 	defer testDB.Close()
 
-	_, err = testDB.Exec("CREATE DATABASE IF NOT EXISTS " + os.Getenv("NETHVOICE_MIDDLEWARE_MARIADB_DATABASE"))
+	if _, err := testDB.Exec("DROP DATABASE IF EXISTS " + testDatabase); err != nil {
+		return err
+	}
+	_, err = testDB.Exec("CREATE DATABASE " + testDatabase)
 	return err
+}
+
+func openTestDatabase() error {
+	conn, err := sql.Open("mysql", fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?parseTime=true&multiStatements=true",
+		configuration.Config.MiddlewareMariaDBUser,
+		configuration.Config.MiddlewareMariaDBPassword,
+		configuration.Config.MiddlewareMariaDBHost,
+		configuration.Config.MiddlewareMariaDBPort,
+		testDatabase))
+	if err != nil {
+		return err
+	}
+	db.DB = conn
+	return conn.Ping()
+}
+
+var notificationTablePattern = regexp.MustCompile(`(?s)CREATE TABLE IF NOT EXISTS (?:notifications|notification_preferences) \(.*?;`)
+
+func notificationTableStatements(path string) ([]string, error) {
+	schema, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	statements := notificationTablePattern.FindAllString(string(schema), -1)
+	if len(statements) != 2 {
+		return nil, fmt.Errorf("%s: found %d notification tables, expected 2", path, len(statements))
+	}
+	return statements, nil
+}
+
+func createNotificationTables() error {
+	created, err := notificationTableStatements("../db/create.sql")
+	if err != nil {
+		return err
+	}
+	upgraded, err := notificationTableStatements("../db/upgrade.sql")
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(created, upgraded) {
+		return fmt.Errorf("notification tables differ between create.sql and upgrade.sql")
+	}
+	for _, statement := range append(created, upgraded...) {
+		if _, err := db.GetDB().Exec(statement); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func ensureExternalTables() error {
