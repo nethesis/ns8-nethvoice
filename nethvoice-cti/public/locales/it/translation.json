@@ -864,7 +864,16 @@
     "Mark as unread": "Segna come non letto",
     "Missed call": "Chiamata persa",
     "No notifications": "Nessuna notifica",
-    "Notifications": "Notifiche"
+    "Notifications": "Notifiche",
+    "Cannot retrieve notifications": "Impossibile recuperare le notifiche",
+    "Cannot mark notification as read": "Impossibile segnare la notifica come letta",
+    "Cannot mark notification as unread": "Impossibile segnare la notifica come non letta",
+    "Cannot mark all notifications as read": "Impossibile segnare tutte le notifiche come lette",
+    "Cannot remove notification": "Impossibile rimuovere la notifica",
+    "Cannot remove all notifications": "Impossibile rimuovere tutte le notifiche",
+    "Cannot save notification preferences": "Impossibile salvare le preferenze di notifica",
+    "Network error description": "Errore di rete. Controlla la connessione e riprova.",
+    "Unknown error description": "Qualcosa è andato storto. Riprova."
   },
   "Queues": {
     "outcome_JOINEMPTY": "Nessun agente fuori dalla coda",

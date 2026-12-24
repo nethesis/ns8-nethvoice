@@ -54,6 +54,7 @@ import { retrieveParksList } from '../../lib/park'
 import { getJSONItem, loadPreference, savePreference, setJSONItem } from '../../lib/storage'
 import { eventDispatch } from '../../lib/hooks/eventDispatch'
 import { usePasswordExpirationWarning } from '../../hooks/usePasswordExpirationWarning'
+import { useNotificationCenter } from '../../hooks/useNotificationCenter'
 import { setMainDevice, getFeatureCodes } from '../../lib/devices'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { setIncomingCallsPreference } from '../../lib/incomingCall'
@@ -77,6 +78,7 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   const authStore = useSelector((state: RootState) => state.authentication)
 
   usePasswordExpirationWarning(isUserInfoLoaded ? authStore.username : '')
+  useNotificationCenter(authStore.username)
 
   const queuesStore = useSelector((state: RootState) => state.queues)
 

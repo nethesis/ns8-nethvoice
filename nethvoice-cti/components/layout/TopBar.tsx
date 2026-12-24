@@ -24,7 +24,6 @@ import {
   faVoicemail,
 } from '@fortawesome/free-solid-svg-icons'
 import { getUserInfo } from '../../services/user'
-import { loadNotificationsFromStorage } from '../../lib/notifications'
 import { GlobalSearch } from './GlobalSearch'
 import { useTranslation } from 'react-i18next'
 import { isEmpty } from 'lodash'
@@ -43,9 +42,6 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
   const { theme } = useSelector((state: RootState) => state.darkTheme)
   const auth = useSelector((state: RootState) => state.authentication)
   const sideDrawer = useSelector((state: RootState) => state.sideDrawer)
-  const [firstNotificationsRender, setFirstNotificationsRender]: any = useState(true)
-  const authStore = useSelector((state: RootState) => state.authentication)
-  const notificationsStore = useSelector((state: RootState) => state.notifications)
   const operators = useSelector((state: RootState) => state.operators.operators)
   const profile = useSelector((state: RootState) => state.user)
   const operatorsStore: any = useSelector((state: RootState) => state.operators)
@@ -91,30 +87,6 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
       }
     }
   }, [profile?.endpoints])
-
-  // Get notifications on page load
-  useEffect(() => {
-    if (firstNotificationsRender) {
-      setFirstNotificationsRender(false)
-      return
-    }
-
-    if (!notificationsStore.isLoaded) {
-      store.dispatch.notifications.setLoaded(false)
-      const notifications = loadNotificationsFromStorage(authStore.username)
-      store.dispatch.notifications.setNotifications(notifications)
-      store.dispatch.notifications.setLoaded(true)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [firstNotificationsRender, notificationsStore.isLoaded])
-
-  const openNotificationsDrawer = () => {
-    store.dispatch.sideDrawer.update({
-      isShown: true,
-      contentType: 'notifications',
-      config: null,
-    })
-  }
 
   // Handle presence modal
   const [showPresenceModal, setShowPresenceModal] = React.useState(false)

@@ -3,86 +3,63 @@
 
 import { createModel } from '@rematch/core'
 import type { RootModel } from '.'
-import { saveNotificationsToStorage } from '../lib/notifications'
+import type {
+  NotificationCategory,
+  NotificationEventTypes,
+  NotificationPreferences,
+} from '../lib/notificationCenter'
+import { createNotificationSync, initialNotificationsState } from '../lib/notificationSync'
+import type { NotificationsState } from '../lib/notificationSync'
+import { showNotificationError } from '../lib/notifications'
+import {
+  getNotificationPreferences,
+  getNotifications,
+  markAllNotificationsRead,
+  removeAllNotifications,
+  removeNotification,
+  saveNotificationPreferences,
+  setNotificationRead,
+} from '../services/notifications'
 
-const NOTIFICATIONS_LIMIT = 20
-
-interface DefaultState {
-  notifications: any[]
-  isLoaded: boolean
-  unreadCount: number
-}
-
-const defaultState: DefaultState = {
-  notifications: [],
-  isLoaded: false,
-  unreadCount: 0,
-}
-
-interface SetNotificationReadPayload {
-  notificationId: string
-  isRead: boolean
-  currentUsername: string
-}
-
-interface AddNotificationPayload {
-  notification: any
-  currentUsername: string
-}
-
-const updateUnreadCount = (state: DefaultState) => {
-  let unreadCount = 0
-
-  state.notifications.forEach((notif) => {
-    if (!notif.isRead) {
-      unreadCount++
-    }
-  })
-  state.unreadCount = unreadCount
+interface SetReadPayload {
+  id: number
+  read: boolean
 }
 
 export const notifications = createModel<RootModel>()({
-  state: defaultState,
+  state: initialNotificationsState,
   reducers: {
-    setNotifications: (state, notifications: any[]) => {
-      state.notifications = notifications
-      updateUnreadCount(state)
-      return state
+    update: (_state, payload: NotificationsState) => {
+      return payload
     },
-    setLoaded: (state, isLoaded: boolean) => {
-      state.isLoaded = isLoaded
-      return state
-    },
-    addNotification: (state: any, payload: AddNotificationPayload) => {
-      // add at first position
-      state.notifications.unshift(payload.notification)
+  },
+  effects: (dispatch) => {
+    const sync = createNotificationSync({
+      api: {
+        getNotifications: (params) => getNotifications(params),
+        setNotificationRead: (id, read) => setNotificationRead(id, read),
+        markAllNotificationsRead: () => markAllNotificationsRead(),
+        removeNotification: (id) => removeNotification(id),
+        removeAllNotifications: () => removeAllNotifications(),
+        getNotificationPreferences: () => getNotificationPreferences(),
+        saveNotificationPreferences: (preferences) => saveNotificationPreferences(preferences),
+      },
+      update: (state) => dispatch.notifications.update(state),
+      onError: (kind, error) => showNotificationError(kind, error),
+    })
 
-      // limit the total number of notifications
-      state.notifications = state.notifications.slice(0, NOTIFICATIONS_LIMIT)
-
-      saveNotificationsToStorage(state.notifications, payload.currentUsername)
-      updateUnreadCount(state)
-      return state
-    },
-    setNotificationRead: (state, payload: SetNotificationReadPayload) => {
-      const notificationFound = state.notifications.find((notification: any) => {
-        return notification.id == payload.notificationId
-      })
-
-      if (notificationFound) {
-        notificationFound.isRead = payload.isRead
-        saveNotificationsToStorage(state.notifications, payload.currentUsername)
-        updateUnreadCount(state)
-      }
-      return state
-    },
-    markAllAsRead: (state, currentUsername) => {
-      state.notifications.forEach((notif) => {
-        notif.isRead = true
-      })
-      saveNotificationsToStorage(state.notifications, currentUsername)
-      updateUnreadCount(state)
-      return state
-    },
+    return {
+      load: () => sync.load(),
+      loadMore: () => sync.loadMore(),
+      setCategory: (category: NotificationCategory) => sync.setCategory(category),
+      setRead: ({ id, read }: SetReadPayload) => sync.setRead(id, read),
+      markAllRead: () => sync.markAllRead(),
+      remove: (id: number) => sync.remove(id),
+      removeAll: () => sync.removeAll(),
+      loadPreferences: () => sync.loadPreferences(),
+      savePreferences: (preferences: NotificationPreferences) => sync.savePreferences(preferences),
+      handleEvent: (event: NotificationEventTypes) => sync.handleEvent(event),
+      reset: () => sync.reset(),
+    }
   },
 })

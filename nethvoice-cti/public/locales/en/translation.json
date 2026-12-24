@@ -679,7 +679,16 @@
     "Missed call": "Missed call",
     "Chat": "Chat",
     "No notifications": "No notifications",
-    "Notifications": "Notifications"
+    "Notifications": "Notifications",
+    "Cannot retrieve notifications": "Cannot retrieve notifications",
+    "Cannot mark notification as read": "Cannot mark notification as read",
+    "Cannot mark notification as unread": "Cannot mark notification as unread",
+    "Cannot mark all notifications as read": "Cannot mark all notifications as read",
+    "Cannot remove notification": "Cannot remove notification",
+    "Cannot remove all notifications": "Cannot remove all notifications",
+    "Cannot save notification preferences": "Cannot save notification preferences",
+    "Network error description": "Network error. Check your connection and try again.",
+    "Unknown error description": "Something went wrong. Try again."
   },
   "Queues": {
     "outcome_JOINEMPTY": "No agents outside the queue",

@@ -35,23 +35,15 @@ export const NotificationsDrawerContent = forwardRef<
   const operatorsStore = useSelector((state: RootState) => state.operators)
 
   const toggleNotificationRead = (notification: any) => {
-    store.dispatch.notifications.setNotificationRead({
-      notificationId: notification.id,
-      isRead: !notification.isRead,
-      currentUsername: authStore.username,
-    })
+    store.dispatch.notifications.setRead({ id: notification.id, read: !notification.read })
   }
 
   const markAsRead = (notification: any) => {
-    store.dispatch.notifications.setNotificationRead({
-      notificationId: notification.id,
-      isRead: true,
-      currentUsername: authStore.username,
-    })
+    store.dispatch.notifications.setRead({ id: notification.id, read: true })
   }
 
   const markAllAsRead = () => {
-    store.dispatch.notifications.markAllAsRead(authStore.username)
+    store.dispatch.notifications.markAllRead()
   }
 
   const openNotification = (notification: any) => {
@@ -205,7 +197,7 @@ export const NotificationsDrawerContent = forwardRef<
           </div>
         </div>
         {/* skeleton */}
-        {!notificationsStore.isLoaded && (
+        {notificationsStore.status === 'loading' && (
           <ul role='list' className='divide-y divide-gray-200 dark:divide-gray-700'>
             {Array.from(Array(9)).map((e, index) => (
               <li key={index} className='py-4 px-5'>
@@ -217,7 +209,7 @@ export const NotificationsDrawerContent = forwardRef<
           </ul>
         )}
         {/* empty state */}
-        {notificationsStore.isLoaded && !notificationsStore.notifications?.length && (
+        {notificationsStore.status === 'ready' && !notificationsStore.items?.length && (
           <EmptyState
             title={t('Notifications.No notifications') || ""}
             icon={
@@ -226,10 +218,10 @@ export const NotificationsDrawerContent = forwardRef<
           />
         )}
         {/* notifications list */}
-        {notificationsStore.isLoaded && !!notificationsStore.notifications?.length && (
+        {notificationsStore.status === 'ready' && !!notificationsStore.items?.length && (
           <>
             <ul role='list' className='divide-y divide-gray-200 dark:divide-gray-700'>
-              {notificationsStore.notifications?.map((notification: any, index: number) => (
+              {notificationsStore.items?.map((notification: any, index: number) => (
                 <li
                   key={index}
                   className={classNames(

@@ -2,26 +2,39 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import axios from 'axios'
-import { getJSONItem, setJSONItem } from './storage'
-import { handleNetworkError } from './utils'
+import { t } from 'i18next'
+import type { NotificationErrorKind } from './notificationSync'
+import { removeItem } from './storage'
+import { handleNetworkError, openToast } from './utils'
 
-/**
- * Used to load user notifications from the local storage entry "notifications-username"
- *
- * @param currentUsername username currently logged in
- */
-export const loadNotificationsFromStorage = (currentUsername: string) => {
-  return getJSONItem(`notifications-${currentUsername}`) || []
+const LEGACY_STORAGE_PREFIX = 'notifications-'
+
+const ERROR_TITLES: Record<NotificationErrorKind, string> = {
+  list: 'Notifications.Cannot retrieve notifications',
+  read: 'Notifications.Cannot mark notification as read',
+  unread: 'Notifications.Cannot mark notification as unread',
+  readAll: 'Notifications.Cannot mark all notifications as read',
+  remove: 'Notifications.Cannot remove notification',
+  removeAll: 'Notifications.Cannot remove all notifications',
+  preferences: 'Notifications.Cannot save notification preferences',
 }
 
-/**
- * Used to add an notification item inside a local storage entry "notifications-username"
- *
- * @param notification a JSON object
- * @param currentUsername username currently logged in
- */
-export const saveNotificationsToStorage = (notifications: any[], currentUsername: string) => {
-  setJSONItem(`notifications-${currentUsername}`, notifications)
+export const showNotificationError = (kind: NotificationErrorKind, error: unknown) => {
+  const isNetworkError = axios.isAxiosError(error) && !error.response
+  openToast(
+    'error',
+    isNetworkError
+      ? t('Notifications.Network error description')
+      : t('Notifications.Unknown error description'),
+    t(ERROR_TITLES[kind]),
+    5000,
+  )
+}
+
+export const removeLegacyNotifications = () => {
+  Object.keys(localStorage)
+    .filter((key) => key.startsWith(LEGACY_STORAGE_PREFIX))
+    .forEach(removeItem)
 }
 
 export async function setNotificationSettings(settings: Record<string, any>) {
