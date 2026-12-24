@@ -66,6 +66,7 @@ func queryTranscripts(ctx context.Context, createdSince time.Time, window time.D
 		FROM transcripts
 		WHERE id > COALESCE((SELECT id FROM transcripts WHERE created_at < now() - interval '24 hours' ORDER BY id DESC LIMIT 1), 0)
 		AND state = 'done' AND deleted_at IS NULL
+		AND (btrim(src_number) <> '' OR btrim(dst_number) <> '')
 		AND created_at >= GREATEST(now() - interval '24 hours', to_timestamp($1::bigint))
 		AND updated_at >= now() - make_interval(secs => $2::bigint)
 		AND (btrim(summary) <> '' OR btrim(cleaned_transcription) <> '' OR btrim(raw_transcription) <> '')
@@ -87,6 +88,9 @@ func queryTranscripts(ctx context.Context, createdSince time.Time, window time.D
 }
 
 func HandleTranscript(ctx context.Context, tr Transcript, recovered bool) error {
+	if tr.SrcNumber == "" && tr.DstNumber == "" {
+		return nil
+	}
 	check := participantCheck.Load()
 	if check == nil {
 		if !missingCheckLogged.Swap(true) {

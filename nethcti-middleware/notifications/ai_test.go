@@ -107,6 +107,36 @@ func TestTranscriptNotifiesOnlyParticipantsWithCapability(t *testing.T) {
 	assert.True(t, r.all()[0].Alert)
 }
 
+func TestVoicemailTranscriptionIsNotASummary(t *testing.T) {
+	voicemail := func(row cdr) cdr {
+		return with(row, func(r *cdr) { r.LastApp = "VoiceMail" })
+	}
+	for name, rows := range map[string][]cdr{
+		"outside caller": {
+			leg("09:59:00", 20, 0, "NO ANSWER", caller, "202", "PJSIP/202-00000002"),
+			voicemail(leg("09:59:20", 30, 30, "ANSWERED", caller, "202", "")),
+		},
+		"colleague who left the message": {
+			leg("09:59:00", 20, 0, "NO ANSWER", "200", "202", "PJSIP/202-00000002"),
+			voicemail(leg("09:59:20", 30, 30, "ANSWERED", "200", "202", "")),
+		},
+		"colleague who answered earlier": {
+			leg("09:58:00", 40, 30, "ANSWERED", caller, "206", "PJSIP/206-00000001"),
+			voicemail(leg("09:59:20", 30, 30, "ANSWERED", caller, "202", "")),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, checked := setupTranscripts(t, "200", "202", "206")
+			insertCDR(t, rows...)
+			left := transcript("", "", true)
+			left.LinkedID = ""
+			handle(t, left)
+			assert.Empty(t, r.actions())
+			assert.Empty(t, *checked)
+		})
+	}
+}
+
 func TestTranscriptCounterpart(t *testing.T) {
 	for name, tc := range map[string]struct {
 		src, dst, username, number, name string
