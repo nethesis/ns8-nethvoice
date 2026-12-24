@@ -6,6 +6,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -24,6 +25,7 @@ import (
 	"github.com/nethesis/nethcti-middleware/methods"
 	"github.com/nethesis/nethcti-middleware/middleware"
 	"github.com/nethesis/nethcti-middleware/mqtt"
+	"github.com/nethesis/nethcti-middleware/notifications"
 	"github.com/nethesis/nethcti-middleware/socket"
 	"github.com/nethesis/nethcti-middleware/store"
 	"github.com/nethesis/nethcti-middleware/summary"
@@ -86,12 +88,21 @@ func main() {
 		socket.BroadcastSummaryMessage(msg)
 	})
 
+	notifications.SetPublisher(socket.BroadcastNotification)
+	notifications.SetParticipantCheck(methods.UserTookPartInCall)
+	go notifications.Start(context.Background())
+
 	// Create router
 	router := createRouter()
 
 	// Create cron to run daily
 	c := cron.New()
 	c.AddFunc("@daily", methods.DeleteExpiredTokens)
+	c.AddFunc("@daily", func() {
+		if err := notifications.DeleteExpired(context.Background()); err != nil {
+			logs.Log("[ERROR][NOTIFICATIONS] cannot delete the expired notifications: " + err.Error())
+		}
+	})
 	c.Start()
 
 	// Run server
@@ -176,6 +187,8 @@ func createRouter() *gin.Engine {
 	router.GET("/admin/2fa/:username", middleware.RequireSuperAdmin(), methods.AdminGet2FAStatus)
 	router.DELETE("/admin/2fa/:username", middleware.RequireSuperAdmin(), methods.AdminDisable2FA)
 
+	router.POST("/admin/notifications/events", middleware.RequireSuperAdmin(), middleware.BodyLimit(32<<10), methods.AdminNotificationEvent)
+
 	// Define api group
 	api := router.Group("")
 
@@ -256,6 +269,14 @@ func createRouter() *gin.Engine {
 
 		// Voicemail
 		api.GET("/voicemail/list/:id", methods.ListVoicemailByID)
+
+		api.GET("/notifications", methods.ListNotifications)
+		api.PATCH("/notifications/:id", middleware.BodyLimit(1<<10), methods.UpdateNotification)
+		api.POST("/notifications/read-all", methods.ReadAllNotifications)
+		api.DELETE("/notifications", methods.ClearNotifications)
+		api.DELETE("/notifications/:id", methods.DeleteNotification)
+		api.GET("/notifications/preferences", methods.GetNotificationPreferences)
+		api.PUT("/notifications/preferences", middleware.BodyLimit(32<<10), methods.UpdateNotificationPreferences)
 
 		// NethLink heartbeat
 		api.POST("/user/nethlink", methods.NethlinkHeartbeat)
