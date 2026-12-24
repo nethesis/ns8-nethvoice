@@ -201,6 +201,44 @@ func TestProxyLoginOfAnotherUserDropsPendingNotifications(t *testing.T) {
 	requireSilence(t, client)
 }
 
+func TestLoginAfterTheEndOfTheConnectionIsRefused(t *testing.T) {
+	useTestConnManager(t)
+	server, serverConns := newWSTestServer(t)
+	_, serverConn := dialWS(t, server, serverConns)
+	writer := newConnWriter(serverConn)
+	nethlink := func() *UserConnection {
+		return &UserConnection{Username: "alice", Audience: audienceNethlink, writer: writer}
+	}
+	connManager.AddConnection(serverConn, nethlink())
+	require.Len(t, connManager.GetAllConnections(), 1)
+
+	writer.shutdown()
+	connManager.RemoveConnection(serverConn)
+	connManager.AddConnection(serverConn, nethlink())
+
+	require.Empty(t, connManager.GetAllConnections())
+	_, nethlinkConnected := connManager.connectionsOfUser("alice")
+	require.False(t, nethlinkConnected)
+}
+
+func TestProxyShutsTheWriterBeforeRemovingTheConnection(t *testing.T) {
+	useTestConnManager(t)
+	proxy := newTestProxy(t, nil, "alice")
+	client, _ := proxy.connect(t)
+	proxy.login(t, client, "alice")
+	user, exists := connManager.GetConnection(onlyServerConn(t, "alice"))
+	require.True(t, exists)
+
+	connManager.mutex.RLock()
+	unlock := sync.OnceFunc(connManager.mutex.RUnlock)
+	defer unlock()
+	require.NoError(t, client.Close())
+	require.Eventually(t, user.writer.closed, 3*time.Second, 10*time.Millisecond)
+
+	unlock()
+	require.Eventually(t, func() bool { return len(connManager.GetAllConnections()) == 0 }, 3*time.Second, 10*time.Millisecond)
+}
+
 type safeBuffer struct {
 	mutex sync.Mutex
 	text  strings.Builder

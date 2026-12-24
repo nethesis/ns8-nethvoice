@@ -48,6 +48,12 @@ func (w *connWriter) shutdown() bool {
 	return wasOpen
 }
 
+func (w *connWriter) closed() bool {
+	w.outbox.mutex.Lock()
+	defer w.outbox.mutex.Unlock()
+	return w.outbox.closed
+}
+
 func connectionClosed(err error) bool {
 	return errors.Is(err, net.ErrClosed) ||
 		errors.Is(err, websocket.ErrCloseSent) ||

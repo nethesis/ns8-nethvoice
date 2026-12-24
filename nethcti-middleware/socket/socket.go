@@ -50,8 +50,8 @@ func WsProxyHandler(c *gin.Context) {
 	}
 	defer clientConn.Close()
 	writer := newConnWriter(clientConn)
-	defer writer.shutdown()
 	defer connManager.RemoveConnection(clientConn)
+	defer writer.shutdown()
 
 	// Connect to backend
 	backendURL := url.URL{

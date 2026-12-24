@@ -51,6 +51,9 @@ func (cm *ConnectionManager) AddConnection(conn *websocket.Conn, user *UserConne
 			user.writer = newConnWriter(conn)
 		}
 	}
+	if user.writer.closed() {
+		return
+	}
 	username := user.Username
 	user.writer.username.Store(&username)
 	cm.connections[conn] = user
