@@ -6,9 +6,11 @@
 package methods
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -23,6 +25,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/nethesis/nethcti-middleware/logs"
 	"github.com/nethesis/nethcti-middleware/notifications"
 	"github.com/nethesis/nethcti-middleware/store"
 )
@@ -180,7 +183,7 @@ func TestNotificationUpdate(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, serveNotifications("bob", "PATCH", "/notifications/7", `{"read":true}`).Code)
 	assert.Equal(t, http.StatusBadRequest, serveNotifications("alice", "PATCH", "/notifications/abc", `{"read":true}`).Code)
-	for _, body := range []string{``, `{}`, `null`, `{"read":"yes"}`} {
+	for _, body := range []string{``, `{}`, `null`, `{"read":"yes"}`, `{"read":true} trailing`, `{"read":true}{}`} {
 		assert.Equal(t, http.StatusBadRequest, serveNotifications("alice", "PATCH", "/notifications/7", body).Code, body)
 	}
 	assert.Len(t, reads, 2)
@@ -189,30 +192,46 @@ func TestNotificationUpdate(t *testing.T) {
 
 func TestNotificationDelete(t *testing.T) {
 	dismissed := []int64{}
-	swap(t, &setNotificationReadFunc, func(_ context.Context, username string, id int64, _ bool) (notifications.Notification, error) {
+	var failure error
+	swap(t, &getNotificationFunc, func(_ context.Context, username string, id int64) (notifications.Notification, error) {
 		if username != "alice" || id != 7 {
 			return notifications.Notification{}, notifications.ErrNotFound
 		}
-		return notifications.Notification{ID: id, Type: notifications.TypeMissedCall, Read: true}, nil
+		return notifications.Notification{ID: id, Type: notifications.TypeMissedCall}, nil
+	})
+	swap(t, &setNotificationReadFunc, func(context.Context, string, int64, bool) (notifications.Notification, error) {
+		t.Error("removing a notification changed its read state")
+		return notifications.Notification{}, nil
 	})
 	swap(t, &dismissNotificationFunc, func(_ context.Context, _ string, id int64) error {
-		dismissed = append(dismissed, id)
-		return nil
+		if failure == nil {
+			dismissed = append(dismissed, id)
+		}
+		return failure
 	})
-	events := capturePublished(t)
+	var removed []notifications.Notification
+	swap(t, &publishNotificationFunc, func(_ context.Context, username string, action notifications.Action, n *notifications.Notification, alert bool) {
+		assert.Equal(t, "alice", username)
+		assert.Equal(t, notifications.ActionRemoved, action)
+		assert.False(t, alert)
+		removed = append(removed, *n)
+	})
 
 	w := serveNotifications("alice", "DELETE", "/notifications/7", "")
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.JSONEq(t, `{"code":200,"message":"success","data":null}`, w.Body.String())
-	assert.Equal(t, []published{{"alice", notifications.ActionRemoved, 7, false}}, *events)
+	assert.Equal(t, []notifications.Notification{{ID: 7, Type: notifications.TypeMissedCall}}, removed)
 
 	other := serveNotifications("bob", "DELETE", "/notifications/7", "")
 	missing := serveNotifications("alice", "DELETE", "/notifications/8", "")
 	assert.Equal(t, http.StatusNotFound, other.Code)
 	assert.Equal(t, other.Body.String(), missing.Body.String())
 	assert.Equal(t, http.StatusBadRequest, serveNotifications("alice", "DELETE", "/notifications/abc", "").Code)
+
+	failure = errors.New("database is read only")
+	assert.Equal(t, http.StatusInternalServerError, serveNotifications("alice", "DELETE", "/notifications/7", "").Code)
 	assert.Equal(t, []int64{7}, dismissed)
-	assert.Len(t, *events, 1)
+	assert.Len(t, removed, 1)
 }
 
 func TestNotificationBulkChanges(t *testing.T) {
@@ -249,6 +268,11 @@ func TestNotificationPreferences(t *testing.T) {
 		`{"types":{"fax":{"enabled":true,"alert":true}}}`,
 		`{"quiet_hours":{"enabled":true,"start":"25:00","end":"07:00"}}`,
 		`{"quiet_hours":{"enabled":true}}`,
+		`{"hide_details":true} trailing`,
+		`{"hide_details":true}{}`,
+		`{"types":{"voicemail":null}}`,
+		`{"types":{"voicemail":true}}`,
+		`{"types":{"fax":null}}`,
 	} {
 		assert.Equal(t, http.StatusBadRequest, serveNotifications("alice", "PUT", "/notifications/preferences", body).Code, body)
 	}
@@ -272,6 +296,35 @@ func TestNotificationPreferences(t *testing.T) {
 	assert.Equal(t, expected, response.Data)
 }
 
+func TestNotificationPartialTypePreferencesKeepTheDefaults(t *testing.T) {
+	var saved notifications.Preferences
+	swap(t, &saveNotificationPreferencesFunc, func(_ context.Context, _ string, p notifications.Preferences) error {
+		saved = p
+		return nil
+	})
+	swap(t, &getNotificationPreferencesFunc, func(context.Context, string) (notifications.Preferences, error) {
+		return saved, nil
+	})
+
+	for body, expected := range map[string]map[notifications.Type]notifications.TypePreference{
+		`{"types":{"voicemail":{"alert":false}}}`: {
+			notifications.TypeVoicemail: {Enabled: true}},
+		`{"types":{"voicemail":{"enabled":false}}}`: {
+			notifications.TypeVoicemail: {Alert: true}},
+		`{"types":{"transcription_ready":{"enabled":true},"missed_call":{}}}`: {
+			notifications.TypeTranscriptionReady: {Enabled: true, Alert: true}},
+		`{"types":null}`: {},
+	} {
+		w := serveNotifications("alice", "PUT", "/notifications/preferences", body)
+		require.Equal(t, http.StatusOK, w.Code, body)
+		preferences := notifications.DefaultPreferences()
+		for notificationType, preference := range expected {
+			preferences.Types[notificationType] = preference
+		}
+		assert.Equal(t, preferences, saved, body)
+	}
+}
+
 func TestNotificationEventsAreValidated(t *testing.T) {
 	swap(t, &enqueueCDRFunc, func(string) { t.Error("cdr event accepted") })
 	swap(t, &handleVoicemailNewFunc, func(context.Context, notifications.VoicemailMessage) error {
@@ -290,7 +343,12 @@ func TestNotificationEventsAreValidated(t *testing.T) {
 		`{"event":"voicemail_new","mailbox":"201"}`,
 		`{"event":"voicemail_new","mailbox":"201","id":0}`,
 		`{"event":"voicemail_new","mailbox":"201","id":"1"}`,
-		`{"event":"voicemail_new","mailbox":"201","id":1,"duration":-1}`,
+		`{"event":"voicemail_new","mailbox":"201","id":1,"duration":-1,"origtime":1700000000}`,
+		`{"event":"voicemail_new","mailbox":"201","id":1}`,
+		`{"event":"voicemail_new","mailbox":"201","id":1,"origtime":0}`,
+		`{"event":"voicemail_new","mailbox":"201","id":1,"origtime":-5}`,
+		`{"event":"cdr","uniqueid":"1.1"} trailing`,
+		`{"event":"cdr","uniqueid":"1.1"}{}`,
 		`{"event":"voicemail_update","new_count":0}`,
 		`{"event":"voicemail_update","mailbox":"201"}`,
 		`{"event":"voicemail_update","mailbox":"201","new_count":-1}`,
@@ -308,6 +366,29 @@ func TestNotificationEventCDRIsQueued(t *testing.T) {
 	assert.Equal(t, http.StatusAccepted, w.Code)
 	assert.JSONEq(t, `{"code":202,"message":"accepted","data":null}`, w.Body.String())
 	assert.Equal(t, []string{"1.1"}, queued)
+}
+
+func TestNotificationVoicemailEventWithoutUsersIsLogged(t *testing.T) {
+	dir := t.TempDir()
+	profiles := filepath.Join(dir, "profiles.json")
+	users := filepath.Join(dir, "users.json")
+	require.NoError(t, os.WriteFile(profiles, []byte(`{"1":{"id":"1","name":"Base","macro_permissions":{}}}`), 0600))
+	require.NoError(t, os.WriteFile(users, []byte(`{}`), 0600))
+	require.NoError(t, store.InitProfiles(profiles, users))
+	var output bytes.Buffer
+	swap(t, &logs.Logs, log.New(&output, "", 0))
+	processed := make(chan string, 1)
+	swap(t, &handleVoicemailUpdateFunc, func(_ context.Context, mailbox string, _ int) error {
+		processed <- mailbox
+		return nil
+	})
+
+	w := serveNotifications("", "POST", "/admin/notifications/events", `{"event":"voicemail_update","mailbox":"201","new_count":0}`)
+
+	assert.Equal(t, http.StatusAccepted, w.Code)
+	receive(t, processed)
+	assert.Contains(t, output.String(), "[WARNING][NOTIFICATIONS] users not loaded")
+	assert.NotContains(t, output.String(), "201")
 }
 
 func receive[T any](t *testing.T, values <-chan T) T {

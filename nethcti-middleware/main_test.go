@@ -1547,3 +1547,36 @@ func TestNotificationLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, remaining)
 }
+
+func TestNotificationEventsAreNotRateLimited(t *testing.T) {
+	average, burst := configuration.Config.GlobalRateLimitAverage, configuration.Config.GlobalRateLimitBurst
+	t.Cleanup(func() {
+		configuration.Config.GlobalRateLimitAverage, configuration.Config.GlobalRateLimitBurst = average, burst
+	})
+	configuration.Config.GlobalRateLimitAverage, configuration.Config.GlobalRateLimitBurst = 1, 2
+	configuration.Config.SuperAdminToken = "test-super-admin-token"
+	configuration.Config.SuperAdminAllowedIPs = []string{"127.0.0.1"}
+	router := createRouter()
+	serve := func(path, token, body string) int {
+		req := httptest.NewRequest("POST", path, strings.NewReader(body))
+		req.RemoteAddr = "127.0.0.1:40000"
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w.Code
+	}
+
+	for range 10 {
+		require.Equal(t, http.StatusAccepted, serve("/admin/notifications/events", "test-super-admin-token", `{"event":"cdr","uniqueid":"1.1"}`))
+	}
+	assert.Equal(t, http.StatusUnauthorized, serve("/admin/notifications/events", "wrong", `{}`))
+	large := `{"event":"cdr","uniqueid":"` + strings.Repeat("1", 64<<10) + `"}`
+	assert.Equal(t, http.StatusBadRequest, serve("/admin/notifications/events", "test-super-admin-token", large))
+
+	var codes []int
+	for range 3 {
+		codes = append(codes, serve("/admin/reload/profiles", "wrong", ""))
+	}
+	assert.Equal(t, []int{http.StatusUnauthorized, http.StatusUnauthorized, http.StatusTooManyRequests}, codes)
+}

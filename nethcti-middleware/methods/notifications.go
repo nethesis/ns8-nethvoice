@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -31,6 +32,7 @@ const (
 
 var (
 	listNotificationsFunc           = notifications.List
+	getNotificationFunc             = notifications.Get
 	setNotificationReadFunc         = notifications.SetRead
 	markAllNotificationsReadFunc    = notifications.MarkAllRead
 	dismissNotificationFunc         = notifications.Dismiss
@@ -95,7 +97,7 @@ func UpdateNotification(c *gin.Context) {
 	var request struct {
 		Read *bool `json:"read"`
 	}
-	if err := c.ShouldBindJSON(&request); err != nil || request.Read == nil {
+	if err := decodeNotificationBody(c, &request); err != nil || request.Read == nil {
 		respondNotification(c, http.StatusBadRequest, "read is required", nil)
 		return
 	}
@@ -121,7 +123,7 @@ func DeleteNotification(c *gin.Context) {
 	if !ok {
 		return
 	}
-	n, err := setNotificationReadFunc(c.Request.Context(), username, id, true)
+	n, err := getNotificationFunc(c.Request.Context(), username, id)
 	if err == nil {
 		err = dismissNotificationFunc(c.Request.Context(), username, id)
 	}
@@ -147,17 +149,26 @@ func UpdateNotificationPreferences(c *gin.Context) {
 		return
 	}
 	defaults := notifications.DefaultPreferences()
-	preferences := &defaults
-	if err := json.NewDecoder(c.Request.Body).Decode(&preferences); err != nil || preferences == nil {
+	request := &struct {
+		*notifications.Preferences
+		Types map[notifications.Type]json.RawMessage `json:"types"`
+	}{Preferences: &defaults}
+	if err := decodeNotificationBody(c, &request); err != nil || request == nil {
 		respondNotification(c, http.StatusBadRequest, "invalid preferences", nil)
 		return
 	}
-	known := notifications.DefaultPreferences().Types
-	for t := range preferences.Types {
-		if _, ok := known[t]; !ok {
+	preferences := request.Preferences
+	for t, value := range request.Types {
+		preference, known := preferences.Types[t]
+		if !known {
 			respondNotification(c, http.StatusBadRequest, "unknown notification type", nil)
 			return
 		}
+		if string(value) == "null" || json.Unmarshal(value, &preference) != nil {
+			respondNotification(c, http.StatusBadRequest, "invalid preferences", nil)
+			return
+		}
+		preferences.Types[t] = preference
 	}
 	if err := preferences.Validate(); err != nil {
 		respondNotification(c, http.StatusBadRequest, err.Error(), nil)
@@ -172,14 +183,14 @@ func UpdateNotificationPreferences(c *gin.Context) {
 
 func AdminNotificationEvent(c *gin.Context) {
 	var event notificationEvent
-	if err := c.ShouldBindJSON(&event); err != nil {
+	if err := decodeNotificationBody(c, &event); err != nil {
 		respondNotification(c, http.StatusBadRequest, "invalid event", nil)
 		return
 	}
 	switch {
 	case event.Event == "cdr" && event.UniqueID != "":
 		enqueueCDRFunc(event.UniqueID)
-	case event.Event == "voicemail_new" && event.Mailbox != "" && event.ID > 0 && event.Duration >= 0:
+	case event.Event == "voicemail_new" && event.Mailbox != "" && event.ID > 0 && event.Duration >= 0 && event.OrigTime > 0:
 		handle := handleVoicemailNewFunc
 		message := notifications.VoicemailMessage{
 			Mailbox: event.Mailbox, ID: event.ID, CallerID: event.CallerID, Duration: event.Duration, OrigTime: event.OrigTime,
@@ -196,6 +207,9 @@ func AdminNotificationEvent(c *gin.Context) {
 }
 
 func queueVoicemailEvent(name string, handle func(ctx context.Context) error) {
+	if !store.UsersLoaded() {
+		logs.Log(fmt.Sprintf("[WARNING][NOTIFICATIONS] users not loaded, a %s event cannot be notified", name))
+	}
 	startVoicemailWorker.Do(func() {
 		go func() {
 			for run := range voicemailEvents {
@@ -228,20 +242,15 @@ func notificationUser(c *gin.Context) (string, bool) {
 		respondNotification(c, http.StatusUnauthorized, "unauthorized", nil)
 		return "", false
 	}
-	return configuredUsername(username), true
+	return store.CanonicalUsername(username), true
 }
 
-func configuredUsername(username string) string {
-	_, numbers, err := store.GetUserDisplayInfo(username)
+func decodeNotificationBody(c *gin.Context, target any) error {
+	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		return username
+		return err
 	}
-	for _, candidate := range store.UsersByNumbers(numbers) {
-		if strings.EqualFold(candidate, username) {
-			return candidate
-		}
-	}
-	return username
+	return json.Unmarshal(body, target)
 }
 
 func notificationTarget(c *gin.Context) (string, int64, bool) {

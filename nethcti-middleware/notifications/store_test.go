@@ -435,3 +435,19 @@ func TestFindByNumberWithinTheWindow(t *testing.T) {
 	assert.True(t, received(notifications.TypeMissedCall))
 	assert.False(t, received(notifications.TypeVoicemail))
 }
+
+func TestGetReturnsOnlyTheUsersListedNotification(t *testing.T) {
+	reset(t)
+	first := create(t, newNotification("mario", notifications.TypeMissedCall, "1.1", time.Now()))
+
+	found, err := notifications.Get(ctx, "mario", first.ID)
+	require.NoError(t, err)
+	assert.Equal(t, first, found)
+
+	_, err = notifications.Get(ctx, "anna", first.ID)
+	assert.ErrorIs(t, err, notifications.ErrNotFound)
+
+	require.NoError(t, notifications.Dismiss(ctx, "mario", first.ID))
+	_, err = notifications.Get(ctx, "mario", first.ID)
+	assert.ErrorIs(t, err, notifications.ErrNotFound)
+}

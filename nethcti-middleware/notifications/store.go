@@ -191,6 +191,14 @@ func UnreadCount(ctx context.Context, username string) (int, error) {
 	return count, err
 }
 
+func Get(ctx context.Context, username string, id int64) (Notification, error) {
+	conn, err := database()
+	if err != nil {
+		return Notification{}, err
+	}
+	return queryOne(ctx, conn, "id = ? AND username = ?", id, username)
+}
+
 func SetRead(ctx context.Context, username string, id int64, read bool) (Notification, error) {
 	query := "UPDATE notifications SET read_at = NULL WHERE id = ? AND username = ? AND dismissed_at IS NULL"
 	args := []any{id, username}
@@ -201,11 +209,7 @@ func SetRead(ctx context.Context, username string, id int64, read bool) (Notific
 	if _, err := exec(ctx, query, args...); err != nil {
 		return Notification{}, err
 	}
-	conn, err := database()
-	if err != nil {
-		return Notification{}, err
-	}
-	return queryOne(ctx, conn, "id = ? AND username = ?", id, username)
+	return Get(ctx, username, id)
 }
 
 func MarkAllRead(ctx context.Context, username string) error {

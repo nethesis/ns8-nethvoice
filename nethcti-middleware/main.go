@@ -169,6 +169,8 @@ func createRouter() *gin.Engine {
 		router.SetTrustedProxies([]string{configuration.Config.TrustedProxy})
 	}
 
+	router.POST("/admin/notifications/events", middleware.RequireSuperAdmin(), middleware.BodyLimit(32<<10), methods.AdminNotificationEvent)
+
 	// Generous global per-IP rate limit as a coarse safety net across all
 	// routes. Set NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_AVERAGE=0 to disable.
 	if configuration.Config.GlobalRateLimitAverage > 0 {
@@ -186,8 +188,6 @@ func createRouter() *gin.Engine {
 	router.DELETE("/admin/tokens/persistent/:username/:audience", middleware.RequireSuperAdmin(), methods.AdminRemovePersistentToken)
 	router.GET("/admin/2fa/:username", middleware.RequireSuperAdmin(), methods.AdminGet2FAStatus)
 	router.DELETE("/admin/2fa/:username", middleware.RequireSuperAdmin(), methods.AdminDisable2FA)
-
-	router.POST("/admin/notifications/events", middleware.RequireSuperAdmin(), middleware.BodyLimit(32<<10), methods.AdminNotificationEvent)
 
 	// Define api group
 	api := router.Group("")

@@ -205,7 +205,7 @@ components:
               type: string
               description: uniqueid of the call record just written
         - type: object
-          required: [event, mailbox, id]
+          required: [event, mailbox, id, origtime]
           properties:
             event:
               type: string
@@ -224,6 +224,7 @@ components:
             origtime:
               type: integer
               format: int64
+              minimum: 1
               description: Unix time of the message, older messages are ignored
         - type: object
           required: [event, mailbox, new_count]

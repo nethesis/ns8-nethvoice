@@ -164,6 +164,16 @@ func UserExists(username string) bool {
 	return ok
 }
 
+func CanonicalUsername(username string) string {
+	profileMutex.RLock()
+	defer profileMutex.RUnlock()
+
+	if user, ok := users[strings.ToLower(username)]; ok {
+		return user.Username
+	}
+	return username
+}
+
 func UsersLoaded() bool {
 	profileMutex.RLock()
 	defer profileMutex.RUnlock()

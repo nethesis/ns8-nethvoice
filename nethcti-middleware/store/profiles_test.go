@@ -11,6 +11,9 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func writeTempFile(t *testing.T, name, content string) string {
@@ -484,4 +487,18 @@ func TestLookupsFollowReload(t *testing.T) {
 	if got := UsersByNumbers([]string{"201"}); len(got) != 0 {
 		t.Fatalf("expected no number owners after reload, got %v", got)
 	}
+}
+
+func TestCanonicalUsername(t *testing.T) {
+	dir := t.TempDir()
+	profFile := filepath.Join(dir, "profiles.json")
+	usersFile := filepath.Join(dir, "users.json")
+	require.NoError(t, os.WriteFile(profFile, []byte(`{"1":{"id":"1","name":"Base","macro_permissions":{}}}`), 0600))
+	require.NoError(t, os.WriteFile(usersFile, []byte(`{"Mario.Rossi":{"profile_id":"1"}}`), 0600))
+	require.NoError(t, InitProfiles(profFile, usersFile))
+
+	for _, typed := range []string{"mario.rossi", "MARIO.ROSSI", "Mario.Rossi"} {
+		assert.Equal(t, "Mario.Rossi", CanonicalUsername(typed), typed)
+	}
+	assert.Equal(t, "Unknown", CanonicalUsername("Unknown"))
 }
