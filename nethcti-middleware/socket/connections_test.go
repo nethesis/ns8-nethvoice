@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/nethesis/nethcti-middleware/mqtt"
+	"github.com/stretchr/testify/require"
 )
 
 // newWSTestServer starts a server that upgrades every request and hands the
@@ -156,4 +159,76 @@ func readSocketIOEvent(t *testing.T, conn *websocket.Conn) (string, map[string]s
 	}
 
 	return eventName, body
+}
+
+func TestTranscriptionReachesOnlyTheParties(t *testing.T) {
+	message := mqtt.TranscriptionMessage{
+		SpeakerName: "Anna Bianchi", SpeakerNumber: "200", SpeakerCounterpartName: "Mario Rossi", SpeakerCounterpartNumber: "202",
+	}
+	fields := map[string]interface{}{
+		"speaker_name": "Anna Bianchi", "speaker_number": "200", "speaker_counterpart_name": "Mario Rossi", "speaker_counterpart_number": "202",
+	}
+	encoded, err := json.Marshal(fields)
+	require.NoError(t, err)
+
+	server, serverConns := newWSTestServer(t)
+	for shape, data := range map[string]interface{}{"message": message, "fields": fields, "text": string(encoded)} {
+		for name, tc := range map[string]struct {
+			user *UserConnection
+			want bool
+		}{
+			"speaker name":       {&UserConnection{DisplayName: "Anna Bianchi", TranscriptionEnabled: true}, true},
+			"speaker number":     {&UserConnection{PhoneNumbers: []string{"91200", "200"}, TranscriptionEnabled: true}, true},
+			"counterpart name":   {&UserConnection{DisplayName: "Mario Rossi", TranscriptionEnabled: true}, true},
+			"counterpart number": {&UserConnection{PhoneNumbers: []string{"202"}, TranscriptionEnabled: true}, true},
+			"someone else":       {&UserConnection{DisplayName: "Sara Neri", PhoneNumbers: []string{"205"}, TranscriptionEnabled: true}, false},
+			"not enabled":        {&UserConnection{DisplayName: "Anna Bianchi", PhoneNumbers: []string{"200"}}, false},
+		} {
+			t.Run(shape+" "+name, func(t *testing.T) {
+				useTestConnManager(t)
+				client, serverConn := dialWS(t, server, serverConns)
+				connManager.AddConnection(serverConn, tc.user)
+				connManager.BroadcastMQTTMessage("satellite/transcription", data)
+				if tc.want {
+					require.Contains(t, readRaw(t, client), "satellite/transcription")
+				} else {
+					requireSilence(t, client)
+				}
+			})
+		}
+	}
+}
+
+func TestBroadcastsDoNotBlockLogins(t *testing.T) {
+	manager := &ConnectionManager{connections: map[*websocket.Conn]*UserConnection{}}
+	for range 50 {
+		manager.AddConnection(&websocket.Conn{}, &UserConnection{Username: "alice", DisplayName: "Alice", TranscriptionEnabled: true})
+	}
+	message := mqtt.TranscriptionMessage{SpeakerName: "Bob", SpeakerNumber: "201"}
+
+	var running sync.WaitGroup
+	for range 4 {
+		running.Go(func() {
+			for range 5000 {
+				manager.BroadcastMQTTMessage("satellite/transcription", message)
+			}
+		})
+		running.Go(func() {
+			for range 5000 {
+				conn := &websocket.Conn{}
+				manager.AddConnection(conn, &UserConnection{Username: "bob"})
+				manager.RemoveConnection(conn)
+			}
+		})
+	}
+	finished := make(chan struct{})
+	go func() {
+		running.Wait()
+		close(finished)
+	}()
+	select {
+	case <-finished:
+	case <-time.After(20 * time.Second):
+		t.Fatal("broadcasts, logins and disconnections are blocked")
+	}
 }

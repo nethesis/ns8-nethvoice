@@ -83,12 +83,7 @@ func (cm *ConnectionManager) GetAllConnections() map[*websocket.Conn]*UserConnec
 }
 
 // IsAuthorizedForTranscription checks if a user is authorized to receive a transcription
-func (cm *ConnectionManager) IsAuthorizedForTranscription(conn *websocket.Conn, speakerName, speakerNumber, counterpartName, counterpartNumber string) bool {
-	user, exists := cm.GetConnection(conn)
-	if !exists {
-		return false
-	}
-
+func (user *UserConnection) IsAuthorizedForTranscription(speakerName, speakerNumber, counterpartName, counterpartNumber string) bool {
 	// Check if the user matches the speaker
 	if user.DisplayName == speakerName {
 		return true
@@ -119,7 +114,7 @@ func (cm *ConnectionManager) BroadcastMQTTMessage(messageType string, data inter
 	cm.mutex.RLock()
 	defer cm.mutex.RUnlock()
 
-	for conn, user := range cm.connections {
+	for _, user := range cm.connections {
 		// Check authorization for transcription messages
 		if messageType == "satellite/transcription" {
 			// Skip if transcription is not enabled for this user
@@ -137,7 +132,7 @@ func (cm *ConnectionManager) BroadcastMQTTMessage(messageType string, data inter
 				// Apply authorization - check if user is involved in the conversation
 				if speakerName != "" || speakerNumber != "" || counterpartName != "" || counterpartNumber != "" {
 					// Skip if user is not authorized for this transcription
-					if !cm.IsAuthorizedForTranscription(conn, speakerName, speakerNumber, counterpartName, counterpartNumber) {
+					if !user.IsAuthorizedForTranscription(speakerName, speakerNumber, counterpartName, counterpartNumber) {
 						continue
 					}
 				}
@@ -150,7 +145,7 @@ func (cm *ConnectionManager) BroadcastMQTTMessage(messageType string, data inter
 				// Only apply authorization if we have conversation info
 				if speakerNameOk || speakerNumberOk || counterpartNameOk || counterpartNumberOk {
 					// Skip if user is not authorized for this transcription
-					if !cm.IsAuthorizedForTranscription(conn, speakerName, speakerNumber, counterpartName, counterpartNumber) {
+					if !user.IsAuthorizedForTranscription(speakerName, speakerNumber, counterpartName, counterpartNumber) {
 						continue
 					}
 				}
@@ -166,7 +161,7 @@ func (cm *ConnectionManager) BroadcastMQTTMessage(messageType string, data inter
 					// Only apply authorization if we have conversation info
 					if speakerNameOk || speakerNumberOk || counterpartNameOk || counterpartNumberOk {
 						// Skip if user is not authorized for this transcription
-						if !cm.IsAuthorizedForTranscription(conn, speakerName, speakerNumber, counterpartName, counterpartNumber) {
+						if !user.IsAuthorizedForTranscription(speakerName, speakerNumber, counterpartName, counterpartNumber) {
 							continue
 						}
 					}
