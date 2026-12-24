@@ -127,8 +127,10 @@ components:
           type: boolean
         mute_in_dnd:
           type: boolean
+          description: Applied by the clients, not by the server; the WebSocket alert flag does not consider it
         quiet_hours:
           type: object
+          description: Applied by the clients, not by the server; the WebSocket alert flag does not consider them
           properties:
             enabled:
               type: boolean
