@@ -42,6 +42,7 @@ type outbox struct {
 }
 
 type pendingNotification struct {
+	recipient         *UserConnection
 	payload           notificationPayload
 	nethlinkConnected bool
 	version           func() string
@@ -77,7 +78,8 @@ func BroadcastNotification(ev notifications.Event) {
 	}
 
 	for _, user := range targets {
-		user.enqueueNotification(pending)
+		pending.recipient = user
+		user.writer.enqueueNotification(pending)
 	}
 }
 
@@ -110,58 +112,57 @@ func versionReader(username string, lookup func(context.Context, string) (string
 	})
 }
 
-func (u *UserConnection) enqueueNotification(pending pendingNotification) {
-	u.outbox.mutex.Lock()
-	defer u.outbox.mutex.Unlock()
+func (w *connWriter) enqueueNotification(pending pendingNotification) {
+	w.outbox.mutex.Lock()
+	defer w.outbox.mutex.Unlock()
 
-	if u.outbox.closed {
+	if w.outbox.closed {
 		return
 	}
-	if len(u.outbox.pending) >= maxPendingNotifications {
-		logs.Log(fmt.Sprintf("[WARNING][NOTIFICATIONS] too many pending notifications for %s, closing the connection", u.Username))
-		u.outbox.closed = true
-		u.outbox.pending = nil
-		go u.Conn.Close()
+	if len(w.outbox.pending) >= maxPendingNotifications {
+		logs.Log(fmt.Sprintf("[WARNING][NOTIFICATIONS] too many pending notifications for %s, closing the connection", pending.recipient.Username))
+		w.outbox.closed = true
+		w.outbox.pending = nil
+		go w.conn.Close()
 		return
 	}
-	u.outbox.pending = append(u.outbox.pending, pending)
-	if !u.outbox.draining {
-		u.outbox.draining = true
-		go u.drainNotifications()
+	w.outbox.pending = append(w.outbox.pending, pending)
+	if !w.outbox.draining {
+		w.outbox.draining = true
+		go w.drainNotifications()
 	}
 }
 
-func (u *UserConnection) drainNotifications() {
+func (w *connWriter) drainNotifications() {
 	for {
-		u.outbox.mutex.Lock()
-		if len(u.outbox.pending) == 0 {
-			u.outbox.draining = false
-			u.outbox.mutex.Unlock()
+		w.outbox.mutex.Lock()
+		if len(w.outbox.pending) == 0 {
+			w.outbox.draining = false
+			w.outbox.mutex.Unlock()
 			return
 		}
-		pending := u.outbox.pending[0]
-		u.outbox.pending = u.outbox.pending[1:]
-		u.outbox.mutex.Unlock()
+		pending := w.outbox.pending[0]
+		w.outbox.pending = w.outbox.pending[1:]
+		w.outbox.mutex.Unlock()
 
-		if err := u.writeNotification(pending); err != nil {
-			logs.Log(fmt.Sprintf("[ERROR][NOTIFICATIONS] cannot send a notification to %s: %v", u.Username, err))
-			u.outbox.mutex.Lock()
-			u.outbox.closed = true
-			u.outbox.pending = nil
-			u.outbox.mutex.Unlock()
-			u.Conn.Close()
+		if err := w.writeNotification(pending); err != nil {
+			if w.shutdown() && !connectionClosed(err) {
+				logs.Log(fmt.Sprintf("[ERROR][NOTIFICATIONS] cannot send a notification to %s: %v", pending.recipient.Username, err))
+			}
+			w.conn.Close()
 		}
 	}
 }
 
-func (u *UserConnection) writeNotification(pending pendingNotification) error {
+func (w *connWriter) writeNotification(pending pendingNotification) error {
+	recipient := pending.recipient
 	payload := pending.payload
 	if payload.Alert {
 		version := ""
-		if pending.nethlinkConnected && u.Audience != audienceNethlink {
+		if pending.nethlinkConnected && recipient.Audience != audienceNethlink {
 			version = pending.version()
 		}
-		payload.Alert = shouldAlert(u.Audience, pending.nethlinkConnected, version, payload.Notification.Type)
+		payload.Alert = shouldAlert(recipient.Audience, pending.nethlinkConnected, version, payload.Notification.Type)
 	}
 
 	message, err := json.Marshal([]interface{}{"notification", payload})
@@ -169,13 +170,16 @@ func (u *UserConnection) writeNotification(pending pendingNotification) error {
 		return err
 	}
 
-	u.writeMutex.Lock()
-	defer u.writeMutex.Unlock()
-	if err := u.Conn.SetWriteDeadline(time.Now().Add(pending.writeTimeout)); err != nil {
+	w.mutex.Lock()
+	defer w.mutex.Unlock()
+	if !w.loggedInAs(recipient.Username) {
+		return nil
+	}
+	if err := w.conn.SetWriteDeadline(time.Now().Add(pending.writeTimeout)); err != nil {
 		return err
 	}
-	defer u.Conn.SetWriteDeadline(time.Time{})
-	return u.Conn.WriteMessage(websocket.TextMessage, append([]byte("42"), message...))
+	defer w.conn.SetWriteDeadline(time.Time{})
+	return w.conn.WriteMessage(websocket.TextMessage, append([]byte("42"), message...))
 }
 
 func shouldAlert(audience string, nethlinkConnected bool, nethlinkVersion string, t notifications.Type) bool {

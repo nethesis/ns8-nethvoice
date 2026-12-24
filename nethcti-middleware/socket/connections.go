@@ -26,8 +26,7 @@ type UserConnection struct {
 	TranscriptionEnabled  bool
 	TranscriptionUniqueID string
 	Audience              string
-	writeMutex            sync.Mutex
-	outbox                outbox
+	writer                *connWriter
 }
 
 // ConnectionManager manages all active WebSocket connections
@@ -45,6 +44,15 @@ func (cm *ConnectionManager) AddConnection(conn *websocket.Conn, user *UserConne
 	cm.mutex.Lock()
 	defer cm.mutex.Unlock()
 	user.Conn = conn
+	if user.writer == nil {
+		if previous, ok := cm.connections[conn]; ok {
+			user.writer = previous.writer
+		} else {
+			user.writer = newConnWriter(conn)
+		}
+	}
+	username := user.Username
+	user.writer.username.Store(&username)
 	cm.connections[conn] = user
 }
 
@@ -169,7 +177,7 @@ func (cm *ConnectionManager) BroadcastMQTTMessage(messageType string, data inter
 		}
 
 		// Send message to this connection
-		go func(conn *websocket.Conn, user *UserConnection) {
+		go func(writer *connWriter) {
 			// Convert to socket.io format: 42["transcription", {...}]
 			socketIOPayload, err := json.Marshal([]interface{}{messageType, data})
 			if err != nil {
@@ -180,20 +188,11 @@ func (cm *ConnectionManager) BroadcastMQTTMessage(messageType string, data inter
 			finalMsg := append([]byte("42"), socketIOPayload...)
 
 			// Send message (ignore errors, connection will be cleaned up elsewhere)
-			if err := cm.WriteMessage(conn, websocket.TextMessage, finalMsg); err != nil {
+			if err := writer.WriteMessage(websocket.TextMessage, finalMsg); err != nil {
 				logs.Log(fmt.Sprintf("[ERROR][BROADCAST] Failed to write websocket message: %v", err))
 			}
-		}(conn, user)
+		}(user.writer)
 	}
-}
-
-// WriteMessage serializes websocket writes for a connection to avoid concurrent writes.
-func (cm *ConnectionManager) WriteMessage(conn *websocket.Conn, messageType int, data []byte) error {
-	if user, exists := cm.GetConnection(conn); exists {
-		user.writeMutex.Lock()
-		defer user.writeMutex.Unlock()
-	}
-	return conn.WriteMessage(messageType, data)
 }
 
 // BroadcastSummaryMessage sends a summary update to all connected clients.
@@ -237,12 +236,12 @@ func (cm *ConnectionManager) BroadcastSummaryMessageToUser(username string, data
 	cm.mutex.RLock()
 	defer cm.mutex.RUnlock()
 
-	for conn, user := range cm.connections {
+	for _, user := range cm.connections {
 		if user.Username != cleanUsername {
 			continue
 		}
 
-		go func(conn *websocket.Conn) {
+		go func(writer *connWriter) {
 			socketIOPayload, err := json.Marshal([]interface{}{"satellite/summary", data})
 			if err != nil {
 				logs.Log(fmt.Sprintf("[ERROR][BROADCAST] Failed to marshal summary message: %v", err))
@@ -250,9 +249,9 @@ func (cm *ConnectionManager) BroadcastSummaryMessageToUser(username string, data
 			}
 
 			finalMsg := append([]byte("42"), socketIOPayload...)
-			if err := cm.WriteMessage(conn, websocket.TextMessage, finalMsg); err != nil {
+			if err := writer.WriteMessage(websocket.TextMessage, finalMsg); err != nil {
 				logs.Log(fmt.Sprintf("[ERROR][BROADCAST] Failed to write summary websocket message: %v", err))
 			}
-		}(conn)
+		}(user.writer)
 	}
 }

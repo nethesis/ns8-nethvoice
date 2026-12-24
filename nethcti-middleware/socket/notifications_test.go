@@ -256,8 +256,8 @@ func TestBroadcastNotificationDoesNotWaitForAStuckClient(t *testing.T) {
 	stuckClient, stuck := connectUser(t, server, serverConns, "alice", "")
 	other, _ := connectUser(t, server, serverConns, "bob", "")
 
-	stuck.writeMutex.Lock()
-	defer stuck.writeMutex.Unlock()
+	stuck.writer.mutex.Lock()
+	defer stuck.writer.mutex.Unlock()
 
 	started := time.Now()
 	for id := int64(1); id <= maxPendingNotifications+2; id++ {
@@ -272,9 +272,9 @@ func TestBroadcastNotificationDoesNotWaitForAStuckClient(t *testing.T) {
 	_, _, err := stuckClient.ReadMessage()
 	require.True(t, websocket.IsCloseError(err, websocket.CloseAbnormalClosure), "the stuck connection must be closed, got %v", err)
 
-	stuck.outbox.mutex.Lock()
-	defer stuck.outbox.mutex.Unlock()
-	require.Empty(t, stuck.outbox.pending)
+	stuck.writer.outbox.mutex.Lock()
+	defer stuck.writer.outbox.mutex.Unlock()
+	require.Empty(t, stuck.writer.outbox.pending)
 }
 
 func useWriteTimeout(t *testing.T, timeout time.Duration) {
@@ -295,9 +295,9 @@ func TestBroadcastNotificationClosesAClientThatStopsReading(t *testing.T) {
 	BroadcastNotification(event)
 
 	require.Eventually(t, func() bool {
-		stuck.outbox.mutex.Lock()
-		defer stuck.outbox.mutex.Unlock()
-		return stuck.outbox.closed && !stuck.outbox.draining
+		stuck.writer.outbox.mutex.Lock()
+		defer stuck.writer.outbox.mutex.Unlock()
+		return stuck.writer.outbox.closed && !stuck.writer.outbox.draining
 	}, 5*time.Second, 20*time.Millisecond)
 }
 
@@ -311,7 +311,7 @@ func TestBroadcastNotificationLeavesNoWriteDeadline(t *testing.T) {
 	readNotification(t, client)
 	time.Sleep(200 * time.Millisecond)
 
-	require.NoError(t, connManager.WriteMessage(user.Conn, websocket.TextMessage, []byte("3")))
+	require.NoError(t, user.writer.WriteMessage(websocket.TextMessage, []byte("3")))
 	require.Equal(t, "3", readRaw(t, client))
 }
 

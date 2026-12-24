@@ -49,6 +49,8 @@ func WsProxyHandler(c *gin.Context) {
 		return
 	}
 	defer clientConn.Close()
+	writer := newConnWriter(clientConn)
+	defer writer.shutdown()
 	defer connManager.RemoveConnection(clientConn)
 
 	// Connect to backend
@@ -211,6 +213,7 @@ func WsProxyHandler(c *gin.Context) {
 									PhoneNumbers:         phoneNumbers,
 									TranscriptionEnabled: false,
 									Audience:             audienceOf(claims),
+									writer:               writer,
 								}
 								connManager.AddConnection(clientConn, user)
 
@@ -240,7 +243,7 @@ func WsProxyHandler(c *gin.Context) {
 				return
 			}
 
-			err = connManager.WriteMessage(clientConn, msgType, msg)
+			err = writer.WriteMessage(msgType, msg)
 			if err != nil {
 				errc <- err
 				return
@@ -261,7 +264,7 @@ func CloseRevokedConnections(username string) int {
 			continue
 		}
 		// socket.io disconnect packet: the client logs out instead of reconnecting
-		connManager.WriteMessage(conn, websocket.TextMessage, []byte("41"))
+		user.writer.WriteMessage(websocket.TextMessage, []byte("41"))
 		conn.Close()
 		closed++
 	}
