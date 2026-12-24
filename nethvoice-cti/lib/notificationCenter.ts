@@ -59,6 +59,21 @@ const CATEGORY_TYPES: Record<Exclude<NotificationCategory, 'all'>, NotificationT
 const belongsTo = (item: NotificationItem, category: NotificationCategory): boolean =>
   category === 'all' || CATEGORY_TYPES[category].includes(item.type)
 
+const isNewer = (first: NotificationItem, second: NotificationItem): boolean => {
+  const difference = Date.parse(first.created_at) - Date.parse(second.created_at)
+  return difference ? difference > 0 : first.id > second.id
+}
+
+const insertByDate = (
+  items: NotificationItem[],
+  notification: NotificationItem,
+): NotificationItem[] => {
+  const others = items.filter((item) => item.id !== notification.id)
+  const older = others.findIndex((item) => isNewer(notification, item))
+  const index = older === -1 ? others.length : older
+  return [...others.slice(0, index), notification, ...others.slice(index)]
+}
+
 export const applyNotificationEvent = (
   items: NotificationItem[],
   event: NotificationEventTypes,
@@ -78,9 +93,7 @@ export const applyNotificationEvent = (
 
   switch (action) {
     case 'created':
-      return belongsTo(notification, category)
-        ? [notification, ...items.filter((item) => item.id !== notification.id)]
-        : items
+      return belongsTo(notification, category) ? insertByDate(items, notification) : items
     case 'updated':
       return items.map((item) => (item.id === notification.id ? notification : item))
     case 'removed':
@@ -104,7 +117,11 @@ export const groupByDay = (
   const groups = new Map<string, NotificationItem[]>()
 
   items.forEach((item) => {
-    const key = dayKey(new Date(item.created_at))
+    const date = new Date(item.created_at)
+    if (Number.isNaN(date.getTime())) {
+      return
+    }
+    const key = dayKey(date)
     const day = key === today ? 'today' : key === yesterday ? 'yesterday' : key
     groups.set(day, [...(groups.get(day) ?? []), item])
   })
@@ -150,13 +167,19 @@ export const alertKind = ({
   return pageFocused ? 'toast' : 'system'
 }
 
+export const callerNumber = (data: NotificationData): string => {
+  const number = data.number.trim()
+  return /^<?(anonymous|unknown|unavailable|restricted)>?$/i.test(number) ? '' : number
+}
+
 export const availableActions = ({ type, data }: NotificationItem): NotificationAction[] => {
-  const callBack: NotificationAction[] = data.number ? ['call_back'] : []
+  const number = callerNumber(data)
+  const callBack: NotificationAction[] = number ? ['call_back'] : []
 
   switch (type) {
     case 'missed_call': {
-      const knownName = Boolean(data.name) && data.name !== data.number
-      return data.number && !knownName ? [...callBack, 'add_contact'] : callBack
+      const knownName = Boolean(data.name) && data.name !== number
+      return number && !knownName ? [...callBack, 'add_contact'] : callBack
     }
     case 'voicemail':
       return ['listen', ...callBack]

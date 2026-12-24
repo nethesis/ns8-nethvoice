@@ -7,6 +7,7 @@ import {
   alertKind,
   applyNotificationEvent,
   availableActions,
+  callerNumber,
   groupByDay,
   isQuietTime,
 } from '../lib/notificationCenter.ts'
@@ -32,8 +33,8 @@ test('a created notification goes on top, only once', () => {
   const items = frozen([item(2), item(1)])
   assert.deepEqual(ids(applyNotificationEvent(items, event('created', item(3)), 'all')), [3, 2, 1])
   const again = applyNotificationEvent(items, event('created', item(1, { read: true })), 'all')
-  assert.deepEqual(ids(again), [1, 2])
-  assert.equal(again[0].read, true)
+  assert.deepEqual(ids(again), [2, 1])
+  assert.equal(again[1].read, true)
   assert.deepEqual(ids(items), [2, 1])
 })
 
@@ -227,4 +228,63 @@ test('an anonymous number cannot be called back or added', () => {
   assert.deepEqual(availableActions(item(1, { data })), [])
   assert.deepEqual(availableActions(item(1, { data: { number: '', name: 'Anonymous' } })), [])
   assert.deepEqual(availableActions(item(1, { type: 'voicemail', data })), ['listen'])
+})
+
+test('placeholders of hidden callers are not numbers', () => {
+  const placeholders = [
+    '',
+    '  ',
+    'anonymous',
+    'Anonymous',
+    '<unknown>',
+    'UNAVAILABLE',
+    ' <restricted> ',
+  ]
+  for (const number of placeholders) {
+    const data = { number, name: '' }
+    assert.equal(callerNumber(data), '', number)
+    assert.deepEqual(availableActions(item(1, { data })), [], number)
+    assert.deepEqual(availableActions(item(1, { type: 'voicemail', data })), ['listen'], number)
+  }
+})
+
+test('a real number is only trimmed', () => {
+  assert.equal(callerNumber({ number: '+39 000 000001', name: '' }), '+39 000 000001')
+  assert.equal(callerNumber({ number: ' 0000000001 ', name: '' }), '0000000001')
+  const padded = item(1, { data: { number: ' 0000000001 ', name: '0000000001' } })
+  assert.deepEqual(availableActions(padded), ['call_back', 'add_contact'])
+})
+
+const createdAt = (id, time) => item(id, { created_at: `2026-12-24T${time}:00Z` })
+
+const create = (items, notification) =>
+  ids(applyNotificationEvent(frozen(items), event('created', notification), 'all'))
+
+test('an older notification created later goes to its place', () => {
+  const items = [createdAt(5, '12:00'), createdAt(4, '10:00')]
+  assert.deepEqual(create(items, createdAt(6, '11:00')), [5, 6, 4])
+  assert.deepEqual(create(items, createdAt(6, '09:00')), [5, 4, 6])
+  assert.deepEqual(create(items, createdAt(6, '13:00')), [6, 5, 4])
+  assert.deepEqual(create(items, createdAt(4, '13:00')), [4, 5])
+})
+
+test('the id orders notifications with equal or invalid dates', () => {
+  const items = [createdAt(5, '10:00'), createdAt(3, '10:00')]
+  assert.deepEqual(create(items, createdAt(4, '10:00')), [5, 4, 3])
+  assert.deepEqual(create(items, item(4, { created_at: '' })), [5, 4, 3])
+  assert.deepEqual(create([item(5, { created_at: 'x' })], createdAt(6, '09:00')), [6, 5])
+})
+
+test('items of the same day keep their order and malformed dates are skipped', () => {
+  const items = [
+    createdAt(1, '08:00'),
+    item(2, { created_at: 'yesterday' }),
+    createdAt(3, '09:00'),
+    item(4, { created_at: '' }),
+  ]
+  const groups = groupByDay(items, new Date('2026-12-24T12:00:00Z'))
+  assert.deepEqual(
+    groups.map((g) => [g.day, ids(g.items)]),
+    [['today', [1, 3]]],
+  )
 })
