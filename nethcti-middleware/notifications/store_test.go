@@ -7,8 +7,10 @@ package notifications_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -450,4 +452,42 @@ func TestGetReturnsOnlyTheUsersListedNotification(t *testing.T) {
 	require.NoError(t, notifications.Dismiss(ctx, "mario", first.ID))
 	_, err = notifications.Get(ctx, "mario", first.ID)
 	assert.ErrorIs(t, err, notifications.ErrNotFound)
+}
+
+func chosenIndex(t *testing.T, query string, args ...any) (string, string) {
+	t.Helper()
+	rows, err := db.GetDB().Query("EXPLAIN "+query, args...)
+	require.NoError(t, err)
+	defer rows.Close()
+	names, err := rows.Columns()
+	require.NoError(t, err)
+	require.True(t, rows.Next())
+	values := make([]sql.NullString, len(names))
+	targets := make([]any, len(names))
+	for i := range values {
+		targets[i] = &values[i]
+	}
+	require.NoError(t, rows.Scan(targets...))
+	return values[slices.Index(names, "key")].String, values[slices.Index(names, "Extra")].String
+}
+
+func TestQueriesUseTheirIndexes(t *testing.T) {
+	reset(t)
+	t.Cleanup(func() { reset(t) })
+	_, err := db.GetDB().Exec(`INSERT INTO notifications (username, type, dedupe_key, data, created_at, read_at, dismissed_at)
+		SELECT ELT(1 + seq % 4, 'anna', 'luca', 'mario', 'sara'), 'missed_call', seq, '{}', '2026-12-01' + INTERVAL seq MINUTE,
+			IF(seq % 50 < 45, '2026-12-20', NULL), IF(seq % 10 = 0, '2026-12-21', NULL)
+		FROM seq_1_to_8000`)
+	require.NoError(t, err)
+	_, err = db.GetDB().Exec("ANALYZE TABLE notifications")
+	require.NoError(t, err)
+
+	key, extra := chosenIndex(t, "SELECT COUNT(*) FROM notifications WHERE username = ? AND dismissed_at IS NULL AND read_at IS NULL", "mario")
+	assert.Equal(t, "notifications_unread", key)
+	assert.Contains(t, extra, "Using index")
+
+	key, extra = chosenIndex(t, `SELECT id, type, data, created_at, read_at IS NOT NULL FROM notifications
+		WHERE username = ? AND dismissed_at IS NULL ORDER BY created_at DESC, id DESC LIMIT ?`, "mario", 31)
+	assert.Equal(t, "notifications_list", key)
+	assert.NotContains(t, extra, "filesort")
 }

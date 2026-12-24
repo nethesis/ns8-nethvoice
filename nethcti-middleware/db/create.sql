@@ -93,6 +93,7 @@ CREATE TABLE IF NOT EXISTS notifications (
 	dismissed_at datetime DEFAULT NULL,
 	UNIQUE KEY notifications_dedupe (type, dedupe_key, username),
 	KEY notifications_list (username, dismissed_at, created_at, id),
+	KEY notifications_unread (username, dismissed_at, read_at),
 	KEY notifications_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
