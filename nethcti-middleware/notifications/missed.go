@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-var deviceChannelPattern = regexp.MustCompile(`^(PJSIP|SIP)/(\d+)-`)
+var deviceChannelPattern = regexp.MustCompile(`^(PJSIP|SIP)/(\d+)-[0-9a-f]+$`)
 
 type CDRRow struct {
 	CallDate                                                    time.Time
@@ -39,7 +39,7 @@ func EvaluateMissed(rows []CDRRow, owner func(ext string) (string, bool)) []Miss
 
 	for _, ring := range rows {
 		username, ok := ringOwner(ring, owner)
-		if !ok || answeredByPerson(rows, ring) {
+		if !ok || answeredByPerson(rows, ring) || declined(rows, ring, username, owner) {
 			continue
 		}
 
@@ -71,6 +71,10 @@ func ringOwner(row CDRRow, owner func(ext string) (string, bool)) (string, bool)
 	if row.Disposition != "NO ANSWER" {
 		return "", false
 	}
+	return deviceOwner(row, owner)
+}
+
+func deviceOwner(row CDRRow, owner func(ext string) (string, bool)) (string, bool) {
 	match := deviceChannelPattern.FindStringSubmatch(row.DstChannel)
 	if match == nil {
 		return "", false
@@ -80,15 +84,41 @@ func ringOwner(row CDRRow, owner func(ext string) (string, bool)) (string, bool)
 
 func answeredByPerson(rows []CDRRow, ring CDRRow) bool {
 	return slices.ContainsFunc(rows, func(row CDRRow) bool {
-		if row.Disposition != "ANSWERED" || row.DstChannel == "" || strings.HasPrefix(row.DstChannel, "Local/") {
+		if row.Disposition != "ANSWERED" || !reachedPerson(row) || isCallerLeg(row, ring) {
 			return false
 		}
 		answeredAt := row.CallDate.Add(time.Duration(row.Duration-row.BillSec) * time.Second)
 		if !answeredAt.Before(ring.CallDate) {
 			return true
 		}
-		return row.UniqueID == ring.UniqueID && row.Dst == ring.Dst && overlaps(row, ring)
+		return sameFork(row, ring)
 	})
+}
+
+func reachedPerson(row CDRRow) bool {
+	if row.LastApp == "Pickup" {
+		return true
+	}
+	return row.DstChannel != "" && !strings.HasPrefix(row.DstChannel, "Local/")
+}
+
+func isCallerLeg(row, ring CDRRow) bool {
+	name, firstHalf := strings.CutSuffix(ring.Channel, ";1")
+	return firstHalf && row.Channel == name+";2"
+}
+
+func declined(rows []CDRRow, ring CDRRow, username string, owner func(ext string) (string, bool)) bool {
+	return slices.ContainsFunc(rows, func(row CDRRow) bool {
+		if row.Disposition != "BUSY" || !sameFork(row, ring) {
+			return false
+		}
+		busyUser, ok := deviceOwner(row, owner)
+		return ok && busyUser == username
+	})
+}
+
+func sameFork(a, b CDRRow) bool {
+	return a.UniqueID == b.UniqueID && a.Dst == b.Dst && overlaps(a, b)
 }
 
 func overlaps(a, b CDRRow) bool {

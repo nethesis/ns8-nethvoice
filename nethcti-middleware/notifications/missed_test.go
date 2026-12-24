@@ -49,12 +49,20 @@ func uid(row cdr, uniqueID string) cdr {
 	return with(row, func(r *cdr) { r.UniqueID = uniqueID })
 }
 
+func onChannel(row cdr, channel string) cdr {
+	return with(row, func(r *cdr) { r.Channel = channel })
+}
+
 func inGroup(row cdr) cdr {
 	return with(row, func(r *cdr) { r.DContext = "ext-group" })
 }
 
 func queueRow(clock, queue, member, localID, disposition string) cdr {
-	row := leg(clock, 15, 0, disposition, "200", queue, "Local/"+member+"@from-queue-"+localID+";1")
+	billSec := 15
+	if disposition == "ANSWERED" {
+		billSec = 10
+	}
+	row := leg(clock, 15, billSec, disposition, "200", queue, "Local/"+member+"@from-queue-"+localID+";1")
 	row.LastApp = "Queue"
 	row.DContext = "ext-queues"
 	return row
@@ -164,11 +172,11 @@ func TestEvaluateMissed(t *testing.T) {
 			rows: []cdr{
 				leg("10:20:34", 8, 3, "ANSWERED", "200", "202", "PJSIP/202-0000001a"),
 				with(leg("10:20:42", 6, 6, "ANSWERED", "200", "71", ""), func(r *cdr) { r.LastApp = "Park" }),
-				with(leg("10:20:48", 20, 0, "NO ANSWER", "200", "205", "PJSIP/205-0000001c"), func(r *cdr) {
+				uid(with(leg("10:20:48", 20, 0, "NO ANSWER", "200", "205", "PJSIP/205-0000001c"), func(r *cdr) {
 					r.Channel = "PJSIP/202-0000001a"
-				}),
+				}), "1.3"),
 			},
-			want: []notifications.MissedCall{missed("sara", "direct", "", "1.1", "10:20:48")},
+			want: []notifications.MissedCall{missed("sara", "direct", "", "1.3", "10:20:48")},
 		},
 		{
 			name: "consultation with the caller on hold",
@@ -272,6 +280,84 @@ func TestEvaluateMissed(t *testing.T) {
 				leg("10:00:00", 20, 0, "NO ANSWER", "200", "0000000000", "PJSIP/mytrunk-0000001a"),
 				leg("10:00:00", 20, 0, "NO ANSWER", "200", "299", "PJSIP/299-0000001b"),
 			},
+		},
+		{
+			name: "call started from a mobile, ring at 10:00:00",
+			rows: []cdr{
+				uid(onChannel(leg("10:00:00", 40, 32, "ANSWERED", "3330000000", "3330000000", "PJSIP/mytrunk-00000001"),
+					"Local/3330000000@from-internal-00000001;2"), "1.2"),
+				onChannel(leg("10:00:00", 20, 0, "NO ANSWER", "3330000000", "202", "PJSIP/202-00000002"),
+					"Local/3330000000@from-internal-00000001;1"),
+			},
+			want: []notifications.MissedCall{{
+				Username: "mario", Number: "3330000000", Name: "Caller 3330000000", Origin: "direct",
+				UniqueID: "1.1", RangAt: cdrTime("10:00:00"),
+			}},
+		},
+		{
+			name: "call started from a mobile, ring at 10:00:08",
+			rows: []cdr{
+				uid(onChannel(leg("10:00:00", 40, 32, "ANSWERED", "3330000000", "3330000000", "PJSIP/mytrunk-00000001"),
+					"Local/3330000000@from-internal-00000001;2"), "1.2"),
+				onChannel(leg("10:00:08", 20, 0, "NO ANSWER", "3330000000", "202", "PJSIP/202-00000002"),
+					"Local/3330000000@from-internal-00000001;1"),
+			},
+			want: []notifications.MissedCall{{
+				Username: "mario", Number: "3330000000", Name: "Caller 3330000000", Origin: "direct",
+				UniqueID: "1.1", RangAt: cdrTime("10:00:08"),
+			}},
+		},
+		{
+			name: "declined while the other device keeps ringing",
+			rows: []cdr{
+				leg("10:00:00", 3, 0, "BUSY", "200", "202", "PJSIP/202-0000001a"),
+				leg("10:00:00", 20, 0, "NO ANSWER", "200", "202", "PJSIP/93202-0000001b"),
+			},
+		},
+		{
+			name: "declined in a group does not cancel the other members",
+			rows: []cdr{
+				inGroup(leg("10:00:00", 3, 3, "BUSY", "200", "600", "PJSIP/202-0000001a")),
+				inGroup(leg("10:00:00", 20, 20, "NO ANSWER", "200", "600", "PJSIP/93202-0000001b")),
+				inGroup(leg("10:00:00", 20, 20, "NO ANSWER", "200", "600", "PJSIP/205-0000001c")),
+			},
+			want: []notifications.MissedCall{missed("sara", "group", "600", "1.1", "10:00:00")},
+		},
+		{
+			name: "declined in one queue round and unanswered in the next",
+			rows: []cdr{
+				queueRow("10:00:00", "402", "202", "0001", "NO ANSWER"),
+				queueRing("10:00:00", 3, 0, "BUSY", "202", "0001", "1.2"),
+				queueRing("10:00:00", 15, 0, "NO ANSWER", "202", "0002", "1.3"),
+			},
+			want: []notifications.MissedCall{missed("mario", "queue", "402", "1.3", "10:00:00")},
+		},
+		{
+			name: "busy to another destination does not cancel",
+			rows: []cdr{
+				leg("10:00:00", 3, 0, "BUSY", "200", "93202", "PJSIP/93202-0000001a"),
+				leg("10:00:00", 20, 0, "NO ANSWER", "200", "202", "PJSIP/202-0000001b"),
+			},
+			want: []notifications.MissedCall{missed("mario", "direct", "", "1.1", "10:00:00")},
+		},
+		{
+			name: "busy that does not overlap does not cancel",
+			rows: []cdr{
+				leg("10:00:00", 3, 0, "BUSY", "200", "202", "PJSIP/202-0000001a"),
+				leg("10:00:10", 20, 0, "NO ANSWER", "200", "202", "PJSIP/202-0000001b"),
+			},
+			want: []notifications.MissedCall{missed("mario", "direct", "", "1.1", "10:00:10")},
+		},
+		{
+			name: "picked up by a colleague",
+			rows: []cdr{
+				leg("10:00:00", 8, 0, "NO ANSWER", "200", "202", "PJSIP/202-0000001a"),
+				uid(with(leg("10:00:05", 30, 30, "ANSWERED", "205", "*8202", ""), func(r *cdr) { r.LastApp = "Pickup" }), "1.2"),
+			},
+		},
+		{
+			name: "outgoing call on a trunk named with digits",
+			rows: []cdr{leg("10:00:00", 20, 0, "NO ANSWER", "205", "0000000000", "PJSIP/200-voip-0000001a")},
 		},
 		{name: "no rows"},
 	}
