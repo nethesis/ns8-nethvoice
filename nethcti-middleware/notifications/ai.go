@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/nethesis/nethcti-middleware/db"
 	"github.com/nethesis/nethcti-middleware/logs"
 	"github.com/nethesis/nethcti-middleware/store"
@@ -248,6 +250,10 @@ func (c *transcriptChecker) check(ctx context.Context) error {
 		return err
 	}
 	transcripts, err := readTranscripts(ctx, oldest, startedAt.Sub(c.since(startedAt, transcriptWindow)))
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "42P01" {
+		return errSatelliteUnavailable
+	}
 	if err != nil {
 		return err
 	}

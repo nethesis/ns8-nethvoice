@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -424,4 +425,28 @@ func TestTranscriptChecksWaitForTheUsers(t *testing.T) {
 	setupTranscripts(t, "202")
 	check(ctx)
 	assert.Len(t, list(t, "mario").Notifications, 1)
+}
+
+func TestTranscriptChecksAreSilentUntilTheTableExists(t *testing.T) {
+	r, _ := setupTranscripts(t, "202")
+	s := satellite(t)
+	s.err = &pgconn.PgError{Code: "42P01", Message: `relation "transcripts" does not exist`}
+	logged := captureLogs(t)
+	check := notifications.NewTranscriptCheck()
+	check(ctx)
+	check(ctx)
+	assert.Empty(t, logged.String())
+
+	s.err = fmt.Errorf("query: %w", s.err)
+	check(ctx)
+	assert.Empty(t, logged.String())
+
+	s.err = &pgconn.PgError{Code: "42703", Message: `column "state" does not exist`}
+	check(ctx)
+	assert.Equal(t, 1, strings.Count(logged.String(), "[ERROR][NOTIFICATIONS]"))
+
+	s.err = nil
+	s.rows = []notifications.Transcript{transcript(caller, "202", true)}
+	check(ctx)
+	assert.Equal(t, []string{"mario created summary_ready"}, r.actions())
 }
