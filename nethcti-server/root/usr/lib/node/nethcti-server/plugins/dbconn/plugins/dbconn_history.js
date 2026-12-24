@@ -709,23 +709,34 @@ function getQueueNumber(rowAlias) {
     'LIMIT 1)';
 }
 
+var VOICEMAIL_DESTINATION_PREFIXES = ['*', 'vmb', 'vmu', 'vms', 'vmi'];
+
 function getChannelExten(column) {
   return 'SUBSTRING_INDEX(SUBSTRING_INDEX(SUBSTRING_INDEX(' + column + ', "/", -1), "-", 1), "@", 1)';
 }
 
-function limitToCallsOfExtens(whereClause, extens) {
+function limitToCallsOfExtens(whereClause, extens, trunks) {
   if (extens.length === 0) {
     whereClause[0] += ' AND FALSE';
     return;
   }
+  var destinations = extens.slice();
+  VOICEMAIL_DESTINATION_PREFIXES.forEach(function(prefix) {
+    extens.forEach(function(exten) {
+      destinations.push(prefix + exten);
+    });
+  });
   whereClause[0] += ' AND EXISTS (' +
     'SELECT 1 FROM cdr AS group_leg ' +
     'WHERE group_leg.linkedid = cdr.linkedid ' +
-      'AND (group_leg.cnum IN (?) OR group_leg.dst IN (?) ' +
-        'OR ' + getChannelExten('group_leg.channel') + ' IN (?) ' +
-        'OR ' + getChannelExten('group_leg.dstchannel') + ' IN (?))' +
+      'AND (' + getChannelExten('group_leg.channel') + ' IN (?) ' +
+        'OR ' + getChannelExten('group_leg.dstchannel') + ' IN (?) ' +
+        'OR (group_leg.cnum IN (?) AND group_leg.channel NOT REGEXP ? AND group_leg.channel NOT LIKE "Local/%") ' +
+        'OR (group_leg.dst IN (?) AND group_leg.dstchannel NOT REGEXP ? ' +
+          'AND NOT (group_leg.channel REGEXP ? AND group_leg.dst = group_leg.did)) ' +
+        'OR (group_leg.lastapp = "VoiceMail" AND group_leg.lastdata REGEXP ?))' +
   ')';
-  whereClause.push(extens, extens, extens, extens);
+  whereClause.push(extens, extens, extens, trunks, destinations, trunks, trunks, '(^|&)(' + extens.join('|') + ')@');
 }
 
 /**
@@ -2084,7 +2095,7 @@ function getHistorySwitchCallInterval(data, cb) {
     }
 
     if (data.memberExtens) {
-      limitToCallsOfExtens(whereClause, data.memberExtens);
+      limitToCallsOfExtens(whereClause, data.memberExtens, data.trunks);
     }
 
     excludeAudioTestLegs(whereClause, data.audioTest);

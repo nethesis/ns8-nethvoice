@@ -65,7 +65,13 @@ types.reduce(function(done, type) {
     return search(group(['201', '91201']), type).then(function(members) {
       assert.strictEqual(members[0].indexOf(all[0]), 0, 'same calls as the switchboard: ' + type);
       assert.notStrictEqual(members[0].indexOf('group_leg'), -1, 'limited to the group members: ' + type);
-      assert.deepStrictEqual(members.slice(all.length), [['201', '91201'], ['201', '91201'], ['201', '91201'], ['201', '91201']]);
+      assert.deepStrictEqual(members.slice(all.length), [
+        ['201', '91201'], ['201', '91201'],
+        ['201', '91201'], 'PJSIP/provider',
+        ['201', '91201', '*201', '*91201', 'vmb201', 'vmb91201', 'vmu201', 'vmu91201', 'vms201', 'vms91201', 'vmi201', 'vmi91201'],
+        'PJSIP/provider', 'PJSIP/provider',
+        '(^|&)(201|91201)@'
+      ]);
       assert.strictEqual(placeholders(members), members.length - 1, 'one replacement for each placeholder: ' + type);
     });
   }).then(function() {
