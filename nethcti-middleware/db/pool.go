@@ -28,9 +28,11 @@ type guardedPool struct {
 	open    func() (*sql.DB, error)
 	prepare func(*sql.DB) error
 
-	mu      sync.Mutex
-	retryAt time.Time
-	down    bool
+	mu        sync.Mutex
+	retryAt   time.Time
+	down      bool
+	prepareAt time.Time
+	preparing bool
 }
 
 func (p *guardedPool) init() error {
@@ -54,9 +56,32 @@ func (p *guardedPool) connect(attempts int) error {
 	logs.Log("[INFO][" + p.tag + "] Database connection established successfully")
 	if p.prepare != nil {
 		err = p.prepare(conn)
+		p.prepared(err)
 	}
 	*p.current = conn
 	return err
+}
+
+func (p *guardedPool) prepared(err error) {
+	p.prepareAt = time.Time{}
+	if err != nil {
+		p.prepareAt = time.Now().Add(poolRetryDelay)
+	}
+}
+
+func (p *guardedPool) preparationIsDue() bool {
+	return !p.preparing && !p.prepareAt.IsZero() && !time.Now().Before(p.prepareAt)
+}
+
+func (p *guardedPool) prepareAgain(conn *sql.DB) {
+	err := p.prepare(conn)
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.preparing = false
+	if *p.current == conn {
+		p.prepared(err)
+	}
 }
 
 func pingRepeatedly(conn *sql.DB, attempts int) error {
@@ -105,6 +130,10 @@ func (p *guardedPool) get() *sql.DB {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.report(err)
+	if err == nil && *p.current == conn && p.preparationIsDue() {
+		p.preparing = true
+		go p.prepareAgain(conn)
+	}
 	return conn
 }
 

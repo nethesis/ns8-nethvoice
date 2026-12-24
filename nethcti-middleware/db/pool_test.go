@@ -93,6 +93,92 @@ func TestPoolIsPublishedAfterItsPreparation(t *testing.T) {
 	assert.NotNil(t, p.conn)
 }
 
+func (p *testPool) preparationDue() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.prepareAt = time.Now()
+}
+
+func TestFailedPreparationIsRetriedAfterTheDelay(t *testing.T) {
+	p := newTestPool(t, liveServer)
+	var prepared atomic.Int32
+	p.prepare = func(*sql.DB) error {
+		if prepared.Add(1) == 1 {
+			return errors.New("schema not loaded")
+		}
+		return nil
+	}
+	require.Error(t, p.init())
+	first := p.conn
+
+	for _, conn := range p.getTogether(20) {
+		assert.Same(t, first, conn)
+	}
+	time.Sleep(100 * time.Millisecond)
+	assert.EqualValues(t, 1, prepared.Load())
+
+	p.preparationDue()
+	assert.Same(t, first, p.get())
+	require.Eventually(t, func() bool { return prepared.Load() == 2 }, 3*time.Second, 10*time.Millisecond)
+
+	time.Sleep(100 * time.Millisecond)
+	for _, conn := range p.getTogether(20) {
+		assert.Same(t, first, conn)
+	}
+	time.Sleep(100 * time.Millisecond)
+	assert.EqualValues(t, 2, prepared.Load())
+	assert.EqualValues(t, 1, p.opened.Load())
+}
+
+func TestPreparationFailingAgainWaitsForTheDelay(t *testing.T) {
+	p := newTestPool(t, liveServer)
+	var prepared atomic.Int32
+	p.prepare = func(*sql.DB) error {
+		prepared.Add(1)
+		return errors.New("schema not loaded")
+	}
+	require.Error(t, p.init())
+	p.preparationDue()
+	p.get()
+	require.Eventually(t, func() bool { return prepared.Load() == 2 }, 3*time.Second, 10*time.Millisecond)
+	time.Sleep(100 * time.Millisecond)
+	p.getTogether(20)
+	time.Sleep(100 * time.Millisecond)
+	assert.EqualValues(t, 2, prepared.Load())
+
+	p.preparationDue()
+	p.get()
+	assert.Eventually(t, func() bool { return prepared.Load() == 3 }, 3*time.Second, 10*time.Millisecond)
+}
+
+func TestRequestsDoNotWaitForASlowPreparation(t *testing.T) {
+	p := newTestPool(t, liveServer)
+	release := make(chan struct{})
+	var prepared atomic.Int32
+	p.prepare = func(*sql.DB) error {
+		if prepared.Add(1) == 1 {
+			return errors.New("schema not loaded")
+		}
+		<-release
+		return nil
+	}
+	require.Error(t, p.init())
+	p.preparationDue()
+	defer close(release)
+
+	served := make(chan []*sql.DB, 1)
+	go func() { served <- append(p.getTogether(20), p.getTogether(20)...) }()
+	select {
+	case found := <-served:
+		for _, conn := range found {
+			assert.Same(t, p.conn, conn)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("requests are waiting for the preparation")
+	}
+	require.Eventually(t, func() bool { return prepared.Load() == 2 }, 3*time.Second, 10*time.Millisecond)
+}
+
 func TestClosedPoolConnectsAgain(t *testing.T) {
 	p := newTestPool(t, liveServer)
 	require.NoError(t, p.init())
