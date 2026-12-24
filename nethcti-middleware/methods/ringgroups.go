@@ -96,6 +96,10 @@ func loadRingGroupNames() map[string]string {
 		}
 		result[grpnum] = strings.TrimSpace(desc.String)
 	}
+	if err := rows.Err(); err != nil {
+		logs.Log("[WARNING][HISTORY] Failed to load ring groups: " + err.Error())
+		return nil
+	}
 	return result
 }
 
