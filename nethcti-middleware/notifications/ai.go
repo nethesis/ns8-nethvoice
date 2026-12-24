@@ -261,7 +261,9 @@ func (c *transcriptChecker) check(ctx context.Context) error {
 		}
 		if !c.handled[tr.ID].Equal(tr.UpdatedAt) {
 			recovered := firstCheck || startedAt.Sub(tr.UpdatedAt) > transcriptWindow
-			if err := HandleTranscript(ctx, tr, recovered); err != nil {
+			var err error
+			contained(fmt.Sprintf("evaluating transcript %d", tr.ID), func() { err = HandleTranscript(ctx, tr, recovered) })
+			if err != nil {
 				failures = append(failures, fmt.Errorf("transcript %d: %w", tr.ID, err))
 				continue
 			}

@@ -30,6 +30,7 @@ const (
 	liveEventsDelay = 30 * time.Second
 	sweepOverlap    = time.Minute
 	installTimeout  = 5 * time.Second
+	pingTimeout     = 2 * time.Second
 )
 
 var (
@@ -50,7 +51,7 @@ func repeat(ctx context.Context, interval time.Duration, run func(ctx context.Co
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		run(ctx)
+		contained("checking for missed events", func() { run(ctx) })
 		select {
 		case <-ctx.Done():
 		case <-ticker.C:
@@ -141,7 +142,9 @@ func (c *callChecker) run(ctx context.Context) {
 
 	checked, created := 0, 0
 	for _, linkedID := range linkedIDs {
-		added, err := reconcileCall(ctx, linkedID, true)
+		var added int
+		var err error
+		contained(fmt.Sprintf("evaluating call %q", linkedID), func() { added, err = reconcileCall(ctx, linkedID, true) })
 		if ctx.Err() != nil {
 			return
 		}
@@ -167,6 +170,11 @@ func connectionLost(ctx context.Context, err error) bool {
 		return true
 	}
 	return slices.ContainsFunc([]*sql.DB{db.GetDB(), db.GetCDRDB()}, func(conn *sql.DB) bool {
-		return conn == nil || conn.PingContext(ctx) != nil
+		if conn == nil {
+			return true
+		}
+		ctx, cancel := context.WithTimeout(ctx, pingTimeout)
+		defer cancel()
+		return conn.PingContext(ctx) != nil
 	})
 }

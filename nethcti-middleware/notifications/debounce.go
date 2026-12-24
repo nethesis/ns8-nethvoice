@@ -6,6 +6,7 @@
 package notifications
 
 import (
+	"fmt"
 	"sync"
 	"time"
 )
@@ -48,7 +49,7 @@ func (d *debouncer) fire(key string, due *pendingRun) {
 		return
 	}
 	defer d.end()
-	d.run(key)
+	contained(fmt.Sprintf("processing event %q", key), func() { d.run(key) })
 }
 
 func (d *debouncer) begin(key string, due *pendingRun) bool {

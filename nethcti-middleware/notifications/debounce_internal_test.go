@@ -60,6 +60,24 @@ func TestDebouncerRefusesNewKeysWhenFull(t *testing.T) {
 	})
 }
 
+func TestDebouncerSurvivesAPanic(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var ran []string
+		d := newDebouncer(3*time.Second, 1, func(key string) {
+			ran = append(ran, key)
+			if key == "1.1" {
+				panic("broken call")
+			}
+		})
+		for _, key := range []string{"1.1", "2.1"} {
+			assert.True(t, d.add(key), key)
+			time.Sleep(3 * time.Second)
+			synctest.Wait()
+		}
+		assert.Equal(t, []string{"1.1", "2.1"}, ran)
+	})
+}
+
 func TestProductionWaitsAndLimit(t *testing.T) {
 	assert.Equal(t, 3*time.Second, pendingEvents.wait)
 	assert.Equal(t, 1000, pendingEvents.limit)

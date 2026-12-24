@@ -8,8 +8,10 @@ package notifications_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"strings"
 	"sync"
 	"testing"
@@ -289,6 +291,156 @@ func TestRecoveryStopsWhenTheDatabaseIsLost(t *testing.T) {
 			assert.Len(t, r.all(), 7)
 		})
 	}
+}
+
+func TestLostDatabaseIsRecognisedInTime(t *testing.T) {
+	setup(t)
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer silent.Close()
+	hanging, err := sql.Open("mysql", "root:root@tcp("+silent.Addr().String()+")/")
+	require.NoError(t, err)
+	working := db.CDRDB
+	db.CDRDB = hanging
+	defer func() {
+		db.CDRDB = working
+		hanging.Close()
+	}()
+
+	limited, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	assert.True(t, notifications.ConnectionLost(limited, errors.New("query failed")))
+	assert.NoError(t, limited.Err())
+}
+
+func panicOnFirst(t *testing.T, r *recorder) {
+	t.Helper()
+	first := true
+	notifications.SetPublisher(func(ev notifications.Event) {
+		if first {
+			first = false
+			panic("broken publisher")
+		}
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.events = append(r.events, ev)
+	})
+}
+
+func assertPanicLogged(t *testing.T, logged string) {
+	t.Helper()
+	assert.Equal(t, 1, strings.Count(logged, "[ERROR][NOTIFICATIONS] panic"))
+	assert.Contains(t, logged, "goroutine ")
+	assert.NotContains(t, logged, caller)
+}
+
+func within(t *testing.T, limit time.Duration, run func()) {
+	t.Helper()
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		run()
+	}()
+	select {
+	case <-finished:
+	case <-time.After(limit):
+		t.Fatal("still running")
+	}
+}
+
+func TestCallsAreEvaluatedAfterAPanic(t *testing.T) {
+	r := setup(t)
+	notifications.HoldQueues(t)
+	panicOnFirst(t, r)
+	insertCDR(t, onCall("1.1", ringMario("10:00:00"))...)
+	insertCDR(t, onCall("2.1", ringMario("10:00:10"))...)
+	notifications.EnqueueCDR("1.1")
+	notifications.EnqueueCDR("2.1")
+	logged := captureLogs(t)
+
+	within(t, 10*time.Second, func() {
+		notifications.FirePendingEvents()
+		notifications.FirePendingCalls()
+	})
+	assert.Equal(t, []string{"mario created missed_call"}, r.actions())
+	assertPanicLogged(t, logged.String())
+}
+
+func TestPanicWhileFindingCallsKeepsTheLookupsFree(t *testing.T) {
+	setup(t)
+	notifications.HoldQueues(t)
+	insertCDR(t, onCall("9.1", ringMario("10:00:00"))...)
+	captureLogs(t)
+
+	working := db.CDRDB
+	db.CDRDB = new(sql.DB)
+	defer func() { db.CDRDB = working }()
+	for i := range 5 {
+		notifications.EnqueueCDR(fmt.Sprintf("%d.1", i+1))
+	}
+	within(t, 10*time.Second, notifications.FirePendingEvents)
+
+	db.CDRDB = working
+	notifications.EnqueueCDR("9.1")
+	within(t, 10*time.Second, notifications.FirePendingEvents)
+	assert.Equal(t, 1, notifications.PendingCalls())
+}
+
+func TestRecoveryContinuesAfterAPanic(t *testing.T) {
+	r := setupRecovery(t)
+	panicOnFirst(t, r)
+	insertCDR(t, onCall("1.1", ringMario("09:00:00"))...)
+	insertCDR(t, onCall("2.1", ringMario("09:10:00"))...)
+	logged := captureLogs(t)
+	within(t, 10*time.Second, func() { notifications.NewCallCheck()(ctx) })
+	assert.Equal(t, []string{"mario created missed_call"}, r.actions())
+	assertPanicLogged(t, logged.String())
+}
+
+func TestTranscriptChecksContinueAfterAPanic(t *testing.T) {
+	r, _ := setupTranscripts(t, "202")
+	panicOnFirst(t, r)
+	satellite(t).rows = []notifications.Transcript{segment(10, "1.1", caller, "202"), segment(11, "2.1", caller, "202")}
+	logged := captureLogs(t)
+	check := notifications.NewTranscriptCheck()
+	within(t, 10*time.Second, func() {
+		check(ctx)
+		check(ctx)
+	})
+	assert.Equal(t, []string{"mario created summary_ready"}, r.actions())
+	assertPanicLogged(t, logged.String())
+}
+
+func TestStartSurvivesAPanic(t *testing.T) {
+	setup(t)
+	notifications.SetInstalledAt(t, cdrTime("00:00:00"))
+	notifications.SetIntervals(t, time.Millisecond, time.Hour)
+	reads := make(chan struct{}, 1)
+	first := true
+	notifications.SetReadTranscripts(t, func(context.Context, time.Time, time.Duration) ([]notifications.Transcript, error) {
+		if first {
+			first = false
+			panic("broken read")
+		}
+		select {
+		case reads <- struct{}{}:
+		default:
+		}
+		return nil, nil
+	})
+	limited, cancel := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		notifications.Start(limited)
+	}()
+	select {
+	case <-reads:
+	case <-time.After(10 * time.Second):
+		t.Error("the transcripts are not checked any more")
+	}
+	cancel()
+	<-stopped
 }
 
 func TestRecoveryWaitsForTheUsers(t *testing.T) {

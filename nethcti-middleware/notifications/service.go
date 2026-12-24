@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -92,9 +93,7 @@ func EnqueueCDR(uniqueID string) {
 }
 
 func resolveCall(uniqueID string) {
-	lookups <- struct{}{}
-	linkedIDs, err := linkedIDsOf(context.Background(), uniqueID)
-	<-lookups
+	linkedIDs, err := lookUpCall(uniqueID)
 	if err != nil {
 		logError(fmt.Sprintf("cannot find the call of event %q", uniqueID), err)
 		return
@@ -110,6 +109,12 @@ func resolveCall(uniqueID string) {
 	}
 }
 
+func lookUpCall(uniqueID string) ([]string, error) {
+	lookups <- struct{}{}
+	defer func() { <-lookups }()
+	return linkedIDsOf(context.Background(), uniqueID)
+}
+
 func evaluateCall(linkedID string) {
 	if err := ReconcileCall(context.Background(), linkedID, false); err != nil {
 		logError(fmt.Sprintf("cannot evaluate call %q", linkedID), err)
@@ -118,6 +123,15 @@ func evaluateCall(linkedID string) {
 
 func logError(message string, err error) {
 	logs.Log(fmt.Sprintf("[ERROR][NOTIFICATIONS] %s: %v", message, err))
+}
+
+func contained(task string, run func()) {
+	defer func() {
+		if failure := recover(); failure != nil {
+			logs.Log(fmt.Sprintf("[ERROR][NOTIFICATIONS] panic while %s: %v\n%s", task, failure, debug.Stack()))
+		}
+	}()
+	run()
 }
 
 func serialized(ctx context.Context, run func(ctx context.Context) error) error {

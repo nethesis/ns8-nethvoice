@@ -8,6 +8,7 @@ package notifications
 import (
 	"context"
 	"maps"
+	"slices"
 	"testing"
 	"time"
 )
@@ -53,6 +54,22 @@ func runPending(d *debouncer) int {
 func RunPendingEvents() int { return runPending(pendingEvents) }
 
 func RunPendingCalls() int { return runPending(pendingCalls) }
+
+func firePending(d *debouncer) {
+	d.mu.Lock()
+	due := maps.Clone(d.pending)
+	d.mu.Unlock()
+	for _, key := range slices.Sorted(maps.Keys(due)) {
+		due[key].timer.Stop()
+		d.fire(key, due[key])
+	}
+}
+
+func FirePendingEvents() { firePending(pendingEvents) }
+
+func FirePendingCalls() { firePending(pendingCalls) }
+
+func ConnectionLost(ctx context.Context, err error) bool { return connectionLost(ctx, err) }
 
 func PendingCalls() int {
 	pendingCalls.mu.Lock()
