@@ -25,7 +25,9 @@ type UserConnection struct {
 	JWTToken              string
 	TranscriptionEnabled  bool
 	TranscriptionUniqueID string
+	Audience              string
 	writeMutex            sync.Mutex
+	outbox                outbox
 }
 
 // ConnectionManager manages all active WebSocket connections

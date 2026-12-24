@@ -210,6 +210,7 @@ func WsProxyHandler(c *gin.Context) {
 									DisplayName:          displayName,
 									PhoneNumbers:         phoneNumbers,
 									TranscriptionEnabled: false,
+									Audience:             audienceOf(claims),
 								}
 								connManager.AddConnection(clientConn, user)
 
