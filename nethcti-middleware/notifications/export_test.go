@@ -6,6 +6,7 @@
 package notifications
 
 import (
+	"context"
 	"maps"
 	"testing"
 	"time"
@@ -58,3 +59,32 @@ func PendingCalls() int {
 	defer pendingCalls.mu.Unlock()
 	return len(pendingCalls.pending)
 }
+
+var ErrSatelliteUnavailable = errSatelliteUnavailable
+
+func ReadInstalledAt(ctx context.Context) (time.Time, error) { return queryInstalledAt(ctx) }
+
+func SetInstalledAt(t *testing.T, at time.Time) {
+	t.Helper()
+	previous := installedAt
+	installedAt = func(context.Context) (time.Time, error) { return at, nil }
+	t.Cleanup(func() { installedAt = previous })
+}
+
+func SetReadTranscripts(t *testing.T, read func(ctx context.Context, createdSince time.Time, window time.Duration) ([]Transcript, error)) {
+	t.Helper()
+	previous := readTranscripts
+	readTranscripts = read
+	t.Cleanup(func() { readTranscripts = previous })
+}
+
+func SetIntervals(t *testing.T, transcripts, calls time.Duration) {
+	t.Helper()
+	previousTranscripts, previousCalls := transcriptInterval, callInterval
+	transcriptInterval, callInterval = transcripts, calls
+	t.Cleanup(func() { transcriptInterval, callInterval = previousTranscripts, previousCalls })
+}
+
+func NewCallCheck() func(context.Context) { return new(callChecker).run }
+
+func NewTranscriptCheck() func(context.Context) { return new(transcriptChecker).run }

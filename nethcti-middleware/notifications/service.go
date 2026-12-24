@@ -144,7 +144,13 @@ func forEachUser(usernames []string, run func(username string) error) error {
 }
 
 func ReconcileCall(ctx context.Context, linkedID string, recovered bool) error {
-	return serialized(ctx, func(ctx context.Context) error {
+	_, err := reconcileCall(ctx, linkedID, recovered)
+	return err
+}
+
+func reconcileCall(ctx context.Context, linkedID string, recovered bool) (int, error) {
+	created := 0
+	err := serialized(ctx, func(ctx context.Context) error {
 		rows, err := callRows(ctx, linkedID)
 		if err != nil || !CallEnded(rows) {
 			return err
@@ -181,9 +187,14 @@ func ReconcileCall(ctx context.Context, linkedID string, recovered bool) error {
 				return withdraw(ctx, username, n)
 			}),
 			forEachUser(added, func(username string) error {
-				return addMissedCall(ctx, rows, missed[username], recovered)
+				isNew, err := addMissedCall(ctx, rows, missed[username], recovered)
+				if isNew {
+					created++
+				}
+				return err
 			}))
 	})
+	return created, err
 }
 
 func rememberOwners(owner func(ext string) (string, bool)) func(ext string) (string, bool) {
@@ -205,10 +216,10 @@ func ownsRungDevice(rows []CDRRow, username string, owner func(ext string) (stri
 	})
 }
 
-func addMissedCall(ctx context.Context, rows []CDRRow, call MissedCall, recovered bool) error {
+func addMissedCall(ctx context.Context, rows []CDRRow, call MissedCall, recovered bool) (bool, error) {
 	preferences, err := GetPreferences(ctx, call.Username)
 	if err != nil || !preferences.wantsMissedCall(call.Origin) {
-		return err
+		return false, err
 	}
 	if reachedVoicemail(rows) {
 		until := call.RangAt.Add(voicemailWindow)
@@ -217,7 +228,7 @@ func addMissedCall(ctx context.Context, rows []CDRRow, call MissedCall, recovere
 		}
 		replaced, err := ReceivedFromNumber(ctx, call.Username, TypeVoicemail, call.Number, call.RangAt, until)
 		if err != nil || replaced {
-			return err
+			return false, err
 		}
 	}
 	return createAndPublish(ctx, preferences, NewNotification{
@@ -243,13 +254,13 @@ func (p Preferences) wantsMissedCall(origin string) bool {
 	}
 }
 
-func createAndPublish(ctx context.Context, preferences Preferences, n NewNotification, recovered bool) error {
+func createAndPublish(ctx context.Context, preferences Preferences, n NewNotification, recovered bool) (bool, error) {
 	created, isNew, err := Create(ctx, n)
 	if err != nil || !isNew {
-		return err
+		return false, err
 	}
 	Publish(ctx, n.Username, ActionCreated, &created, preferences.Types[n.Type].Alert && !recovered)
-	return nil
+	return true, nil
 }
 
 func withdraw(ctx context.Context, username string, n Notification) error {
@@ -278,7 +289,7 @@ func HandleVoicemailNew(ctx context.Context, m VoicemailMessage) error {
 			if err != nil || !preferences.Types[TypeVoicemail].Enabled {
 				return err
 			}
-			err = createAndPublish(ctx, preferences, NewNotification{
+			_, err = createAndPublish(ctx, preferences, NewNotification{
 				Username:  username,
 				Type:      TypeVoicemail,
 				DedupeKey: strconv.FormatInt(m.ID, 10),

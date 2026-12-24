@@ -115,11 +115,19 @@ func ringOwner(row CDRRow, owner func(ext string) (string, bool)) (string, bool)
 }
 
 func deviceOwner(row CDRRow, owner func(ext string) (string, bool)) (string, bool) {
-	match := deviceChannelPattern.FindStringSubmatch(row.DstChannel)
-	if match == nil {
+	number := deviceNumber(row.DstChannel)
+	if number == "" {
 		return "", false
 	}
-	return owner(match[2])
+	return owner(number)
+}
+
+func deviceNumber(channel string) string {
+	match := deviceChannelPattern.FindStringSubmatch(channel)
+	if match == nil {
+		return ""
+	}
+	return match[2]
 }
 
 func answeredByPerson(answers []CDRRow, ring CDRRow) bool {

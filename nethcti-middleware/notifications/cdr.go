@@ -39,7 +39,7 @@ func queryCDR(ctx context.Context, scan func(*sql.Rows) error, query string, arg
 	return rows.Err()
 }
 
-func linkedIDsOf(ctx context.Context, uniqueID string) ([]string, error) {
+func queryLinkedIDs(ctx context.Context, query string, args ...any) ([]string, error) {
 	var linkedIDs []string
 	err := queryCDR(ctx, func(rows *sql.Rows) error {
 		var linkedID string
@@ -48,8 +48,20 @@ func linkedIDsOf(ctx context.Context, uniqueID string) ([]string, error) {
 		}
 		linkedIDs = append(linkedIDs, linkedID)
 		return nil
-	}, "SELECT DISTINCT linkedid FROM cdr WHERE uniqueid = ? AND linkedid <> ''", uniqueID)
+	}, query, args...)
 	return linkedIDs, err
+}
+
+func linkedIDsOf(ctx context.Context, uniqueID string) ([]string, error) {
+	return queryLinkedIDs(ctx, "SELECT DISTINCT linkedid FROM cdr WHERE uniqueid = ? AND linkedid <> ''", uniqueID)
+}
+
+func callsWithUnansweredRings(ctx context.Context, startedSince, endedSince, endedBy time.Time) ([]string, error) {
+	return queryLinkedIDs(ctx, `SELECT linkedid FROM cdr WHERE calldate >= FROM_UNIXTIME(?) AND linkedid <> ''
+		GROUP BY linkedid
+		HAVING MAX(UNIX_TIMESTAMP(calldate) + duration) BETWEEN ? AND ?
+		AND MAX(disposition = 'NO ANSWER' AND (dstchannel LIKE 'PJSIP/%' OR dstchannel LIKE 'SIP/%')) = 1
+		ORDER BY MIN(calldate), linkedid`, startedSince.Unix(), endedSince.Unix(), endedBy.Unix())
 }
 
 func callRows(ctx context.Context, linkedID string) ([]CDRRow, error) {

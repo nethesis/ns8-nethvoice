@@ -47,11 +47,16 @@ func (r *recorder) actions() []string {
 
 func loadUsers(t *testing.T, content string) {
 	t.Helper()
+	loadProfiles(t, `{"1": {"id": "1", "name": "Base", "macro_permissions": {}}}`, content)
+}
+
+func loadProfiles(t *testing.T, profilesContent, usersContent string) {
+	t.Helper()
 	dir := t.TempDir()
 	profiles := filepath.Join(dir, "profiles.json")
 	users := filepath.Join(dir, "users.json")
-	require.NoError(t, os.WriteFile(profiles, []byte(`{"1": {"id": "1", "name": "Base", "macro_permissions": {}}}`), 0o644))
-	require.NoError(t, os.WriteFile(users, []byte(content), 0o644))
+	require.NoError(t, os.WriteFile(profiles, []byte(profilesContent), 0o644))
+	require.NoError(t, os.WriteFile(users, []byte(usersContent), 0o644))
 	require.NoError(t, store.InitProfiles(profiles, users))
 }
 
