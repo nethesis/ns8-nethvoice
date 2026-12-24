@@ -6,6 +6,7 @@
 package notifications
 
 import (
+	"maps"
 	"testing"
 	"time"
 )
@@ -17,21 +18,43 @@ func SetClock(t *testing.T, at time.Time) {
 	t.Cleanup(func() { now = previous })
 }
 
-func SetWaits(t *testing.T, event, call time.Duration) {
+func HoldQueues(t *testing.T) {
 	t.Helper()
-	previousEvent, previousCall := pendingEvents.wait, pendingCalls.wait
-	pendingEvents.wait, pendingCalls.wait = event, call
-	t.Cleanup(func() { pendingEvents.wait, pendingCalls.wait = previousEvent, previousCall })
+	for _, queue := range []*debouncer{pendingEvents, pendingCalls} {
+		previous := queue.wait
+		queue.wait = time.Hour
+		t.Cleanup(func() {
+			drain(queue)
+			queue.wait = previous
+		})
+	}
 }
 
-func CountReconciles(t *testing.T) <-chan string {
-	t.Helper()
-	done := make(chan string, 100)
-	previous := pendingCalls.run
-	pendingCalls.run = func(linkedID string) {
-		previous(linkedID)
-		done <- linkedID
+func drain(d *debouncer) map[string]*pendingRun {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	drained := maps.Clone(d.pending)
+	for _, due := range drained {
+		due.timer.Stop()
 	}
-	t.Cleanup(func() { pendingCalls.run = previous })
-	return done
+	clear(d.pending)
+	return drained
+}
+
+func runPending(d *debouncer) int {
+	drained := drain(d)
+	for key := range drained {
+		d.run(key)
+	}
+	return len(drained)
+}
+
+func RunPendingEvents() int { return runPending(pendingEvents) }
+
+func RunPendingCalls() int { return runPending(pendingCalls) }
+
+func PendingCalls() int {
+	pendingCalls.mu.Lock()
+	defer pendingCalls.mu.Unlock()
+	return len(pendingCalls.pending)
 }

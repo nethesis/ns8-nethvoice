@@ -6,6 +6,7 @@
 package notifications_test
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"os"
@@ -44,19 +45,24 @@ func (r *recorder) actions() []string {
 	return actions
 }
 
-func setup(t *testing.T) *recorder {
+func loadUsers(t *testing.T, content string) {
 	t.Helper()
-	reset(t)
 	dir := t.TempDir()
 	profiles := filepath.Join(dir, "profiles.json")
 	users := filepath.Join(dir, "users.json")
 	require.NoError(t, os.WriteFile(profiles, []byte(`{"1": {"id": "1", "name": "Base", "macro_permissions": {}}}`), 0o644))
-	require.NoError(t, os.WriteFile(users, []byte(`{
+	require.NoError(t, os.WriteFile(users, []byte(content), 0o644))
+	require.NoError(t, store.InitProfiles(profiles, users))
+}
+
+func setup(t *testing.T) *recorder {
+	t.Helper()
+	reset(t)
+	loadUsers(t, `{
 		"anna":  {"name": "Anna Bianchi", "profile_id": "1", "endpoints": {"mainextension": {"200": {}}}},
 		"mario": {"name": "Mario Rossi", "profile_id": "1", "endpoints": {"mainextension": {"202": {}}, "voicemail": {"202": {}, "300": {}}}},
 		"sara":  {"name": "Sara Neri", "profile_id": "1", "endpoints": {"mainextension": {"205": {}}, "voicemail": {"205": {}}}}
-	}`), 0o644))
-	require.NoError(t, store.InitProfiles(profiles, users))
+	}`)
 
 	notifications.SetClock(t, cdrTime("10:01:00"))
 	r := &recorder{}
@@ -211,6 +217,34 @@ func TestReconcileWithdrawsWhenAColleagueAnswersLater(t *testing.T) {
 	assert.Equal(t, 0, removed.UnreadCount)
 	assert.False(t, removed.Alert)
 	assert.Equal(t, "1.1", removed.Notification.Data.LinkedID)
+}
+
+func TestReconcileKeepsTheCallOfAUserWhoLostTheExtension(t *testing.T) {
+	const sara = `"sara": {"name": "Sara Neri", "profile_id": "1", "endpoints": {"mainextension": {"205": {}%s}}}`
+	for name, users := range map[string]string{
+		"extension removed": `{"mario": {"name": "Mario Rossi", "profile_id": "1", "endpoints": {"mainextension": {"210": {}}}}}`,
+		"user gone":         "{" + fmt.Sprintf(sara, "") + "}",
+		"extension moved":   "{" + fmt.Sprintf(sara, `, "202": {}`) + "}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := setup(t)
+			insertCDR(t, ringMario("10:00:00"))
+			reconcile(t, "1.1")
+			loadUsers(t, users)
+			reconcile(t, "1.1")
+			assert.Equal(t, []string{"missed_call 1.1"}, keys(t, "mario"))
+			assert.NotContains(t, r.actions(), "mario removed missed_call")
+		})
+	}
+}
+
+func TestReconcileWithdrawsADeclinedCall(t *testing.T) {
+	r := setup(t)
+	insertCDR(t, ringMario("10:00:00"))
+	reconcile(t, "1.1")
+	insertCDR(t, with(ringMario("10:00:00"), func(r *cdr) { r.Disposition = "BUSY" }))
+	reconcile(t, "1.1")
+	assert.Equal(t, []string{"mario created missed_call", "mario removed missed_call"}, r.actions())
 }
 
 func TestReconcileTwicePublishesOnce(t *testing.T) {
@@ -375,6 +409,61 @@ func TestVoicemailReplacesMissedCallInAnyOrder(t *testing.T) {
 	})
 }
 
+func assertInBothOrders(t *testing.T, clock string, m notifications.VoicemailMessage, want []string, rows ...cdr) {
+	t.Helper()
+	for name, run := range map[string]func(t *testing.T){
+		"call first":      func(t *testing.T) { reconcile(t, "1.1"); leave(t, m) },
+		"voicemail first": func(t *testing.T) { leave(t, m); reconcile(t, "1.1") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			setup(t)
+			notifications.SetClock(t, cdrTime(clock))
+			insertCDR(t, rows...)
+			run(t)
+			assert.Equal(t, want, keys(t, "mario"))
+		})
+	}
+}
+
+func TestLongestVoicemailReplacesTheMissedCall(t *testing.T) {
+	m := message(7, "10:00:28")
+	m.Duration = 300
+	assertInBothOrders(t, "10:05:29", m, []string{"voicemail 7"}, ringMario("10:00:00"), voicemailRow("10:00:20", 308))
+}
+
+func TestVoicemailWithoutBracketsMatchesTheCallNumber(t *testing.T) {
+	for callerID, tc := range map[string]struct {
+		cnum string
+		want []string
+	}{
+		"anonymous": {"anonymous", []string{"voicemail 7"}},
+		"Unknown":   {"", []string{"voicemail 7"}},
+		"private":   {caller, []string{"voicemail 7", "missed_call 1.1"}},
+	} {
+		t.Run(callerID, func(t *testing.T) {
+			m := message(7, "10:00:25")
+			m.CallerID = callerID
+			rows := []cdr{ringMario("10:00:00"), voicemailRow("10:00:20", 30)}
+			for i := range rows {
+				rows[i].CNum, rows[i].Src, rows[i].CNam = tc.cnum, tc.cnum, ""
+			}
+			assertInBothOrders(t, "10:01:00", m, tc.want, rows...)
+		})
+	}
+}
+
+func TestVoicemailUpToTenSecondsAfterTheCallMatches(t *testing.T) {
+	rows := []cdr{ringMario("10:00:00"), voicemailRow("10:00:20", 5)}
+	for clock, want := range map[string][]string{
+		"10:00:35": {"voicemail 7"},
+		"10:00:36": {"voicemail 7", "missed_call 1.1"},
+	} {
+		t.Run(clock, func(t *testing.T) {
+			assertInBothOrders(t, "10:01:00", message(7, clock), want, rows...)
+		})
+	}
+}
+
 func TestVoicemailNeedsAVoiceMailRowToHideTheCall(t *testing.T) {
 	setup(t)
 	leave(t, message(7, "10:00:10"))
@@ -503,7 +592,9 @@ func TestOldVoicemailIsIgnored(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := setup(t)
-			leave(t, message(7, tc.clock))
+			m := message(7, tc.clock)
+			m.Duration = 0
+			leave(t, m)
 			assert.Len(t, keys(t, "mario"), tc.want)
 			assert.Len(t, r.all(), tc.want)
 		})
@@ -566,52 +657,64 @@ func TestPublishWithoutPublisherDoesNothing(t *testing.T) {
 	assert.Equal(t, []string{"missed_call 1.1"}, keys(t, "mario"))
 }
 
-func TestEventsAreProcessedOneAtATime(t *testing.T) {
-	setup(t)
-	insertCDR(t, ringMario("10:00:00"), voicemailRow("10:00:20", 30))
+func holdPublisher(t *testing.T) (<-chan struct{}, func()) {
+	t.Helper()
 	publishing, release := make(chan struct{}, 10), make(chan struct{})
 	notifications.SetPublisher(func(notifications.Event) {
 		publishing <- struct{}{}
 		<-release
 	})
+	free := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(free)
+	return publishing, free
+}
+
+func TestEventsAreProcessedOneAtATime(t *testing.T) {
+	setup(t)
+	insertCDR(t, ringMario("10:00:00"), voicemailRow("10:00:20", 30))
+	publishing, release := holdPublisher(t)
 
 	var wg sync.WaitGroup
 	wg.Go(func() { assert.NoError(t, notifications.ReconcileCall(ctx, "1.1", false)) })
 	<-publishing
-	wg.Go(func() { assert.NoError(t, notifications.HandleVoicemailNew(ctx, message(7, "10:00:25"))) })
-	time.Sleep(200 * time.Millisecond)
+	impatient, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	assert.ErrorIs(t, notifications.HandleVoicemailNew(impatient, message(7, "10:00:25")), context.DeadlineExceeded)
 	assert.Equal(t, []string{"missed_call 1.1"}, keys(t, "mario"))
 
-	close(release)
+	release()
 	wg.Wait()
+	leave(t, message(7, "10:00:25"))
 	assert.Equal(t, []string{"voicemail 7"}, keys(t, "mario"))
 }
 
-func waitReconcile(t *testing.T, done <-chan string) string {
-	t.Helper()
-	select {
-	case linkedID := <-done:
-		return linkedID
-	case <-time.After(5 * time.Second):
-		t.Fatal("no call evaluated")
-		return ""
-	}
-}
+func TestCallLookupDoesNotWaitForTheEvaluation(t *testing.T) {
+	setup(t)
+	notifications.HoldQueues(t)
+	insertCDR(t, ringMario("10:00:00"))
+	publishing, release := holdPublisher(t)
 
-func assertNoReconcile(t *testing.T, done <-chan string) {
-	t.Helper()
+	var wg sync.WaitGroup
+	wg.Go(func() { assert.NoError(t, notifications.ReconcileCall(ctx, "1.1", false)) })
+	<-publishing
+	notifications.EnqueueCDR("1.1")
+	looked := make(chan int, 1)
+	go func() { looked <- notifications.RunPendingEvents() }()
 	select {
-	case linkedID := <-done:
-		t.Fatalf("unexpected evaluation of %s", linkedID)
-	case <-time.After(300 * time.Millisecond):
+	case <-looked:
+		assert.Equal(t, 1, notifications.PendingCalls())
+	case <-time.After(20 * time.Second):
+		t.Error("lookup blocked by the evaluation in progress")
+		release()
+		<-looked
 	}
+	release()
+	wg.Wait()
 }
 
 func TestDebounceRunsOncePerBurst(t *testing.T) {
 	r := setup(t)
-	notifications.SetWaits(t, 100*time.Millisecond, 100*time.Millisecond)
-	done := notifications.CountReconciles(t)
-
+	notifications.HoldQueues(t)
 	for i := range 20 {
 		uniqueID, localID := fmt.Sprintf("1.%d", i+2), fmt.Sprintf("%04d", i)
 		insertCDR(t, queueRing("10:00:00", 15, 0, "NO ANSWER", "202", localID, uniqueID),
@@ -619,29 +722,28 @@ func TestDebounceRunsOncePerBurst(t *testing.T) {
 		notifications.EnqueueCDR(uniqueID)
 		notifications.EnqueueCDR("1.1")
 	}
-	assert.Equal(t, "1.1", waitReconcile(t, done))
-	assertNoReconcile(t, done)
+	assert.Empty(t, r.all())
+	assert.Equal(t, 21, notifications.RunPendingEvents())
+	assert.Equal(t, 1, notifications.RunPendingCalls())
 	assert.Equal(t, []string{"mario created missed_call"}, r.actions())
 }
 
 func TestEnqueuedRowMayArriveAfterTheEvent(t *testing.T) {
 	r := setup(t)
-	notifications.SetWaits(t, 300*time.Millisecond, 10*time.Millisecond)
-	done := notifications.CountReconciles(t)
-
+	notifications.HoldQueues(t)
 	notifications.EnqueueCDR("1.1")
 	insertCDR(t, ringMario("10:00:00"))
-	assert.Equal(t, "1.1", waitReconcile(t, done))
+	assert.Equal(t, 1, notifications.RunPendingEvents())
+	assert.Equal(t, 1, notifications.RunPendingCalls())
 	assert.Equal(t, []string{"mario created missed_call"}, r.actions())
 	assert.True(t, r.all()[0].Alert)
 }
 
 func TestEnqueuedUnknownCallIsDropped(t *testing.T) {
 	r := setup(t)
-	notifications.SetWaits(t, 10*time.Millisecond, 10*time.Millisecond)
-	done := notifications.CountReconciles(t)
-
+	notifications.HoldQueues(t)
 	notifications.EnqueueCDR("9.9")
-	assertNoReconcile(t, done)
+	assert.Equal(t, 1, notifications.RunPendingEvents())
+	assert.Zero(t, notifications.PendingCalls())
 	assert.Empty(t, r.all())
 }

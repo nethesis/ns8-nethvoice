@@ -417,7 +417,7 @@ func TestFindByNumberWithinTheWindow(t *testing.T) {
 	at("anna", "5", "0721000000", to)
 
 	latest := func() (notifications.Notification, error) {
-		return notifications.LatestFromNumber(ctx, "mario", notifications.TypeMissedCall, "0721000000", from, to)
+		return notifications.LatestFromCaller(ctx, "mario", notifications.TypeMissedCall, "Luca Verdi", "0721000000", from, to)
 	}
 	received := func(kind notifications.Type) bool {
 		found, err := notifications.ReceivedFromNumber(ctx, "mario", kind, "0721000000", from, to)

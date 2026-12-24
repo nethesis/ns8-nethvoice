@@ -6,11 +6,14 @@
 package notifications_test
 
 import (
+	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/nethesis/nethcti-middleware/notifications"
 )
@@ -409,4 +412,53 @@ func TestCallEndedNeedsTheQueueRowOfEveryQueueRing(t *testing.T) {
 	unreachable := queueRing("10:00:00", 0, 0, "FAILED", "202", "0003", "1.5")
 	unreachable.DstChannel = ""
 	assert.True(t, notifications.CallEnded(append(rows, unreachable)), "a phone that never rang")
+}
+
+func TestEvaluateLongQueueWait(t *testing.T) {
+	const agents, rounds = 50, 180
+	username := func(agent int) string { return fmt.Sprintf("agent%02d", agent) }
+	owner := func(ext string) (string, bool) {
+		number, err := strconv.Atoi(ext)
+		if err != nil || number < 1000 || number >= 1000+agents {
+			return "", false
+		}
+		return username(number - 1000), true
+	}
+	at := func(round int) time.Time { return cdrTime("10:00:00").Add(time.Duration(round) * 20 * time.Second) }
+
+	rows := []cdr{}
+	for round := range rounds {
+		for agent := range agents {
+			localID, disposition := fmt.Sprintf("%08x", round*agents+agent), "NO ANSWER"
+			if agent == 0 && round == rounds-1 {
+				disposition = "BUSY"
+			}
+			member := strconv.Itoa(1000 + agent)
+			ring := queueRing("10:00:00", 15, 0, disposition, member, localID, fmt.Sprintf("2.%05d", round*agents+agent))
+			twin := queueRow("10:00:00", "402", member, localID, "NO ANSWER")
+			ring.CallDate, twin.CallDate = at(round), at(round)
+			rows = append(rows, ring, twin)
+		}
+	}
+	require.Len(t, rows, 18000)
+
+	want := []notifications.MissedCall{}
+	for agent := range agents {
+		round := rounds - 1
+		if agent == 0 {
+			round--
+		}
+		call := missed(username(agent), "queue", "402", fmt.Sprintf("2.%05d", round*agents+agent), "10:00:00")
+		call.RangAt = at(round)
+		want = append(want, call)
+	}
+
+	started := time.Now()
+	require.True(t, notifications.CallEnded(rows))
+	assert.Equal(t, want, notifications.EvaluateMissed(rows, owner))
+	t.Logf("%d rows evaluated in %s", len(rows), time.Since(started))
+
+	assert.False(t, notifications.CallEnded(rows[:len(rows)-1]))
+	answer := queueRing("11:00:10", 15, 10, "ANSWERED", "1007", "ffffffff", "3.1")
+	assert.Empty(t, notifications.EvaluateMissed(append(rows, answer), owner))
 }

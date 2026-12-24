@@ -6,6 +6,7 @@
 package notifications
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -300,14 +301,15 @@ func Holders(ctx context.Context, t Type, key string) ([]string, error) {
 	return usernames, rows.Err()
 }
 
-const fromNumber = "username = ? AND type = ? AND created_at BETWEEN ? AND ? AND JSON_VALUE(data, '$.number') = ?"
+const callerWithin = "username = ? AND type = ? AND created_at BETWEEN ? AND ? AND "
 
-func LatestFromNumber(ctx context.Context, username string, t Type, number string, from, to time.Time) (Notification, error) {
+func LatestFromCaller(ctx context.Context, username string, t Type, name, number string, from, to time.Time) (Notification, error) {
 	conn, err := database()
 	if err != nil {
 		return Notification{}, err
 	}
-	return queryOne(ctx, conn, fromNumber+" ORDER BY created_at DESC, id DESC LIMIT 1", username, t, from.UTC(), to.UTC(), number)
+	return queryOne(ctx, conn, callerWithin+"JSON_VALUE(data, '$.number') IN (?, ?) ORDER BY created_at DESC, id DESC LIMIT 1",
+		username, t, from.UTC(), to.UTC(), number, cmp.Or(number, name))
 }
 
 func ReceivedFromNumber(ctx context.Context, username string, t Type, number string, from, to time.Time) (bool, error) {
@@ -316,8 +318,9 @@ func ReceivedFromNumber(ctx context.Context, username string, t Type, number str
 		return false, err
 	}
 	var received bool
-	err = conn.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM notifications WHERE "+fromNumber+")",
-		username, t, from.UTC(), to.UTC(), number).Scan(&received)
+	err = conn.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM notifications WHERE "+callerWithin+
+		"(JSON_VALUE(data, '$.number') = ? OR (JSON_VALUE(data, '$.number') = '' AND JSON_VALUE(data, '$.name') = ?)))",
+		username, t, from.UTC(), to.UTC(), number, number).Scan(&received)
 	return received, err
 }
 

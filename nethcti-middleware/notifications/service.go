@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -33,9 +32,10 @@ const (
 
 const (
 	voicemailWindow   = 5 * time.Minute
-	callEndTolerance  = 2 * time.Second
+	callEndTolerance  = 10 * time.Second
 	processingTimeout = 30 * time.Second
 	maxPending        = 1000
+	maxLookups        = 4
 )
 
 type Event struct {
@@ -57,7 +57,8 @@ type VoicemailMessage struct {
 var (
 	now             = time.Now
 	publisher       atomic.Pointer[func(Event)]
-	processing      sync.Mutex
+	processing      = make(chan struct{}, 1)
+	lookups         = make(chan struct{}, maxLookups)
 	pendingEvents   = newDebouncer(3*time.Second, maxPending, resolveCall)
 	pendingCalls    = newDebouncer(time.Second, maxPending, evaluateCall)
 	bareNumberRegex = regexp.MustCompile(`^\+?[0-9*#]+$`)
@@ -91,11 +92,9 @@ func EnqueueCDR(uniqueID string) {
 }
 
 func resolveCall(uniqueID string) {
-	var linkedIDs []string
-	err := serialized(context.Background(), func(ctx context.Context) (err error) {
-		linkedIDs, err = linkedIDsOf(ctx, uniqueID)
-		return err
-	})
+	lookups <- struct{}{}
+	linkedIDs, err := linkedIDsOf(context.Background(), uniqueID)
+	<-lookups
 	if err != nil {
 		logError(fmt.Sprintf("cannot find the call of event %q", uniqueID), err)
 		return
@@ -122,8 +121,12 @@ func logError(message string, err error) {
 }
 
 func serialized(ctx context.Context, run func(ctx context.Context) error) error {
-	processing.Lock()
-	defer processing.Unlock()
+	select {
+	case processing <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-processing }()
 
 	ctx, cancel := context.WithTimeout(ctx, processingTimeout)
 	defer cancel()
@@ -151,16 +154,17 @@ func ReconcileCall(ctx context.Context, linkedID string, recovered bool) error {
 			return err
 		}
 
+		owner := rememberOwners(store.UserByExtension)
 		missed := map[string]MissedCall{}
 		var added, outdated []string
-		for _, call := range EvaluateMissed(rows, store.UserByExtension) {
+		for _, call := range EvaluateMissed(rows, owner) {
 			missed[call.Username] = call
 			if !slices.Contains(holders, call.Username) {
 				added = append(added, call.Username)
 			}
 		}
 		for _, username := range holders {
-			if _, ok := missed[username]; !ok {
+			if _, ok := missed[username]; !ok && ownsRungDevice(rows, username, owner) {
 				outdated = append(outdated, username)
 			}
 		}
@@ -179,6 +183,25 @@ func ReconcileCall(ctx context.Context, linkedID string, recovered bool) error {
 			forEachUser(added, func(username string) error {
 				return addMissedCall(ctx, rows, missed[username], recovered)
 			}))
+	})
+}
+
+func rememberOwners(owner func(ext string) (string, bool)) func(ext string) (string, bool) {
+	known := map[string]string{}
+	return func(ext string) (string, bool) {
+		username, ok := known[ext]
+		if !ok {
+			username, _ = owner(ext)
+			known[ext] = username
+		}
+		return username, username != ""
+	}
+}
+
+func ownsRungDevice(rows []CDRRow, username string, owner func(ext string) (string, bool)) bool {
+	return slices.ContainsFunc(rows, func(row CDRRow) bool {
+		device, ok := deviceOwner(row, owner)
+		return ok && device == username
 	})
 }
 
@@ -243,7 +266,8 @@ func withdraw(ctx context.Context, username string, n Notification) error {
 
 func HandleVoicemailNew(ctx context.Context, m VoicemailMessage) error {
 	leftAt := time.Unix(m.OrigTime, 0).UTC()
-	if now().Sub(leftAt).Abs() > voicemailWindow {
+	endedAt := leftAt.Add(time.Duration(m.Duration) * time.Second)
+	if now().Sub(endedAt) > voicemailWindow || leftAt.Sub(now()) > voicemailWindow {
 		return nil
 	}
 	name, number := parseCallerID(m.CallerID)
@@ -264,13 +288,13 @@ func HandleVoicemailNew(ctx context.Context, m VoicemailMessage) error {
 			if err != nil {
 				return err
 			}
-			return withdrawReplacedCall(ctx, username, number, leftAt)
+			return withdrawReplacedCall(ctx, username, name, number, leftAt)
 		})
 	})
 }
 
-func withdrawReplacedCall(ctx context.Context, username, number string, leftAt time.Time) error {
-	call, err := LatestFromNumber(ctx, username, TypeMissedCall, number, leftAt.Add(-voicemailWindow), leftAt)
+func withdrawReplacedCall(ctx context.Context, username, name, number string, leftAt time.Time) error {
+	call, err := LatestFromCaller(ctx, username, TypeMissedCall, name, number, leftAt.Add(-voicemailWindow), leftAt)
 	if errors.Is(err, ErrNotFound) {
 		return nil
 	}

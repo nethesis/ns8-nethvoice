@@ -29,15 +29,16 @@ type MissedCall struct {
 }
 
 func CallEnded(rows []CDRRow) bool {
-	originEnded := slices.ContainsFunc(rows, func(row CDRRow) bool {
-		return row.UniqueID == row.LinkedID
-	})
-	return originEnded && !slices.ContainsFunc(rows, func(ring CDRRow) bool {
-		if !isQueueRing(ring) {
-			return false
+	originEnded := false
+	leftQueue := map[string]bool{}
+	for _, row := range rows {
+		originEnded = originEnded || row.UniqueID == row.LinkedID
+		if row.LastApp == "Queue" {
+			leftQueue[row.DstChannel] = true
 		}
-		_, left := queueRow(rows, ring)
-		return !left
+	}
+	return originEnded && !slices.ContainsFunc(rows, func(row CDRRow) bool {
+		return isQueueRing(row) && !leftQueue[queuePeer(row)]
 	})
 }
 
@@ -46,48 +47,64 @@ func isQueueRing(row CDRRow) bool {
 		(strings.HasPrefix(row.DstChannel, "PJSIP/") || strings.HasPrefix(row.DstChannel, "SIP/"))
 }
 
-func queueRow(rows []CDRRow, ring CDRRow) (CDRRow, bool) {
-	localPeer := strings.TrimSuffix(ring.Channel, ";2") + ";1"
-	index := slices.IndexFunc(rows, func(row CDRRow) bool {
-		return row.LastApp == "Queue" && row.DstChannel == localPeer
-	})
-	if index < 0 {
-		return CDRRow{}, false
-	}
-	return rows[index], true
+func queuePeer(ring CDRRow) string {
+	return strings.TrimSuffix(ring.Channel, ";2") + ";1"
+}
+
+type declineKey struct {
+	username, uniqueID, dst string
 }
 
 func EvaluateMissed(rows []CDRRow, owner func(ext string) (string, bool)) []MissedCall {
-	latest := map[string]MissedCall{}
+	var answers []CDRRow
+	declines := map[declineKey][]CDRRow{}
+	for _, row := range rows {
+		switch row.Disposition {
+		case "ANSWERED":
+			if reachedPerson(row) {
+				answers = append(answers, row)
+			}
+		case "BUSY":
+			if username, ok := deviceOwner(row, owner); ok {
+				key := declineKey{username, row.UniqueID, row.Dst}
+				declines[key] = append(declines[key], row)
+			}
+		}
+	}
 
+	latest := map[string]CDRRow{}
 	for _, ring := range rows {
 		username, ok := ringOwner(ring, owner)
-		if !ok || answeredByPerson(rows, ring) || declined(rows, ring, username, owner) {
+		if !ok {
 			continue
 		}
-
-		number := cmp.Or(ring.CNum, ring.Src)
-		if caller, known := owner(number); known && caller == username {
-			continue
-		}
-
 		previous, seen := latest[username]
-		if seen && cmp.Or(ring.CallDate.Compare(previous.RangAt), cmp.Compare(ring.UniqueID, previous.UniqueID)) <= 0 {
+		if seen && cmp.Or(ring.CallDate.Compare(previous.CallDate), cmp.Compare(ring.UniqueID, previous.UniqueID)) <= 0 {
 			continue
 		}
-
-		origin, originNumber := callOrigin(rows, ring)
-		latest[username] = MissedCall{
-			Username: username, Number: number, Name: ring.CNam, Origin: origin,
-			OriginNumber: originNumber, UniqueID: ring.UniqueID, RangAt: ring.CallDate,
+		if caller, known := owner(callerNumber(ring)); known && caller == username {
+			continue
 		}
+		if answeredByPerson(answers, ring) || declined(declines[declineKey{username, ring.UniqueID, ring.Dst}], ring) {
+			continue
+		}
+		latest[username] = ring
 	}
 
 	var missed []MissedCall
 	for _, username := range slices.Sorted(maps.Keys(latest)) {
-		missed = append(missed, latest[username])
+		ring := latest[username]
+		origin, originNumber := callOrigin(rows, ring)
+		missed = append(missed, MissedCall{
+			Username: username, Number: callerNumber(ring), Name: ring.CNam, Origin: origin,
+			OriginNumber: originNumber, UniqueID: ring.UniqueID, RangAt: ring.CallDate,
+		})
 	}
 	return missed
+}
+
+func callerNumber(row CDRRow) string {
+	return cmp.Or(row.CNum, row.Src)
 }
 
 func ringOwner(row CDRRow, owner func(ext string) (string, bool)) (string, bool) {
@@ -105,9 +122,9 @@ func deviceOwner(row CDRRow, owner func(ext string) (string, bool)) (string, boo
 	return owner(match[2])
 }
 
-func answeredByPerson(rows []CDRRow, ring CDRRow) bool {
-	return slices.ContainsFunc(rows, func(row CDRRow) bool {
-		if row.Disposition != "ANSWERED" || !reachedPerson(row) || isCallerLeg(row, ring) {
+func answeredByPerson(answers []CDRRow, ring CDRRow) bool {
+	return slices.ContainsFunc(answers, func(row CDRRow) bool {
+		if isCallerLeg(row, ring) {
 			return false
 		}
 		answeredAt := row.CallDate.Add(time.Duration(row.Duration-row.BillSec) * time.Second)
@@ -130,13 +147,9 @@ func isCallerLeg(row, ring CDRRow) bool {
 	return firstHalf && row.Channel == name+";2"
 }
 
-func declined(rows []CDRRow, ring CDRRow, username string, owner func(ext string) (string, bool)) bool {
-	return slices.ContainsFunc(rows, func(row CDRRow) bool {
-		if row.Disposition != "BUSY" || !sameFork(row, ring) {
-			return false
-		}
-		busyUser, ok := deviceOwner(row, owner)
-		return ok && busyUser == username
+func declined(declines []CDRRow, ring CDRRow) bool {
+	return slices.ContainsFunc(declines, func(row CDRRow) bool {
+		return sameFork(row, ring)
 	})
 }
 
@@ -163,12 +176,17 @@ func callOrigin(rows []CDRRow, ring CDRRow) (string, string) {
 }
 
 func queueNumber(rows []CDRRow, ring CDRRow) string {
-	if row, ok := queueRow(rows, ring); ok {
-		return row.Dst
-	}
+	peer := queuePeer(ring)
 	var latest CDRRow
+
 	for _, row := range rows {
-		if row.LastApp == "Queue" && !row.CallDate.After(ring.CallDate) && row.CallDate.After(latest.CallDate) {
+		if row.LastApp != "Queue" {
+			continue
+		}
+		if row.DstChannel == peer {
+			return row.Dst
+		}
+		if !row.CallDate.After(ring.CallDate) && row.CallDate.After(latest.CallDate) {
 			latest = row
 		}
 	}
