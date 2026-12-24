@@ -16,6 +16,7 @@ import (
 
 const (
 	poolRetryDelay      = 5 * time.Second
+	poolSchemaDelay     = 60 * time.Second
 	poolStartupAttempts = 5
 	poolAttemptPause    = 250 * time.Millisecond
 	poolConnectTimeout  = 3 * time.Second
@@ -65,7 +66,7 @@ func (p *guardedPool) connect(attempts int) error {
 func (p *guardedPool) prepared(err error) {
 	p.prepareAt = time.Time{}
 	if err != nil {
-		p.prepareAt = time.Now().Add(poolRetryDelay)
+		p.prepareAt = time.Now().Add(poolSchemaDelay)
 	}
 }
 

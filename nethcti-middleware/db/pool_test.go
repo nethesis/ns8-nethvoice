@@ -186,3 +186,25 @@ func TestClosedPoolConnectsAgain(t *testing.T) {
 	require.NoError(t, p.close())
 	require.NotNil(t, p.get())
 }
+
+func TestSchemaFailureWaitsLongerThanAConnectionFailure(t *testing.T) {
+	unreachable := newTestPool(t, closedServer)
+	require.Error(t, unreachable.init())
+	assert.WithinDuration(t, time.Now().Add(5*time.Second), unreachable.retryAt, time.Second)
+
+	p := newTestPool(t, liveServer)
+	p.prepare = func(*sql.DB) error { return errors.New("schema not loaded") }
+	require.Error(t, p.init())
+	assert.WithinDuration(t, time.Now().Add(time.Minute), p.prepareAt, time.Second)
+
+	p.preparationDue()
+	p.get()
+	require.Eventually(t, func() bool {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return !p.preparing
+	}, 3*time.Second, 10*time.Millisecond)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	assert.WithinDuration(t, time.Now().Add(time.Minute), p.prepareAt, time.Second)
+}
