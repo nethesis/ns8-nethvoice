@@ -7,7 +7,9 @@ package notifications_test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -16,7 +18,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/nethesis/nethcti-middleware/configuration"
 	"github.com/nethesis/nethcti-middleware/db"
+	"github.com/nethesis/nethcti-middleware/logs"
 	"github.com/nethesis/nethcti-middleware/notifications"
 )
 
@@ -32,38 +36,73 @@ func at(id string, start time.Time, row cdr) cdr {
 	return row
 }
 
+func setMarker(t *testing.T, preferences string) {
+	t.Helper()
+	var previous string
+	require.NoError(t, db.GetDB().QueryRow("SELECT preferences FROM notification_preferences WHERE username = ''").Scan(&previous))
+	write := func(value string) {
+		_, err := db.GetDB().Exec("REPLACE INTO notification_preferences (username, preferences) VALUES ('', ?)", value)
+		require.NoError(t, err)
+	}
+	write(preferences)
+	t.Cleanup(func() { write(previous) })
+}
+
+func markInstalled(t *testing.T, at time.Time) {
+	t.Helper()
+	setMarker(t, fmt.Sprintf(`{"installed_at": %d}`, at.Unix()))
+}
+
 func TestRecoverySkipsCallsBeforeTheFirstInstall(t *testing.T) {
 	r := setup(t)
-	installed, err := notifications.ReadInstalledAt(ctx)
-	require.NoError(t, err)
-	insertCDR(t,
-		at("1.1", installed.Add(-time.Minute), ringMario("10:00:00")),
-		at("2.1", installed.Add(time.Minute), ringMario("10:00:00")))
-
-	notifications.SetClock(t, installed.Add(time.Hour))
+	markInstalled(t, cdrTime("09:30:00"))
+	insertCDR(t, onCall("1.1", ringMario("09:29:00"))...)
+	insertCDR(t, onCall("2.1", ringMario("09:31:00"))...)
 	notifications.NewCallCheck()(ctx)
 	assert.Equal(t, []string{"missed_call 2.1"}, keys(t, "mario"))
 	assert.Len(t, r.all(), 1)
 }
 
-func TestInstallTimeSurvivesATableTimeChange(t *testing.T) {
+func TestInstallTimeIsWrittenOnce(t *testing.T) {
 	setup(t)
-	created, err := notifications.ReadInstalledAt(ctx)
+	recorded, err := notifications.ReadInstalledAt(ctx)
 	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now(), recorded, time.Hour)
 
-	older := created.Add(-72 * time.Hour)
-	n, _, err := notifications.Create(ctx, newNotification("mario", notifications.TypeMissedCall, "1.1", older))
+	markInstalled(t, cdrTime("09:30:00"))
+	require.NoError(t, createNotificationTables())
+	recorded, err = notifications.ReadInstalledAt(ctx)
 	require.NoError(t, err)
-	require.NoError(t, notifications.Dismiss(ctx, "mario", n.ID))
-	found, err := notifications.ReadInstalledAt(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, older, found)
+	assert.Equal(t, cdrTime("09:30:00"), recorded)
+}
 
-	_, err = db.GetDB().Exec("UPDATE notifications SET created_at = ?", created.Add(time.Hour))
-	require.NoError(t, err)
-	found, err = notifications.ReadInstalledAt(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, created, found)
+func TestNothingIsRecoveredWithoutTheInstallTime(t *testing.T) {
+	for name, remove := range map[string]func(t *testing.T){
+		"missing": func(t *testing.T) {
+			setMarker(t, "{}")
+			_, err := db.GetDB().Exec("DELETE FROM notification_preferences WHERE username = ''")
+			require.NoError(t, err)
+		},
+		"unreadable": func(t *testing.T) { setMarker(t, "broken") },
+		"empty":      func(t *testing.T) { setMarker(t, "{}") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			setup(t)
+			remove(t)
+			insertCDR(t, onCall("1.1", ringMario("09:30:00"))...)
+			logged := captureLogs(t)
+			check := notifications.NewCallCheck()
+			check(ctx)
+			assert.Empty(t, keys(t, "mario"))
+			assert.Contains(t, logged.String(), "[ERROR][NOTIFICATIONS] cannot read the installation time")
+
+			insertCDR(t, onCall("2.1", ringMario("10:02:00"))...)
+			notifications.SetClock(t, cdrTime("10:06:00"))
+			check(ctx)
+			assert.Equal(t, []string{"missed_call 2.1"}, keys(t, "mario"))
+			assert.Equal(t, 1, strings.Count(logged.String(), "[ERROR]"))
+		})
+	}
 }
 
 func TestRecoveryAfterRestartAddsOnlyMissingCalls(t *testing.T) {
@@ -206,27 +245,112 @@ func TestStartRecoversThenKeepsChecking(t *testing.T) {
 	<-stopped
 }
 
-func TestRecoveryStopsAndRetriesWhenTheDatabaseFails(t *testing.T) {
+func TestRecoverySkipsAFailingCall(t *testing.T) {
 	r := setupRecovery(t)
+	_, err := db.GetDB().Exec("INSERT INTO notification_preferences (username, preferences) VALUES ('mario', 'broken')")
+	require.NoError(t, err)
 	for i := range 7 {
 		insertCDR(t, onCall(fmt.Sprintf("%d.1", i+1), ringMario("09:00:00"))...)
 	}
-	_, err := db.GetDB().Exec("RENAME TABLE notification_preferences TO notification_preferences_away")
-	require.NoError(t, err)
-	restore := sync.OnceFunc(func() {
-		_, err := db.GetDB().Exec("RENAME TABLE notification_preferences_away TO notification_preferences")
-		require.NoError(t, err)
-	})
-	t.Cleanup(restore)
+	insertCDR(t, onCall("8.1", leg("09:10:00", 20, 0, "NO ANSWER", caller, "205", "PJSIP/205-00000003"))...)
 
 	logged := captureLogs(t)
+	notifications.NewCallCheck()(ctx)
+	assert.Equal(t, []string{"sara created missed_call"}, r.actions())
+	assert.Equal(t, 7, strings.Count(logged.String(), "cannot evaluate call"))
+	assert.Contains(t, logged.String(), "8 calls checked, 1 notifications created")
+}
+
+func TestRecoveryStopsWhenTheDatabaseIsLost(t *testing.T) {
+	for name, pool := range map[string]**sql.DB{"middleware": &db.DB, "cdr": &db.CDRDB} {
+		t.Run(name, func(t *testing.T) {
+			r := setupRecovery(t)
+			for i := range 7 {
+				insertCDR(t, onCall(fmt.Sprintf("%d.1", i+1), ringMario("09:00:00"))...)
+			}
+			lost, err := sql.Open("mysql", "root:root@tcp(127.0.0.1:1)/")
+			require.NoError(t, err)
+			working := *pool
+			restore := sync.OnceFunc(func() {
+				*pool = working
+				lost.Close()
+			})
+			t.Cleanup(restore)
+			*pool = lost
+
+			logged := captureLogs(t)
+			check := notifications.NewCallCheck()
+			check(ctx)
+			assert.LessOrEqual(t, strings.Count(logged.String(), "[NOTIFICATIONS]"), 1)
+			assert.Contains(t, logged.String(), "[ERROR][NOTIFICATIONS]")
+
+			restore()
+			check(ctx)
+			assert.Len(t, r.all(), 7)
+		})
+	}
+}
+
+func TestRecoveryWaitsForTheUsers(t *testing.T) {
+	r := setupRecovery(t)
+	insertCDR(t, onCall("1.1", ringMario("09:00:00"))...)
+	loadUsers(t, "[]")
 	check := notifications.NewCallCheck()
 	check(ctx)
-	assert.Equal(t, 5, strings.Count(logged.String(), "cannot evaluate call"))
-	assert.Equal(t, 1, strings.Count(logged.String(), "too many failures"))
-	assert.Empty(t, r.all())
-
-	restore()
+	loadUsers(t, `{"mario": {"name": "Mario Rossi", "profile_id": "1", "endpoints": {"mainextension": {"202": {}}}}}`)
 	check(ctx)
-	assert.Len(t, r.all(), 7)
+	assert.Len(t, r.all(), 1)
+}
+
+type logSignal struct {
+	text  string
+	found chan struct{}
+	once  sync.Once
+}
+
+func (s *logSignal) Write(line []byte) (int, error) {
+	if strings.Contains(string(line), s.text) {
+		s.once.Do(func() { close(s.found) })
+	}
+	return len(line), nil
+}
+
+func signalLogs(t *testing.T, texts ...string) []*logSignal {
+	t.Helper()
+	previous := logs.Logs.Writer()
+	t.Cleanup(func() { logs.Logs.SetOutput(previous) })
+	var signals []*logSignal
+	var writers []io.Writer
+	for _, text := range texts {
+		signal := &logSignal{text: text, found: make(chan struct{})}
+		signals = append(signals, signal)
+		writers = append(writers, signal)
+	}
+	logs.Logs.SetOutput(io.MultiWriter(writers...))
+	return signals
+}
+
+func TestStartSurvivesAMissingDatabase(t *testing.T) {
+	setup(t)
+	notifications.SetIntervals(t, time.Millisecond, time.Millisecond)
+	port, pool, cdrPool := configuration.Config.MiddlewareMariaDBPort, db.DB, db.CDRDB
+	configuration.Config.MiddlewareMariaDBPort = "1"
+	db.DB, db.CDRDB = nil, nil
+	t.Cleanup(func() {
+		configuration.Config.MiddlewareMariaDBPort = port
+		db.DB, db.CDRDB = pool, cdrPool
+	})
+
+	signals := signalLogs(t, "cannot check the calls", "cannot check the transcripts")
+	limited, cancel := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		notifications.Start(limited)
+	}()
+	for _, signal := range signals {
+		<-signal.found
+	}
+	cancel()
+	<-stopped
 }

@@ -71,3 +71,5 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
 	username varchar(255) NOT NULL PRIMARY KEY,
 	preferences longtext NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT IGNORE INTO notification_preferences (username, preferences) VALUES ('', JSON_OBJECT('installed_at', UNIX_TIMESTAMP()));

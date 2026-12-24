@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -52,6 +53,21 @@ func setupTranscripts(t *testing.T, participants ...string) (*recorder, *[]strin
 	})
 	t.Cleanup(func() { notifications.SetParticipantCheck(nil) })
 	return r, checked
+}
+
+func segment(id int64, uniqueID, src, dst string) notifications.Transcript {
+	tr := transcript(src, dst, true)
+	tr.ID, tr.UniqueID = id, uniqueID
+	return tr
+}
+
+func summaries(t *testing.T, username string) []string {
+	t.Helper()
+	found := []string{}
+	for _, n := range list(t, username).Notifications {
+		found = append(found, fmt.Sprintf("%d %s", n.Data.TranscriptID, n.Data.Number))
+	}
+	return found
 }
 
 func transcript(src, dst string, summary bool) notifications.Transcript {
@@ -198,7 +214,7 @@ func TestTranscriptAlert(t *testing.T) {
 	})
 	handle(t, transcript("200", "202", true))
 	recovered := transcript("200", "202", true)
-	recovered.ID = 8
+	recovered.ID, recovered.UniqueID = 8, "1.2"
 	require.NoError(t, notifications.HandleTranscript(ctx, recovered, true))
 
 	alerts := []bool{}
@@ -265,7 +281,7 @@ func TestTranscriptChecksLookOnlyAtRecentChanges(t *testing.T) {
 	assert.False(t, r.all()[0].Alert)
 
 	second := transcript(caller, "202", true)
-	second.ID, second.UpdatedAt = 8, cdrTime("10:01:05")
+	second.ID, second.UniqueID, second.UpdatedAt = 8, "1.2", cdrTime("10:01:05")
 	s.rows = append(s.rows, second)
 	notifications.SetClock(t, cdrTime("10:01:10"))
 	check(ctx)
@@ -331,4 +347,51 @@ func TestTranscriptIsEvaluatedOncePerChange(t *testing.T) {
 	s.rows[0].UpdatedAt = cdrTime("10:00:58")
 	check(ctx)
 	assert.Len(t, *checked, 2)
+}
+
+func TestBlindTransferNotifiesEachPartyOfItsSegment(t *testing.T) {
+	setupTranscripts(t, "200", "202")
+	insertCDR(t,
+		leg("09:58:00", 60, 50, "ANSWERED", caller, "200", "PJSIP/200-00000001"),
+		leg("09:59:00", 60, 55, "ANSWERED", caller, "202", "PJSIP/202-00000002"))
+	handle(t, segment(10, "1.1", caller, "200"))
+	handle(t, segment(11, "1.1", caller, "202"))
+	assert.Equal(t, []string{"10 " + caller}, summaries(t, "anna"))
+	assert.Equal(t, []string{"11 " + caller}, summaries(t, "mario"))
+}
+
+func TestPartyWithoutCapabilityIsNotReplacedByOthers(t *testing.T) {
+	r, _ := setupTranscripts(t, "200", "205")
+	insertCDR(t, leg("09:58:00", 60, 50, "ANSWERED", caller, "200", "PJSIP/200-00000001"))
+	handle(t, segment(10, "1.1", caller, "205"))
+	assert.Empty(t, r.all())
+}
+
+func TestSameConversationNotifiesOnce(t *testing.T) {
+	setupTranscripts(t, "202")
+	handle(t, segment(10, "1.1", caller, "202"))
+	handle(t, segment(11, "1.1", caller, "202"))
+	handle(t, segment(12, "1.2", caller, "202"))
+	assert.Equal(t, []string{"12 " + caller, "10 " + caller}, summaries(t, "mario"))
+}
+
+func TestTranscriptsWithoutUniqueIDStaySeparate(t *testing.T) {
+	setupTranscripts(t, "202")
+	handle(t, segment(10, "", caller, "202"))
+	handle(t, segment(11, "", caller, "202"))
+	assert.Len(t, summaries(t, "mario"), 2)
+}
+
+func TestTranscriptChecksWaitForTheUsers(t *testing.T) {
+	r, _ := setupTranscripts(t, "202")
+	s := satellite(t)
+	s.rows = []notifications.Transcript{transcript(caller, "202", true)}
+	loadUsers(t, "[]")
+	check := notifications.NewTranscriptCheck()
+	check(ctx)
+	assert.Empty(t, r.all())
+
+	setupTranscripts(t, "202")
+	check(ctx)
+	assert.Len(t, list(t, "mario").Notifications, 1)
 }

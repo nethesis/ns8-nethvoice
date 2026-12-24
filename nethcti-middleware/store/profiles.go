@@ -164,6 +164,13 @@ func UserExists(username string) bool {
 	return ok
 }
 
+func UsersLoaded() bool {
+	profileMutex.RLock()
+	defer profileMutex.RUnlock()
+
+	return len(users) > 0
+}
+
 func UserByExtension(ext string) (string, bool) {
 	matches := matchingUsernames(func(user *UserProfile) bool {
 		return hasEndpoint(user.Endpoints.MainExtension, ext) || hasEndpoint(user.Endpoints.Extension, ext)

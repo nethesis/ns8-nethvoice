@@ -8,25 +8,35 @@ package notifications
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/go-sql-driver/mysql"
+
+	"github.com/nethesis/nethcti-middleware/db"
 	"github.com/nethesis/nethcti-middleware/logs"
+	"github.com/nethesis/nethcti-middleware/store"
 )
 
 const (
-	recoveryWindow         = 24 * time.Hour
-	callWindow             = 15 * time.Minute
-	liveEventsDelay        = 30 * time.Second
-	sweepOverlap           = time.Minute
-	installTimeout         = 5 * time.Second
-	maxConsecutiveFailures = 5
+	recoveryWindow  = 24 * time.Hour
+	callWindow      = 15 * time.Minute
+	liveEventsDelay = 30 * time.Second
+	sweepOverlap    = time.Minute
+	installTimeout  = 5 * time.Second
 )
 
 var (
 	callInterval = 5 * time.Minute
 	installedAt  = queryInstalledAt
+
+	errInstallUnknown = errors.New("installation time not recorded")
 )
 
 func Start(ctx context.Context) {
@@ -56,21 +66,21 @@ func queryInstalledAt(ctx context.Context) (time.Time, error) {
 	ctx, cancel := context.WithTimeout(ctx, installTimeout)
 	defer cancel()
 
-	var created int64
-	err = conn.QueryRowContext(ctx, `SELECT COALESCE(UNIX_TIMESTAMP(CREATE_TIME), UNIX_TIMESTAMP())
-		FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'notifications'`).Scan(&created)
+	var saved []byte
+	err = conn.QueryRowContext(ctx, "SELECT preferences FROM notification_preferences WHERE username = ''").Scan(&saved)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, errInstallUnknown
+	}
 	if err != nil {
 		return time.Time{}, err
 	}
-	var oldest sql.NullTime
-	if err := conn.QueryRowContext(ctx, "SELECT MIN(created_at) FROM notifications").Scan(&oldest); err != nil {
-		return time.Time{}, err
+	var marker struct {
+		InstalledAt int64 `json:"installed_at"`
 	}
-	installed := time.Unix(created, 0).UTC()
-	if oldest.Valid && oldest.Time.Before(installed) {
-		installed = oldest.Time.UTC()
+	if err := json.Unmarshal(saved, &marker); err != nil || marker.InstalledAt <= 0 {
+		return time.Time{}, errInstallUnknown
 	}
-	return installed, nil
+	return time.Unix(marker.InstalledAt, 0).UTC(), nil
 }
 
 type sweep struct {
@@ -80,6 +90,10 @@ type sweep struct {
 func (s *sweep) oldest(ctx context.Context, at time.Time) (time.Time, error) {
 	if s.installed.IsZero() {
 		installed, err := installedAt(ctx)
+		if errors.Is(err, errInstallUnknown) {
+			logError("cannot read the installation time, earlier events are not recovered", err)
+			installed, err = at, nil
+		}
 		if err != nil {
 			return time.Time{}, fmt.Errorf("cannot read the installation time: %w", err)
 		}
@@ -106,6 +120,9 @@ type callChecker struct {
 }
 
 func (c *callChecker) run(ctx context.Context) {
+	if !store.UsersLoaded() {
+		return
+	}
 	startedAt := now()
 	oldest, err := c.oldest(ctx, startedAt)
 	if err != nil {
@@ -122,26 +139,34 @@ func (c *callChecker) run(ctx context.Context) {
 		return
 	}
 
-	checked, created, consecutiveFailures := 0, 0, 0
+	checked, created := 0, 0
 	for _, linkedID := range linkedIDs {
 		added, err := reconcileCall(ctx, linkedID, true)
 		if ctx.Err() != nil {
 			return
 		}
-		checked++
-		created += added
-		if err == nil {
-			consecutiveFailures = 0
-			continue
-		}
-		logError(fmt.Sprintf("cannot evaluate call %q", linkedID), err)
-		if consecutiveFailures++; consecutiveFailures == maxConsecutiveFailures {
-			logs.Log("[ERROR][NOTIFICATIONS] too many failures, the calls will be checked again later")
+		if err != nil && connectionLost(ctx, err) {
+			logError("database lost, the calls will be checked again later", err)
 			return
 		}
+		if err != nil {
+			logError(fmt.Sprintf("cannot evaluate call %q", linkedID), err)
+		}
+		checked++
+		created += added
 	}
 	if c.completed.IsZero() || created > 0 {
 		logs.Log(fmt.Sprintf("[INFO][NOTIFICATIONS] missed events: %d calls checked, %d notifications created", checked, created))
 	}
 	c.completed = startedAt
+}
+
+func connectionLost(ctx context.Context, err error) bool {
+	var network *net.OpError
+	if errors.Is(err, driver.ErrBadConn) || errors.Is(err, mysql.ErrInvalidConn) || errors.As(err, &network) {
+		return true
+	}
+	return slices.ContainsFunc([]*sql.DB{db.GetDB(), db.GetCDRDB()}, func(conn *sql.DB) bool {
+		return conn == nil || conn.PingContext(ctx) != nil
+	})
 }

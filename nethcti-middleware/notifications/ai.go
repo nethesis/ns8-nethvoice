@@ -6,6 +6,7 @@
 package notifications
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -102,39 +103,46 @@ func HandleTranscript(ctx context.Context, tr Transcript, recovered bool) error 
 			tr.LinkedID = linkedIDs[0]
 		}
 	}
-	numbers, err := conversationNumbers(ctx, tr)
+	candidates, err := transcriptCandidates(ctx, tr)
 	if err != nil {
 		return err
 	}
-	return forEachUser(store.UsersByNumbers(numbers), func(username string) error {
+	return forEachUser(candidates, func(username string) error {
 		return notifyParticipant(ctx, tr, username, *check, recovered)
 	})
 }
 
-func conversationNumbers(ctx context.Context, tr Transcript) ([]string, error) {
-	numbers := []string{tr.SrcNumber, tr.DstNumber}
-	if tr.LinkedID != "" {
-		rows, err := callRows(ctx, tr.LinkedID)
-		if err != nil {
-			return nil, err
-		}
-		for _, row := range rows {
-			if row.Disposition == "ANSWERED" {
-				numbers = append(numbers, row.CNum, row.Src, row.Dst, deviceNumber(row.Channel), deviceNumber(row.DstChannel))
-			}
+func transcriptCandidates(ctx context.Context, tr Transcript) ([]string, error) {
+	parties := store.UsersByNumbers([]string{tr.SrcNumber, tr.DstNumber})
+	if len(parties) > 0 || tr.LinkedID == "" {
+		return parties, nil
+	}
+	rows, err := callRows(ctx, tr.LinkedID)
+	if err != nil {
+		return nil, err
+	}
+	var numbers []string
+	for _, row := range rows {
+		if row.Disposition == "ANSWERED" {
+			numbers = append(numbers, row.CNum, row.Src, row.Dst, deviceNumber(row.Channel), deviceNumber(row.DstChannel))
 		}
 	}
 	slices.Sort(numbers)
-	return slices.Compact(numbers), nil
+	return store.UsersByNumbers(slices.Compact(numbers)), nil
 }
 
 func notifyParticipant(ctx context.Context, tr Transcript, username string, check ParticipantCheck, recovered bool) error {
 	capabilities, err := store.GetUserCapabilities(username)
-	if err != nil || !capabilities[transcriptCapability] {
+	if err != nil {
+		logError(fmt.Sprintf("cannot read the permissions of %s", username), err)
+		return nil
+	}
+	if !capabilities[transcriptCapability] {
 		return nil
 	}
 	_, own, err := store.GetUserDisplayInfo(username)
 	if err != nil {
+		logError(fmt.Sprintf("cannot read the numbers of %s", username), err)
 		return nil
 	}
 	preferences, err := GetPreferences(ctx, username)
@@ -148,7 +156,7 @@ func notifyParticipant(ctx context.Context, tr Transcript, username string, chec
 	if !preferences.Types[ready].Enabled {
 		return nil
 	}
-	key := strconv.FormatInt(tr.ID, 10)
+	key := cmp.Or(tr.UniqueID, strconv.FormatInt(tr.ID, 10))
 	if notified, err := transcriptNotified(ctx, username, key); err != nil || notified {
 		return err
 	}
@@ -199,6 +207,7 @@ func colleagueName(number string) string {
 	}
 	name, _, err := store.GetUserDisplayInfo(username)
 	if err != nil {
+		logError(fmt.Sprintf("cannot read the name of %s", username), err)
 		return ""
 	}
 	return name
@@ -211,6 +220,9 @@ type transcriptChecker struct {
 }
 
 func (c *transcriptChecker) run(ctx context.Context) {
+	if !store.UsersLoaded() {
+		return
+	}
 	err := c.check(ctx)
 	if ctx.Err() != nil || errors.Is(err, errSatelliteUnavailable) {
 		return

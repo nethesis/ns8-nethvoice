@@ -108,7 +108,7 @@ func openTestDatabase() error {
 	return conn.Ping()
 }
 
-var notificationTablePattern = regexp.MustCompile(`(?s)CREATE TABLE IF NOT EXISTS (?:notifications|notification_preferences) \(.*?;`)
+var notificationTablePattern = regexp.MustCompile(`(?s)(?:CREATE TABLE IF NOT EXISTS|INSERT IGNORE INTO) (?:notifications|notification_preferences) \(.*?;`)
 
 func notificationTableStatements(path string) ([]string, error) {
 	schema, err := os.ReadFile(path)
@@ -116,8 +116,8 @@ func notificationTableStatements(path string) ([]string, error) {
 		return nil, err
 	}
 	statements := notificationTablePattern.FindAllString(string(schema), -1)
-	if len(statements) != 2 {
-		return nil, fmt.Errorf("%s: found %d notification tables, expected 2", path, len(statements))
+	if len(statements) != 3 {
+		return nil, fmt.Errorf("%s: found %d notification statements, expected 3", path, len(statements))
 	}
 	return statements, nil
 }
@@ -194,7 +194,7 @@ func ensureExternalTables() error {
 func reset(t *testing.T) {
 	t.Helper()
 	for _, table := range []string{"notifications", "notification_preferences", "user_settings"} {
-		_, err := db.GetDB().Exec("DELETE FROM " + table)
+		_, err := db.GetDB().Exec("DELETE FROM " + table + " WHERE username <> ''")
 		require.NoError(t, err)
 	}
 	_, err := db.GetCDRDB().Exec("DELETE FROM cdr")
