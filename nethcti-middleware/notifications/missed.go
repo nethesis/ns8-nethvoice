@@ -1,0 +1,128 @@
+/*
+ * Copyright (C) 2026 Nethesis S.r.l.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package notifications
+
+import (
+	"cmp"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+var deviceChannelPattern = regexp.MustCompile(`^(PJSIP|SIP)/(\d+)-`)
+
+type CDRRow struct {
+	CallDate                                                    time.Time
+	Duration, BillSec                                           int
+	UniqueID, LinkedID, CNum, CNam, Src, Dst, DContext, Channel string
+	DstChannel, Disposition, LastApp                            string
+}
+
+type MissedCall struct {
+	Username, Number, Name, Origin, OriginNumber, UniqueID string
+	RangAt                                                 time.Time
+}
+
+func CallEnded(rows []CDRRow) bool {
+	return slices.ContainsFunc(rows, func(row CDRRow) bool {
+		return row.UniqueID == row.LinkedID
+	})
+}
+
+func EvaluateMissed(rows []CDRRow, owner func(ext string) (string, bool)) []MissedCall {
+	latest := map[string]MissedCall{}
+
+	for _, ring := range rows {
+		username, ok := ringOwner(ring, owner)
+		if !ok || answeredByPerson(rows, ring) {
+			continue
+		}
+
+		number := cmp.Or(ring.CNum, ring.Src)
+		if caller, known := owner(number); known && caller == username {
+			continue
+		}
+
+		previous, seen := latest[username]
+		if seen && cmp.Or(ring.CallDate.Compare(previous.RangAt), cmp.Compare(ring.UniqueID, previous.UniqueID)) <= 0 {
+			continue
+		}
+
+		origin, originNumber := callOrigin(rows, ring)
+		latest[username] = MissedCall{
+			Username: username, Number: number, Name: ring.CNam, Origin: origin,
+			OriginNumber: originNumber, UniqueID: ring.UniqueID, RangAt: ring.CallDate,
+		}
+	}
+
+	var missed []MissedCall
+	for _, username := range slices.Sorted(maps.Keys(latest)) {
+		missed = append(missed, latest[username])
+	}
+	return missed
+}
+
+func ringOwner(row CDRRow, owner func(ext string) (string, bool)) (string, bool) {
+	if row.Disposition != "NO ANSWER" {
+		return "", false
+	}
+	match := deviceChannelPattern.FindStringSubmatch(row.DstChannel)
+	if match == nil {
+		return "", false
+	}
+	return owner(match[2])
+}
+
+func answeredByPerson(rows []CDRRow, ring CDRRow) bool {
+	return slices.ContainsFunc(rows, func(row CDRRow) bool {
+		if row.Disposition != "ANSWERED" || row.DstChannel == "" || strings.HasPrefix(row.DstChannel, "Local/") {
+			return false
+		}
+		answeredAt := row.CallDate.Add(time.Duration(row.Duration-row.BillSec) * time.Second)
+		if !answeredAt.Before(ring.CallDate) {
+			return true
+		}
+		return row.UniqueID == ring.UniqueID && row.Dst == ring.Dst && overlaps(row, ring)
+	})
+}
+
+func overlaps(a, b CDRRow) bool {
+	return !a.CallDate.After(endOf(b)) && !b.CallDate.After(endOf(a))
+}
+
+func endOf(row CDRRow) time.Time {
+	return row.CallDate.Add(time.Duration(row.Duration) * time.Second)
+}
+
+func callOrigin(rows []CDRRow, ring CDRRow) (string, string) {
+	if strings.Contains(ring.Channel, "@from-queue") {
+		return "queue", queueNumber(rows, ring)
+	}
+	if ring.DContext == "ext-group" {
+		return "group", ring.Dst
+	}
+	return "direct", ""
+}
+
+func queueNumber(rows []CDRRow, ring CDRRow) string {
+	localPeer := strings.TrimSuffix(ring.Channel, ";2") + ";1"
+	var latest CDRRow
+
+	for _, row := range rows {
+		if row.LastApp != "Queue" {
+			continue
+		}
+		if row.DstChannel == localPeer {
+			return row.Dst
+		}
+		if !row.CallDate.After(ring.CallDate) && row.CallDate.After(latest.CallDate) {
+			latest = row
+		}
+	}
+	return latest.Dst
+}

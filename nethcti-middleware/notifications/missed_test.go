@@ -1,0 +1,300 @@
+/*
+ * Copyright (C) 2026 Nethesis S.r.l.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package notifications_test
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/nethesis/nethcti-middleware/notifications"
+)
+
+func cdrTime(clock string) time.Time {
+	parsed, err := time.Parse(time.DateTime, "2026-12-24 "+clock)
+	if err != nil {
+		panic(err)
+	}
+	return parsed
+}
+
+func cdrOwner(ext string) (string, bool) {
+	username, ok := map[string]string{
+		"200": "anna", "201": "luca", "202": "mario", "93202": "mario", "205": "sara",
+	}[ext]
+	return username, ok
+}
+
+type cdr = notifications.CDRRow
+
+func leg(clock string, duration, billSec int, disposition, src, dst, dstChannel string) cdr {
+	return cdr{
+		CallDate: cdrTime(clock), Duration: duration, BillSec: billSec, Disposition: disposition,
+		UniqueID: "1.1", LinkedID: "1.1", CNum: src, CNam: "Caller " + src, Src: src, Dst: dst,
+		DContext: "from-internal", Channel: "PJSIP/" + src + "-00000001", DstChannel: dstChannel, LastApp: "Dial",
+	}
+}
+
+func with(row cdr, change func(*cdr)) cdr {
+	change(&row)
+	return row
+}
+
+func uid(row cdr, uniqueID string) cdr {
+	return with(row, func(r *cdr) { r.UniqueID = uniqueID })
+}
+
+func inGroup(row cdr) cdr {
+	return with(row, func(r *cdr) { r.DContext = "ext-group" })
+}
+
+func queueRow(clock, queue, member, localID, disposition string) cdr {
+	row := leg(clock, 15, 0, disposition, "200", queue, "Local/"+member+"@from-queue-"+localID+";1")
+	row.LastApp = "Queue"
+	row.DContext = "ext-queues"
+	return row
+}
+
+func queueRing(clock string, duration, billSec int, disposition, member, localID, uniqueID string) cdr {
+	row := leg(clock, duration, billSec, disposition, "200", member, "PJSIP/"+member+"-00000009")
+	row.Channel = "Local/" + member + "@from-queue-" + localID + ";2"
+	row.UniqueID = uniqueID
+	return row
+}
+
+func missed(username, origin, originNumber, uniqueID, clock string) notifications.MissedCall {
+	return notifications.MissedCall{
+		Username: username, Number: "200", Name: "Caller 200", Origin: origin,
+		OriginNumber: originNumber, UniqueID: uniqueID, RangAt: cdrTime(clock),
+	}
+}
+
+func TestEvaluateMissed(t *testing.T) {
+	cases := []struct {
+		name string
+		rows []cdr
+		want []notifications.MissedCall
+	}{
+		{
+			name: "direct",
+			rows: []cdr{leg("10:00:00", 20, 0, "NO ANSWER", "200", "202", "PJSIP/202-0000001a")},
+			want: []notifications.MissedCall{missed("mario", "direct", "", "1.1", "10:00:00")},
+		},
+		{
+			name: "busy or declined",
+			rows: []cdr{leg("10:00:00", 2, 0, "BUSY", "200", "202", "PJSIP/202-0000001a")},
+		},
+		{
+			name: "group answered by a colleague",
+			rows: []cdr{
+				inGroup(leg("10:01:49", 9, 9, "NO ANSWER", "200", "600", "PJSIP/93202-0000001a")),
+				inGroup(leg("10:01:50", 9, 9, "ANSWERED", "200", "600", "PJSIP/205-0000001b")),
+			},
+		},
+		{
+			name: "group answered by a leg with an earlier calldate",
+			rows: []cdr{
+				inGroup(leg("10:07:30", 11, 11, "ANSWERED", "200", "600", "PJSIP/205-0000001a")),
+				inGroup(leg("10:07:31", 1, 1, "NO ANSWER", "200", "600", "PJSIP/202-0000001b")),
+			},
+		},
+		{
+			name: "group unanswered",
+			rows: []cdr{
+				inGroup(leg("10:00:00", 20, 20, "NO ANSWER", "200", "600", "PJSIP/205-0000001b")),
+				inGroup(leg("10:00:00", 20, 20, "NO ANSWER", "200", "600", "PJSIP/202-0000001a")),
+			},
+			want: []notifications.MissedCall{
+				missed("mario", "group", "600", "1.1", "10:00:00"),
+				missed("sara", "group", "600", "1.1", "10:00:00"),
+			},
+		},
+		{
+			name: "queue answered by a colleague",
+			rows: []cdr{
+				queueRow("10:00:00", "402", "202", "0001", "ANSWERED"),
+				queueRing("10:00:00", 15, 10, "ANSWERED", "202", "0001", "1.2"),
+				queueRing("10:00:00", 5, 0, "NO ANSWER", "205", "0002", "1.3"),
+			},
+		},
+		{
+			name: "queue unanswered after three attempts",
+			rows: []cdr{
+				queueRow("10:00:00", "402", "205", "0001", "NO ANSWER"),
+				queueRing("10:00:00", 15, 0, "NO ANSWER", "205", "0001", "1.2"),
+				queueRing("10:00:40", 15, 0, "NO ANSWER", "205", "0003", "1.4"),
+				queueRing("10:00:20", 15, 0, "NO ANSWER", "205", "0002", "1.3"),
+			},
+			want: []notifications.MissedCall{missed("sara", "queue", "402", "1.4", "10:00:40")},
+		},
+		{
+			name: "queue with an unreachable phone",
+			rows: []cdr{queueRow("10:00:00", "402", "205", "0001", "NO ANSWER")},
+		},
+		{
+			name: "queue overflow keeps the queue that rang the member",
+			rows: []cdr{
+				queueRow("10:00:00", "402", "205", "0001", "NO ANSWER"),
+				queueRow("10:00:30", "403", "202", "0002", "NO ANSWER"),
+				queueRing("10:00:00", 15, 0, "NO ANSWER", "205", "0001", "1.2"),
+				queueRing("10:00:30", 15, 0, "NO ANSWER", "202", "0002", "1.3"),
+			},
+			want: []notifications.MissedCall{
+				missed("mario", "queue", "403", "1.3", "10:00:30"),
+				missed("sara", "queue", "402", "1.2", "10:00:00"),
+			},
+		},
+		{
+			name: "queue without a matching local pair uses the last queue before the ring",
+			rows: []cdr{
+				queueRow("10:00:00", "402", "201", "0001", "NO ANSWER"),
+				queueRow("10:00:30", "403", "201", "0002", "NO ANSWER"),
+				queueRow("10:01:30", "404", "201", "0003", "NO ANSWER"),
+				queueRing("10:00:40", 15, 0, "NO ANSWER", "205", "0009", "1.2"),
+			},
+			want: []notifications.MissedCall{missed("sara", "queue", "403", "1.2", "10:00:40")},
+		},
+		{
+			name: "blind transfer",
+			rows: []cdr{
+				leg("10:20:34", 8, 3, "ANSWERED", "200", "202", "PJSIP/202-0000001a"),
+				with(leg("10:20:42", 6, 6, "ANSWERED", "200", "71", ""), func(r *cdr) { r.LastApp = "Park" }),
+				with(leg("10:20:48", 20, 0, "NO ANSWER", "200", "205", "PJSIP/205-0000001c"), func(r *cdr) {
+					r.Channel = "PJSIP/202-0000001a"
+				}),
+			},
+			want: []notifications.MissedCall{missed("sara", "direct", "", "1.1", "10:20:48")},
+		},
+		{
+			name: "consultation with the caller on hold",
+			rows: []cdr{
+				leg("10:00:00", 60, 55, "ANSWERED", "200", "202", "PJSIP/202-0000001a"),
+				uid(leg("10:00:20", 15, 0, "NO ANSWER", "200", "205", "PJSIP/205-0000001b"), "1.5"),
+			},
+			want: []notifications.MissedCall{missed("sara", "direct", "", "1.5", "10:00:20")},
+		},
+		{
+			name: "same uniqueid but another destination answered before",
+			rows: []cdr{
+				leg("10:00:00", 60, 55, "ANSWERED", "200", "202", "PJSIP/202-0000001a"),
+				leg("10:00:20", 15, 0, "NO ANSWER", "200", "205", "PJSIP/205-0000001b"),
+			},
+			want: []notifications.MissedCall{missed("sara", "direct", "", "1.1", "10:00:20")},
+		},
+		{
+			name: "same fork but not overlapping",
+			rows: []cdr{
+				inGroup(leg("10:00:00", 10, 10, "ANSWERED", "200", "600", "PJSIP/205-0000001a")),
+				inGroup(leg("10:00:30", 5, 5, "NO ANSWER", "200", "600", "PJSIP/202-0000001b")),
+			},
+			want: []notifications.MissedCall{missed("mario", "group", "600", "1.1", "10:00:30")},
+		},
+		{
+			name: "answered on another device",
+			rows: []cdr{
+				leg("10:00:00", 20, 0, "NO ANSWER", "200", "202", "PJSIP/202-0000001a"),
+				leg("10:00:00", 20, 15, "ANSWERED", "200", "202", "PJSIP/93202-0000001b"),
+			},
+		},
+		{
+			name: "answered at the same instant the ring started",
+			rows: []cdr{
+				uid(leg("10:00:00", 30, 20, "ANSWERED", "200", "201", "PJSIP/201-0000001a"), "1.2"),
+				leg("10:00:10", 5, 0, "NO ANSWER", "200", "202", "PJSIP/202-0000001b"),
+			},
+		},
+		{
+			name: "answered by an external number",
+			rows: []cdr{
+				leg("10:00:00", 20, 0, "NO ANSWER", "200", "202", "PJSIP/202-0000001a"),
+				uid(leg("10:00:20", 30, 25, "ANSWERED", "200", "0000000000", "PJSIP/mytrunk-0000001b"), "1.2"),
+			},
+		},
+		{
+			name: "answered only by a local channel",
+			rows: []cdr{
+				leg("10:00:00", 20, 0, "NO ANSWER", "200", "202", "PJSIP/202-0000001a"),
+				leg("10:00:05", 20, 15, "ANSWERED", "200", "202", "Local/202@from-internal-0001;1"),
+			},
+			want: []notifications.MissedCall{missed("mario", "direct", "", "1.1", "10:00:00")},
+		},
+		{
+			name: "answered by voicemail",
+			rows: []cdr{
+				leg("10:00:00", 20, 0, "NO ANSWER", "200", "202", "PJSIP/202-0000001a"),
+				with(leg("10:00:20", 12, 12, "ANSWERED", "200", "202", ""), func(r *cdr) { r.LastApp = "VoiceMail" }),
+			},
+			want: []notifications.MissedCall{missed("mario", "direct", "", "1.1", "10:00:00")},
+		},
+		{
+			name: "a later unanswered ring survives an earlier answered one",
+			rows: []cdr{
+				leg("10:00:00", 5, 0, "NO ANSWER", "200", "205", "PJSIP/205-0000001a"),
+				uid(leg("10:00:05", 30, 30, "ANSWERED", "200", "202", "PJSIP/202-0000001b"), "1.2"),
+				uid(leg("10:01:00", 10, 0, "NO ANSWER", "200", "205", "PJSIP/205-0000001c"), "1.3"),
+			},
+			want: []notifications.MissedCall{missed("sara", "direct", "", "1.3", "10:01:00")},
+		},
+		{
+			name: "calling oneself",
+			rows: []cdr{leg("10:00:00", 20, 0, "NO ANSWER", "202", "93202", "PJSIP/93202-0000001a")},
+		},
+		{
+			name: "calling oneself with only src",
+			rows: []cdr{with(leg("10:00:00", 20, 0, "NO ANSWER", "93202", "202", "PJSIP/202-0000001a"), func(r *cdr) {
+				r.CNum = ""
+			})},
+		},
+		{
+			name: "number taken from src",
+			rows: []cdr{with(leg("10:00:00", 20, 0, "NO ANSWER", "200", "202", "SIP/202-0000001a"), func(r *cdr) {
+				r.CNum = ""
+			})},
+			want: []notifications.MissedCall{missed("mario", "direct", "", "1.1", "10:00:00")},
+		},
+		{
+			name: "anonymous number",
+			rows: []cdr{with(leg("10:00:00", 20, 0, "NO ANSWER", "", "202", "PJSIP/202-0000001a"), func(r *cdr) {
+				r.CNam = ""
+			})},
+			want: []notifications.MissedCall{{
+				Username: "mario", Origin: "direct", UniqueID: "1.1", RangAt: cdrTime("10:00:00"),
+			}},
+		},
+		{
+			name: "trunk and unknown extensions",
+			rows: []cdr{
+				leg("10:00:00", 20, 0, "NO ANSWER", "200", "0000000000", "PJSIP/mytrunk-0000001a"),
+				leg("10:00:00", 20, 0, "NO ANSWER", "200", "299", "PJSIP/299-0000001b"),
+			},
+		},
+		{name: "no rows"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, notifications.EvaluateMissed(tc.rows, cdrOwner))
+
+			reversed := slices.Clone(tc.rows)
+			slices.Reverse(reversed)
+			assert.Equal(t, tc.want, notifications.EvaluateMissed(reversed, cdrOwner), "reversed rows")
+		})
+	}
+}
+
+func TestCallEndedNeedsTheOriginatingChannel(t *testing.T) {
+	rows := []cdr{
+		queueRing("10:00:00", 15, 0, "NO ANSWER", "205", "0001", "1.2"),
+		queueRing("10:00:20", 15, 0, "NO ANSWER", "202", "0002", "1.3"),
+	}
+	assert.False(t, notifications.CallEnded(rows))
+	assert.False(t, notifications.CallEnded(nil))
+
+	rows = append(rows, queueRow("10:00:00", "402", "205", "0001", "NO ANSWER"))
+	assert.True(t, notifications.CallEnded(rows))
+}
