@@ -6,6 +6,8 @@ var TIMEOUT_MSEC = 2000;
 var MAX_OPEN_REQUESTS = 20;
 var NEW_MESSAGE_MAX_AGE_SEC = 300;
 var LAST_MESSAGES_LIMIT = 5;
+var CDR_MERGE_MSEC = 500;
+var MAX_PENDING_CDRS = 1000;
 var LOCAL_HOSTS = ['', '0.0.0.0', '127.0.0.1', 'localhost', '::'];
 
 var logger = console;
@@ -14,6 +16,8 @@ var compVoicemail;
 var compDbconn;
 var target;
 var openRequests = 0;
+var pendingCdrs = Object.create(null);
+var pendingCdrCount = 0;
 var dropping = false;
 var failing = false;
 
@@ -65,12 +69,22 @@ function requestSucceeded() {
   }
 }
 
+function eventDropped() {
+  if (!dropping) {
+    dropping = true;
+    logger.log.warn(IDLOG, 'too many events for the middleware: dropping them');
+  }
+}
+
+function errorName(err) {
+  var name = err && (err.code || err.name);
+  var prefix = /^[A-Za-z]*Error\b/.exec(String(err));
+  return name || (prefix ? prefix[0] : 'unknown error');
+}
+
 function post(event) {
   if (openRequests >= MAX_OPEN_REQUESTS) {
-    if (!dropping) {
-      dropping = true;
-      logger.log.warn(IDLOG, 'too many open requests to the middleware: dropping events');
-    }
+    eventDropped();
     return;
   }
 
@@ -128,11 +142,32 @@ function post(event) {
   }
 }
 
+function postCdr(uniqueid) {
+  try {
+    delete pendingCdrs[uniqueid];
+    pendingCdrCount--;
+    post({ event: 'cdr', uniqueid: uniqueid });
+  } catch (err) {
+    logger.log.error(IDLOG, err.stack);
+  }
+}
+
 function onNewCdr(data) {
   try {
-    if (data && data.uniqueid) {
-      post({ event: 'cdr', uniqueid: String(data.uniqueid) });
+    if (!data || !data.uniqueid) {
+      return;
     }
+    var uniqueid = String(data.uniqueid);
+    if (pendingCdrs[uniqueid]) {
+      return;
+    }
+    if (pendingCdrCount >= MAX_PENDING_CDRS) {
+      eventDropped();
+      return;
+    }
+    pendingCdrs[uniqueid] = true;
+    pendingCdrCount++;
+    setTimeout(postCdr, CDR_MERGE_MSEC, uniqueid);
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
   }
@@ -163,7 +198,7 @@ function onNewVoiceMessage(data) {
     compDbconn.getVoicemailMsg(String(data.voicemail), 'inbox', 0, LAST_MESSAGES_LIMIT, function (err, results) {
       try {
         if (err) {
-          logger.log.warn(IDLOG, 'cannot read the new voice messages of a mailbox');
+          logger.log.warn(IDLOG, 'cannot read the new voice messages of a mailbox: ' + errorName(err));
           return;
         }
         var now = Math.floor(Date.now() / 1000);
