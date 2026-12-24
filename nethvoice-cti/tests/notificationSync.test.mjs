@@ -140,6 +140,41 @@ test('reading the list again keeps the current one visible until the answer', as
   assert.deepEqual(center.ids, [3, 2])
 })
 
+test('a list read again before the first answer includes what was created meanwhile', async () => {
+  for (const olderFirst of [true, false]) {
+    const center = setup()
+    center.sync.load()
+    const older = center.last()
+    center.sync.load()
+    const newer = center.last()
+    assert.equal(center.calls.length, 2)
+    assert.equal(center.state.status, 'loading')
+    if (olderFirst) {
+      await older.resolve(page([item(1)]))
+    }
+    await newer.resolve(page([item(2), item(1)]))
+    if (!olderFirst) {
+      await older.resolve(page([item(1)]))
+    }
+    assert.deepEqual(center.ids, [2, 1])
+    assert.equal(center.state.unreadCount, 2)
+    assert.equal(center.state.status, 'ready')
+  }
+})
+
+test('reading again after an error does not go back to loading when there are items', async () => {
+  const center = await loaded(page([item(1)]))
+  center.sync.load()
+  await center.last().reject(httpError(500))
+  assert.equal(center.state.status, 'error')
+  center.sync.load()
+  assert.equal(center.state.status, 'error')
+  assert.deepEqual(center.ids, [1])
+  await center.last().resolve(page([item(2), item(1)]))
+  assert.deepEqual(center.ids, [2, 1])
+  assert.equal(center.state.status, 'ready')
+})
+
 test('an event updates the list and takes the counter from the server', async () => {
   const center = await loaded(page([item(1)], { unread_count: 5 }))
   center.sync.handleEvent(event('created', 7, item(2)))

@@ -177,7 +177,9 @@ export const createNotificationSync = ({ api, update, onError }: NotificationSyn
   }
 
   const load = async () => {
-    set({ status: state.status === 'ready' ? 'ready' : 'loading' })
+    if (state.status !== 'ready' && !state.items.length) {
+      set({ status: 'loading' })
+    }
     await readPage('')
   }
 

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Nethesis S.r.l.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { useDispatch } from 'react-redux'
 import { useEventListener } from '../lib/hooks/useEventListener'
 import type { NotificationEventTypes } from '../lib/notificationCenter'
@@ -10,7 +10,6 @@ import type { Dispatch } from '../store'
 
 export const useNotificationCenter = (username: string) => {
   const dispatch = useDispatch<Dispatch>()
-  const wasSocketAuthorized = useRef(false)
 
   useEffect(() => {
     removeLegacyNotifications()
@@ -21,7 +20,6 @@ export const useNotificationCenter = (username: string) => {
       return
     }
 
-    wasSocketAuthorized.current = false
     dispatch.notifications.load()
     dispatch.notifications.loadPreferences()
 
@@ -38,10 +36,7 @@ export const useNotificationCenter = (username: string) => {
     if (!username) {
       return
     }
-    if (wasSocketAuthorized.current) {
-      dispatch.notifications.load()
-      dispatch.notifications.loadPreferences()
-    }
-    wasSocketAuthorized.current = true
+    dispatch.notifications.load()
+    dispatch.notifications.loadPreferences()
   })
 }
