@@ -1,0 +1,230 @@
+// Copyright (C) 2026 Nethesis S.r.l.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  alertKind,
+  applyNotificationEvent,
+  availableActions,
+  groupByDay,
+  isQuietTime,
+} from '../lib/notificationCenter.ts'
+
+process.env.TZ = 'Europe/Rome'
+
+const item = (id, over = {}) => ({
+  id,
+  type: 'missed_call',
+  data: { number: '0000000001', name: '' },
+  created_at: '2026-12-24T10:00:00Z',
+  read: false,
+  ...over,
+})
+
+const event = (action, notification) => ({ action, notification, unread_count: 0, alert: false })
+
+const ids = (items) => items.map((i) => i.id)
+
+const frozen = (items) => Object.freeze(items.map((i) => Object.freeze(i)))
+
+test('a created notification goes on top, only once', () => {
+  const items = frozen([item(2), item(1)])
+  assert.deepEqual(ids(applyNotificationEvent(items, event('created', item(3)), 'all')), [3, 2, 1])
+  const again = applyNotificationEvent(items, event('created', item(1, { read: true })), 'all')
+  assert.deepEqual(ids(again), [1, 2])
+  assert.equal(again[0].read, true)
+  assert.deepEqual(ids(items), [2, 1])
+})
+
+test('a created notification of another category is ignored', () => {
+  const cases = {
+    calls: ['missed_call'],
+    voicemail: ['voicemail'],
+    ai: ['summary_ready', 'transcription_ready'],
+  }
+  const types = Object.values(cases).flat()
+  for (const [category, accepted] of Object.entries(cases)) {
+    for (const type of types) {
+      const result = applyNotificationEvent([], event('created', item(1, { type })), category)
+      assert.equal(result.length, accepted.includes(type) ? 1 : 0, `${category} ${type}`)
+    }
+  }
+})
+
+test('an unknown type belongs only to the list of all notifications', () => {
+  const created = event('created', item(1, { type: 'chat_message' }))
+  assert.deepEqual(ids(applyNotificationEvent([], created, 'all')), [1])
+  for (const category of ['calls', 'voicemail', 'ai']) {
+    assert.deepEqual(applyNotificationEvent([], created, category), [])
+  }
+})
+
+test('an updated notification replaces the one in the list', () => {
+  const items = frozen([item(2), item(1)])
+  const result = applyNotificationEvent(items, event('updated', item(1, { read: true })), 'all')
+  assert.deepEqual(
+    result.map((i) => [i.id, i.read]),
+    [
+      [2, false],
+      [1, true],
+    ],
+  )
+  assert.equal(items[1].read, false)
+  assert.deepEqual(ids(applyNotificationEvent(items, event('updated', item(9)), 'all')), [2, 1])
+})
+
+test('a removed notification leaves the list', () => {
+  const items = frozen([item(2), item(1)])
+  assert.deepEqual(ids(applyNotificationEvent(items, event('removed', item(2)), 'all')), [1])
+  assert.deepEqual(ids(items), [2, 1])
+})
+
+test('read all marks every notification and cleared empties the list', () => {
+  const items = frozen([item(2), item(1)])
+  const read = applyNotificationEvent(items, event('read_all'), 'all')
+  assert.deepEqual(
+    read.map((i) => i.read),
+    [true, true],
+  )
+  assert.equal(items[0].read, false)
+  assert.deepEqual(applyNotificationEvent(items, event('cleared'), 'all'), [])
+  assert.equal(items.length, 2)
+})
+
+test('notifications are grouped as today, yesterday and by date', () => {
+  const items = [
+    item(3, { created_at: '2026-12-24T08:00:00Z' }),
+    item(2, { created_at: '2026-12-23T08:00:00Z' }),
+    item(1, { created_at: '2026-12-20T08:00:00Z' }),
+  ]
+  const groups = groupByDay(items, new Date('2026-12-24T12:00:00Z'))
+  assert.deepEqual(
+    groups.map((g) => [g.day, ids(g.items)]),
+    [
+      ['today', [3]],
+      ['yesterday', [2]],
+      ['2026-12-20', [1]],
+    ],
+  )
+  assert.deepEqual(groupByDay([], new Date()), [])
+})
+
+test('the day changes at local midnight', () => {
+  const items = [
+    item(2, { created_at: '2026-12-23T23:01:00Z' }),
+    item(1, { created_at: '2026-12-23T22:59:00Z' }),
+  ]
+  const groups = groupByDay(items, new Date('2026-12-23T23:30:00Z'))
+  assert.deepEqual(
+    groups.map((g) => [g.day, ids(g.items)]),
+    [
+      ['today', [2]],
+      ['yesterday', [1]],
+    ],
+  )
+})
+
+test('yesterday is found across a year and a daylight saving change', () => {
+  const newYear = groupByDay(
+    [item(1, { created_at: '2026-12-31T12:00:00Z' })],
+    new Date('2027-01-01T12:00:00Z'),
+  )
+  assert.equal(newYear[0].day, 'yesterday')
+  const dst = groupByDay(
+    [item(1, { created_at: '2026-03-28T22:30:00Z' })],
+    new Date('2026-03-29T22:30:00Z'),
+  )
+  assert.equal(dst[0].day, '2026-03-28')
+})
+
+const at = (time) => new Date(`2026-12-24T${time}:00`)
+const quiet = (start, end, enabled = true) => ({ enabled, start, end })
+
+test('quiet hours can cross midnight', () => {
+  const night = quiet('20:00', '08:00')
+  assert.equal(isQuietTime(night, at('20:00')), true)
+  assert.equal(isQuietTime(night, at('21:00')), true)
+  assert.equal(isQuietTime(night, at('00:00')), true)
+  assert.equal(isQuietTime(night, at('07:59')), true)
+  assert.equal(isQuietTime(night, at('08:00')), false)
+  assert.equal(isQuietTime(night, at('12:00')), false)
+  assert.equal(isQuietTime(night, at('19:59')), false)
+})
+
+test('quiet hours within the same day', () => {
+  const lunch = quiet('12:00', '14:00')
+  assert.equal(isQuietTime(lunch, at('12:00')), true)
+  assert.equal(isQuietTime(lunch, at('13:59')), true)
+  assert.equal(isQuietTime(lunch, at('14:00')), false)
+  assert.equal(isQuietTime(lunch, at('11:59')), false)
+})
+
+test('quiet hours that are disabled, empty or invalid are never quiet', () => {
+  assert.equal(isQuietTime(quiet('20:00', '08:00', false), at('21:00')), false)
+  assert.equal(isQuietTime(quiet('20:00', '20:00'), at('20:00')), false)
+  assert.equal(isQuietTime(quiet('', ''), at('21:00')), false)
+  assert.equal(isQuietTime(quiet('20:00', ''), at('21:00')), false)
+  assert.equal(isQuietTime(quiet('', '08:00'), at('07:00')), false)
+  assert.equal(isQuietTime(quiet('25:00', '08:00'), at('07:00')), false)
+  assert.equal(isQuietTime(quiet('20:00', 'eight'), at('21:00')), false)
+})
+
+const alertInput = (over = {}, preferences = {}) => ({
+  alert: true,
+  pageFocused: false,
+  dnd: false,
+  now: at('12:00'),
+  preferences: { mute_in_dnd: true, quiet_hours: quiet('', '', false), ...preferences },
+  ...over,
+})
+
+test('the alert is a toast on the focused page and a system one otherwise', () => {
+  assert.equal(alertKind(alertInput({ pageFocused: true })), 'toast')
+  assert.equal(alertKind(alertInput()), 'system')
+})
+
+test('nothing is shown when the server does not ask for an alert', () => {
+  assert.equal(alertKind(alertInput({ alert: false })), 'none')
+  assert.equal(alertKind(alertInput({ alert: false, pageFocused: true })), 'none')
+})
+
+test('do not disturb mutes only when the user asked for it', () => {
+  assert.equal(alertKind(alertInput({ dnd: true })), 'none')
+  assert.equal(alertKind(alertInput({ dnd: true, pageFocused: true })), 'none')
+  assert.equal(alertKind(alertInput({ dnd: true }, { mute_in_dnd: false })), 'system')
+})
+
+test('quiet hours mute every alert', () => {
+  const preferences = { quiet_hours: quiet('20:00', '08:00') }
+  assert.equal(alertKind(alertInput({ now: at('21:00') }, preferences)), 'none')
+  assert.equal(alertKind(alertInput({ now: at('21:00'), pageFocused: true }, preferences)), 'none')
+  assert.equal(alertKind(alertInput({ now: at('12:00') }, preferences)), 'system')
+})
+
+test('a missed call can be called back and added to the phonebook', () => {
+  assert.deepEqual(availableActions(item(1)), ['call_back', 'add_contact'])
+  const sameAsNumber = item(1, { data: { number: '0000000001', name: '0000000001' } })
+  assert.deepEqual(availableActions(sameAsNumber), ['call_back', 'add_contact'])
+  const known = item(1, { data: { number: '0000000001', name: 'Mario Rossi' } })
+  assert.deepEqual(availableActions(known), ['call_back'])
+})
+
+test('the actions of the other types', () => {
+  assert.deepEqual(availableActions(item(1, { type: 'voicemail' })), ['listen', 'call_back'])
+  assert.deepEqual(availableActions(item(1, { type: 'summary_ready' })), [
+    'show_summary',
+    'copy_summary',
+  ])
+  assert.deepEqual(availableActions(item(1, { type: 'transcription_ready' })), [
+    'show_transcription',
+  ])
+  assert.deepEqual(availableActions(item(1, { type: 'chat_message' })), [])
+})
+
+test('an anonymous number cannot be called back or added', () => {
+  const data = { number: '', name: '' }
+  assert.deepEqual(availableActions(item(1, { data })), [])
+  assert.deepEqual(availableActions(item(1, { data: { number: '', name: 'Anonymous' } })), [])
+  assert.deepEqual(availableActions(item(1, { type: 'voicemail', data })), ['listen'])
+})
