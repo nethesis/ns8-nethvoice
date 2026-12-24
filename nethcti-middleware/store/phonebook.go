@@ -289,7 +289,8 @@ func batchInsertPhonebookEntries(ctx context.Context, entries []*PhonebookEntry)
 
 	tx, err := database.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, 0, err
+		logs.Log("[ERROR][PHONEBOOK] Failed to start the import: " + err.Error())
+		return 0, len(entries), errors.New("database not initialized")
 	}
 	defer tx.Rollback()
 
