@@ -32,6 +32,7 @@ const (
 	historyArtifactSummary       = "summary"
 	historyArtifactTranscription = "transcription"
 	historyArtifactVoicemail     = "voicemail"
+	historyArtifactRecording     = "recording"
 	defaultHistoryPageSize       = 10
 )
 
@@ -83,6 +84,13 @@ func GetFilteredHistory(c *gin.Context) {
 	}
 
 	enrichedRows := enrichLocalChannelArtifactRows(baseResponse.Rows)
+	var callRows []map[string]interface{}
+	if req.Artifact == historyArtifactRecording {
+		callRows = make([]map[string]interface{}, 0, len(enrichedRows))
+		for _, row := range enrichedRows {
+			callRows = append(callRows, copyHistoryRow(row))
+		}
+	}
 	filteredRows, err := filterHistoryRowsByArtifact(c, req.Artifact, req.CallType == "switchboard", enrichedRows)
 	if err != nil {
 		if isSatelliteSchemaMissingError(err) {
@@ -112,10 +120,26 @@ func GetFilteredHistory(c *gin.Context) {
 		return
 	}
 
+	collapsedRows := collapseVisibleHistoryRows(filteredRows, req.AudioTest)
+	if req.Artifact == historyArtifactRecording {
+		collapsedRows = alignRecordingRowsWithCalls(collapsedRows, collapseVisibleHistoryRows(callRows, req.AudioTest))
+	}
+	if pagesCallsUpstream(req) {
+		// cti-server already returned the calls of this page only, and their total.
+		c.JSON(http.StatusOK, gin.H{
+			"count": baseResponse.Count,
+			"rows":  collapsedRows,
+		})
+		return
+	}
+	c.JSON(http.StatusOK, paginateHistoryRows(collapsedRows, req.PageNum, req.PageSize))
+}
+
+func collapseVisibleHistoryRows(rows []map[string]interface{}, audioTest string) []map[string]interface{} {
 	// Drop audio-test (echo) calls server-side BEFORE collapse + pagination, so
 	// each page is filled to pageSize. The frontend used to hide these client-side
 	// after pagination, which left pages short (count included hidden rows).
-	visibleRows := filterAudioTestRows(filteredRows, req.AudioTest)
+	visibleRows := filterAudioTestRows(rows, audioTest)
 	// Ring-group calls are a single CDR row whose dst is the group number; rewrite
 	// their destination (group name when unanswered, who-answered when answered)
 	// before collapsing, since cti-server does not expose the ring-group directory.
@@ -130,15 +154,59 @@ func GetFilteredHistory(c *gin.Context) {
 	// Ring-group rows name their member leg; put the GROUP back on a parent that
 	// nobody answered, now that collapsing has decided which leg represents the call.
 	applyRingGroupParentNames(collapsedRows)
-	if pagesCallsUpstream(req) {
-		// cti-server already returned the calls of this page only, and their total.
-		c.JSON(http.StatusOK, gin.H{
-			"count": baseResponse.Count,
-			"rows":  collapsedRows,
-		})
-		return
+	return collapsedRows
+}
+
+func alignRecordingRowsWithCalls(recordingRows, callRows []map[string]interface{}) []map[string]interface{} {
+	recordedByLinkedID := make(map[string]map[string]interface{}, len(recordingRows))
+	standaloneByUniqueID := make(map[string]map[string]interface{})
+	for _, recorded := range recordingRows {
+		if linkedID := getHistoryRowString(recorded, "linkedid"); linkedID != "" {
+			recordedByLinkedID[linkedID] = recorded
+		} else if uniqueID := getHistoryRowString(recorded, "uniqueid"); uniqueID != "" {
+			standaloneByUniqueID[uniqueID] = recorded
+		}
 	}
-	c.JSON(http.StatusOK, paginateHistoryRows(collapsedRows, req.PageNum, req.PageSize))
+
+	aligned := make([]map[string]interface{}, 0, len(recordingRows))
+	used := make(map[string]bool, len(recordedByLinkedID))
+	usedStandalone := make(map[string]bool, len(standaloneByUniqueID))
+	for _, call := range callRows {
+		linkedID := getHistoryRowString(call, "linkedid")
+		if linkedID == "" {
+			uniqueID := getHistoryRowString(call, "uniqueid")
+			if recorded, ok := standaloneByUniqueID[uniqueID]; ok && !usedStandalone[uniqueID] {
+				aligned = append(aligned, recorded)
+				usedStandalone[uniqueID] = true
+			}
+			continue
+		}
+		recorded, ok := recordedByLinkedID[linkedID]
+		if !ok {
+			continue
+		}
+		row := copyHistoryRow(call)
+		row["uniqueid"] = recorded["uniqueid"]
+		row["recordingfile"] = recorded["recordingfile"]
+		row["interactionsCount"] = recorded["interactionsCount"]
+		if interactions, has := recorded["interactions"]; has {
+			row["interactions"] = interactions
+		} else {
+			delete(row, "interactions")
+		}
+		aligned = append(aligned, row)
+		used[linkedID] = true
+	}
+	for _, recorded := range recordingRows {
+		linkedID := getHistoryRowString(recorded, "linkedid")
+		if linkedID != "" && !used[linkedID] {
+			aligned = append(aligned, recorded)
+		}
+		if linkedID == "" && !usedStandalone[getHistoryRowString(recorded, "uniqueid")] {
+			aligned = append(aligned, recorded)
+		}
+	}
+	return aligned
 }
 
 // pagesCallsUpstream reports whether cti-server is asked for a page of calls
@@ -166,6 +234,7 @@ func parseHistoryFilterRequest(c *gin.Context) (*historyFilterRequest, error) {
 	if artifact != historyArtifactSummary &&
 		artifact != historyArtifactTranscription &&
 		artifact != historyArtifactVoicemail &&
+		artifact != historyArtifactRecording &&
 		artifact != historyArtifactAll {
 		return nil, fmt.Errorf("invalid artifact filter")
 	}
@@ -364,6 +433,14 @@ func filterHistoryRowsByArtifact(c *gin.Context, artifact string, switchboard bo
 			}
 		}
 		return filtered, nil
+	case historyArtifactRecording:
+		filtered := make([]map[string]interface{}, 0, len(rows))
+		for _, row := range rows {
+			if hasHistoryRecording(row) {
+				filtered = append(filtered, row)
+			}
+		}
+		return filtered, nil
 	case historyArtifactSummary, historyArtifactTranscription:
 		if !summary.IsSatelliteDBConfigured() {
 			return nil, fmt.Errorf("satellite database not configured")
@@ -506,6 +583,11 @@ func hasHistoryVoicemail(row map[string]interface{}) bool {
 	}
 
 	return strings.TrimSpace(getHistoryRowString(row, "voicemail_message_id")) != ""
+}
+
+func hasHistoryRecording(row map[string]interface{}) bool {
+	return getHistoryRowString(row, "disposition") == "ANSWERED" &&
+		strings.TrimSpace(getHistoryRowString(row, "recordingfile")) != ""
 }
 
 func getHistoryRowString(row map[string]interface{}, key string) string {
