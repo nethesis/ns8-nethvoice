@@ -232,6 +232,84 @@ test("publish checks what the agent needs and goes back to the list", async ({ p
   expect(mock.profiles.receptionist.published.conversation).toMatchObject({ language: "it", voice: "marin" });
 });
 
+function extensionInventory(length: number) {
+  return Array.from({ length }, (_, i) => ({
+    id: "extension:" + (1000 + i), name: "Person " + i, type: "extension", available: true,
+  }));
+}
+
+async function openDestinations(page: Page, extensions: ReturnType<typeof extensionInventory>, agent = ready()) {
+  const mock = await mockApi(page, {
+    profiles: { receptionist: agent },
+    intercept: async (route, method, path) => {
+      if (path !== "/destinations" || method !== "GET") return false;
+      const params = new URL(route.request().url()).searchParams;
+      if (params.get("type") !== "extension") return false;
+      const offset = Number(params.get("offset"));
+      const end = offset + Number(params.get("limit"));
+      await route.fulfill({ json: { items: extensions.slice(offset, end), next_offset: end < extensions.length ? end : null } });
+      return true;
+    },
+  });
+  await page.goto("./#/agents/receptionist");
+  await page.getByRole("button", { name: "Manage destinations", exact: true }).click();
+  const drawer = page.getByRole("dialog").filter({ hasText: "Manage destinations" });
+  return { mock, drawer, save: drawer.getByRole("button", { name: "Save", exact: true }) };
+}
+
+test("save 1000 transfer extensions and reject 1001", async ({ page }) => {
+  const extensions = extensionInventory(1001);
+  const { mock, drawer, save } = await openDestinations(page, extensions);
+  await drawer.getByText("Extensions (0)", { exact: true }).filter({ visible: true }).click();
+  await expect(drawer.getByText("0 of 1001 selected")).toBeVisible();
+  await drawer.getByRole("button", { name: "Select all" }).click();
+  await expect(drawer.getByText("Select at most 1000 extensions")).toBeVisible();
+  await expect(save).toBeDisabled();
+  await drawer.getByPlaceholder("Filter extensions").fill("Person 1000");
+  await drawer.getByRole("checkbox", { name: "Person 1000", exact: true }).uncheck();
+  await expect(save).toBeEnabled();
+  await save.click();
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+  expect(mock.profiles.receptionist.draft.tool_bindings[1].config.extension_allowlist)
+    .toEqual(extensions.slice(0, 1000).map(e => e.id));
+});
+
+test("limit routing descriptions to 100 across extensions and queues", async ({ page }) => {
+  const extensions = extensionInventory(100);
+  const agent = ready();
+  Object.assign(agent.draft.tool_bindings[1].config, {
+    extensions_enabled: true,
+    extension_allowlist: extensions.map(e => e.id),
+    queues_enabled: true,
+    queue_allowlist: ["queue:401"],
+    descriptions: extensions.map(e => ({ destination_id: e.id, description: e.name })),
+  });
+  const { mock, drawer, save } = await openDestinations(page, extensions, agent);
+  const count = drawer.getByText("100 of 100 routing descriptions used across extensions and queues");
+  await expect(count).toBeVisible();
+  await expect(save).toBeEnabled();
+  await drawer.getByLabel(/^Routing description/).fill("  Sales team  ");
+  await expect(save).toBeDisabled();
+  const warning = drawer.getByText("Use at most 100 routing descriptions across extensions and queues");
+  await expect(warning).toBeVisible();
+  await drawer.getByText("Extensions (100)", { exact: true }).filter({ visible: true }).click();
+  await drawer.getByPlaceholder("Filter extensions").fill("Person 99");
+  await expect(save).toBeDisabled();
+  await expect(drawer.getByText("101 of 100 routing descriptions")).toBeVisible();
+  await drawer.getByLabel(/^Routing description/).fill("   ");
+  await expect(warning).toBeHidden();
+  await expect(count).toBeVisible();
+  await expect(save).toBeEnabled();
+  await save.click();
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+  expect(mock.profiles.receptionist.draft.tool_bindings[1].config.descriptions).toEqual([
+    ...extensions.slice(0, 99).map(e => ({ destination_id: e.id, description: e.name })),
+    { destination_id: "queue:401", description: "Sales team" },
+  ]);
+});
+
 for (const scenario of ["one", "several", "none"] as const)
   test(`consult before connecting with ${scenario} published assistant(s)`, async ({ page }) => {
     const assistants = { one: [{ agent_id: "assistant", name: "Private assistant", workflow_version: 1 }], several: [{ agent_id: "assistant", name: "Private assistant", workflow_version: 1 }, { agent_id: "second", name: "Second assistant", workflow_version: 1 }], none: [] }[scenario];

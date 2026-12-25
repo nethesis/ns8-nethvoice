@@ -173,7 +173,11 @@ assert($status===200 && isset($runs['items'],$runs['has_more']) && is_int($runs[
 [$status]=api('POST','/runs/search',['query'=>['5550159']],$csrf); assert($status===422);
 [$status,$runs]=api('POST','/runs/search',['query'=>'5550159','page_size'=>10],$csrf);
 assert($status===200 && count($runs['items'])===1 && $runs['items'][0]['caller_number']==='+12025550159');
+assert($runs['items'][0]['caller_name']==='Alice Example');
 assert($runs['total']===1 && $runs['page_size']===10 && !$runs['has_more']);
+[$status,$runs]=api('POST','/runs/search',['query'=>'Alice'],$csrf);
+assert($status===200 && $runs['total']===1 && $runs['items'][0]['caller_name']==='Alice Example');
+[$status,$runs]=api('GET','/runs?query=Alice'); assert($status===200 && $runs['items']===[] && $runs['total']===0);
 [$status,$runs]=api('POST','/runs/search',['query'=>'5550159','page'=>2,'page_size'=>10],$csrf);
 assert($status===200 && $runs['page']===2 && $runs['items']===[] && $runs['total']===1);
 [$status,$runs]=api('GET','/runs?query=5550159'); assert($status===200 && $runs['items']===[] && $runs['total']===0);

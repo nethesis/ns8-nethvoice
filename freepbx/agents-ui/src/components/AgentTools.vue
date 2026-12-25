@@ -11,12 +11,15 @@ import {
 import { faListCheck } from "@fortawesome/free-solid-svg-icons";
 import { useI18n } from "vue-i18n";
 import { useLoadError } from "../composables/useLoadError";
-import { useDestinations } from "../composables/useDestinations";
+import {
+  MAX_ROUTING_DESCRIPTIONS,
+  routingDescriptions,
+  useDestinations,
+  type DestinationSelection,
+} from "../composables/useDestinations";
 import AppToggle from "./AppToggle.vue";
 import TransferToPeople from "./TransferToPeople.vue";
-import DestinationsDrawer, {
-  type DestinationSelection,
-} from "./DestinationsDrawer.vue";
+import DestinationsDrawer from "./DestinationsDrawer.vue";
 import type { AgentForm } from "../composables/useAgentForm";
 import type {
   Agent,
@@ -67,13 +70,11 @@ const permittedQueues = computed(() =>
     ? list(config.value.queue_allowlist)
     : [],
 );
-const unavailable = computed(() =>
-  extensions.data.value
-    ? permittedExtensions.value.filter(
-        (id) => !extensions.data.value!.some((e) => e.id === id),
-      )
-    : [],
-);
+const unavailable = computed(() => {
+  if (!extensions.data.value) return [];
+  const ids = new Set(extensions.data.value.map((e) => e.id));
+  return permittedExtensions.value.filter((id) => !ids.has(id));
+});
 const descriptions = computed(
   () => (config.value.descriptions || []) as DescriptionOverride[],
 );
@@ -82,13 +83,10 @@ function label(id: string, inventory: { id: string; name: string }[]) {
   return (item ? item.name + " " : "") + "(" + id.split(":")[1] + ")";
 }
 function badges(ids: string[], inventory: { id: string; name: string }[]) {
-  const names = ids.map((id) => label(id, inventory));
-  return names.length > 6
-    ? [
-        ...names.slice(0, 6),
-        t("destinations.more", { count: names.length - 6 }),
-      ]
-    : names;
+  const names = ids.slice(0, 6).map((id) => label(id, inventory));
+  if (ids.length > 6)
+    names.push(t("destinations.more", { count: ids.length - 6 }));
+  return names;
 }
 const extensionBadges = computed(() =>
   badges(
@@ -124,11 +122,10 @@ const extensionOptions = computed(() =>
 const selectedQueues = computed(() =>
   queueOptions.value.filter((o) => permittedQueues.value.includes(o.id)),
 );
-const selectedExtensions = computed(() =>
-  extensionOptions.value.filter((o) =>
-    permittedExtensions.value.includes(o.id),
-  ),
-);
+const selectedExtensions = computed(() => {
+  const selected = new Set(permittedExtensions.value);
+  return extensionOptions.value.filter((o) => selected.has(o.id));
+});
 function selectQueues(items: { id: string }[]) {
   clearDestinations();
   const ids = items.map((item) => item.id);
@@ -172,12 +169,7 @@ function saveDestinations(value: DestinationSelection) {
     extension_allowlist: chosenExtensions,
     queues_enabled: chosenQueues.length > 0,
     queue_allowlist: chosenQueues,
-    descriptions: Object.entries({ ...value.extensions, ...value.queues })
-      .filter(([, text]) => text.trim())
-      .map(([destination_id, description]) => ({
-        destination_id,
-        description: description.trim(),
-      })),
+    descriptions: routingDescriptions(value),
   });
   drawer.value = false;
 }
@@ -259,7 +251,9 @@ const multiselectLabels = computed(() => ({
             :options="extensionOptions"
             :label="t('destinations.extensions')"
             :placeholder="t('agentEditor.selectExtensions')"
-            :helper-text="t('agentEditor.routingLater')"
+            :helper-text="
+              t('agentEditor.routingLater', { max: MAX_ROUTING_DESCRIPTIONS })
+            "
             :max-options-shown="50"
             v-bind="multiselectLabels"
             @update:model-value="selectExtensions"

@@ -238,7 +238,7 @@
                   },
                   "extension_allowlist": {
                     "type": "array",
-                    "maxItems": 100,
+                    "maxItems": 1000,
                     "uniqueItems": true,
                     "items": {
                       "type": "string",

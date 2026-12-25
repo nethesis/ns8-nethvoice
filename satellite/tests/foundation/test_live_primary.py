@@ -20,6 +20,11 @@ def test_only_public_attended_calls_suppress_the_generic_backend_acknowledgment(
         assert ('wait silently' in config['instructions']) is attended
         assert ('for every transfer or callback request' in config['instructions']) is attended
         assert ('supplies the reason' in config['instructions']) is attended
+        assert 'SpawnThinking' not in config['instructions']
+        if attended:
+            assert 'Only the consultation coordinator' in config['instructions']
+            assert 'One moment, please' not in config['instructions']
+            assert 'Un momento, verifico' not in config['instructions']
         assert ('a brief clarification' in config['instructions']) is not attended
 
 

@@ -10,7 +10,7 @@ final class Monitoring
     private ?int $schemaVersion=null;
     public const PHASES=['snapshot','binding','admission','origination','webhook_wait','routing_context','provider_accept','provider_sideband','provider_answer','media_bridge','media_prepare','provider_start','provider_audio','provider_stream','greeting','response','tool','transfer','fallback','cleanup'];
     public const OUTCOMES=['running','completed','fallback','failed','interrupted','transferred','ended_by_agent'];
-    public const TOOLS=['pbx.find_destinations','pbx.find_recent_callers','pbx.transfer','telephony.hangup'];
+    public const TOOLS=['pbx.find_destinations','pbx.find_recent_callers','pbx.transfer','telephony.hangup','consultation.request_reason'];
     public function __construct(\PDO $db) { $this->db=$db; $db->exec("SET time_zone='+00:00'"); }
     public static function retentionDays(): int
     {
@@ -81,7 +81,7 @@ final class Monitoring
     {
         $q=$this->db->prepare('SET STATEMENT max_statement_time=2 FOR '.$sql); $q->execute($args); return $q;
     }
-    private static function where(array $filters,string $alias='r',bool $metrics=false,bool $searchNumbers=false): array
+    private static function where(array $filters,string $alias='r',bool $metrics=false,int $searchSchema=0): array
     {
         $column=$metrics?'hour_start':'started_at';
         $parts=["$alias.$column>=?","$alias.$column<?"]; $args=[$filters['from'],$filters['to']];
@@ -101,9 +101,12 @@ final class Monitoring
         }
         if (isset($filters['query'])) {
             // LOCATE treats %, _ and backslashes as literal data.
-            $parts[]='(LOCATE(?,r.run_id)>0 OR LOCATE(?,r.agent_id)>0 OR LOCATE(?,a.name)>0'
-                .($searchNumbers?' OR LOCATE(?,r.caller_number)>0 OR LOCATE(?,r.called_number)>0':'').')';
-            array_push($args,...array_fill(0,$searchNumbers?5:3,$filters['query']));
+            $columns=['r.run_id','r.agent_id','a.name'];
+            // Only the POST search may match call details, as their columns become available.
+            if ($searchSchema>=6) array_push($columns,'r.caller_number','r.called_number');
+            if ($searchSchema>=12) $columns[]='r.caller_name';
+            $parts[]='('.implode(' OR ',array_map(fn($column)=>"LOCATE(?,$column)>0",$columns)).')';
+            array_push($args,...array_fill(0,count($columns),$filters['query']));
         }
         return [implode(' AND ',$parts),$args];
     }
@@ -115,7 +118,10 @@ final class Monitoring
     }
     private function runColumns(): string
     {
-        return self::RUN_COLUMNS.($this->schemaVersion()>=6? ',r.caller_number,r.called_number' : ',NULL AS caller_number,NULL AS called_number');
+        $version=$this->schemaVersion();
+        return self::RUN_COLUMNS
+            .($version>=6? ',r.caller_number,r.called_number' : ',NULL AS caller_number,NULL AS called_number')
+            .($version>=12? ',r.caller_name' : ',NULL AS caller_name');
     }
     public static function reason(?string $code): ?string
     {
@@ -135,9 +141,10 @@ final class Monitoring
         $row['usage_complete']=(bool)$row['usage_complete']; $row['incomplete']=(bool)$row['incomplete'];
         return $row;
     }
-    public function runs(array $query,bool $searchNumbers=false): array
+    public function runs(array $query,bool $searchCallDetails=false): array
     {
-        $f=self::filters($query); [$where,$args]=self::where($f,searchNumbers:$searchNumbers && $this->schemaVersion()>=6);
+        $f=self::filters($query);
+        [$where,$args]=self::where($f,searchSchema:$searchCallDetails?$this->schemaVersion():0);
         $pageSize=$f['page_size'];
         $offset=($f['page']-1)*$pageSize;
         $fromWhere=' FROM asteriskcdrdb.voice_agent_runs r LEFT JOIN asterisk.voice_agent_agents a ON a.agent_id=r.agent_id WHERE '.$where;

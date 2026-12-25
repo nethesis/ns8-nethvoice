@@ -714,7 +714,7 @@ function refresh() {
           is-search
           :placeholder="t('monitoringPage.search')"
           :clear-search-label="t('clear')"
-          class="w-full sm:w-80"
+          class="w-full sm:w-96"
         />
         <NeDropdownFilterV2
           v-model="outcomeFilter"
@@ -777,14 +777,16 @@ function refresh() {
             :key="run.run_id"
           >
             <NeTableCell :data-label="t('monitoringPage.started')"
-              ><span class="whitespace-nowrap">{{
+              ><span class="inline-block min-w-24 whitespace-normal">{{
                 formatDateTime(run.started_at, lang)
               }}</span></NeTableCell
             >
             <NeTableCell :data-label="t('monitoringPage.caller')"
-              ><span class="whitespace-nowrap" data-testid="run-caller">{{
-                phoneNumber(run.caller_number)
-              }}</span></NeTableCell
+              ><span
+                class="inline-block wrap-anywhere whitespace-normal xl:min-w-28"
+                data-testid="run-caller"
+                >{{ phoneNumber(run.caller_number, run.caller_name) }}</span
+              ></NeTableCell
             >
             <NeTableCell :data-label="t('monitoringPage.calledNumber')"
               ><span class="whitespace-nowrap" data-testid="run-called">{{

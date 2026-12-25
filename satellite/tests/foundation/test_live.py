@@ -80,7 +80,7 @@ class LiveEmulator:
     async def tool(self, wire, *, invocation='c1', arguments=None, response='r1', delegation='d1', complete=True):
         await self.event('response.created', response=response, delegation=delegation)
         item = {'type': 'function_call', 'name': wire, 'call_id': invocation,
-                'arguments': json.dumps(arguments or {'id': '42'})}
+                'arguments': json.dumps(arguments if arguments is not None else {'id': '42'})}
         await self.event('response.output_item.done', item=item, delegation=delegation)
         if complete:
             await self.event('response.completed', response=response, delegation=delegation)
@@ -194,7 +194,7 @@ async def test_live_prepares_greeting_at_accept_and_confirms_media_before_speaki
         instruction=emulator.received[-1]
         assert instruction['type']=='session.commentary.append'
         assert instruction['content'].startswith('Caller media is connected.')
-        assert 'Do not generate <|SpawnThinking|> for the opening greeting' in session['instructions']
+        assert 'Do not delegate for the opening greeting' in session['instructions']
 
 
 @pytest.mark.asyncio

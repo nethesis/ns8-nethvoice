@@ -13,7 +13,7 @@ async def test_greeting_is_seeded_then_activated_in_one_commentary_event():
     async with connected({'greeting': 'Welcome to the synthetic test.',
                           'language': 'it'}) as (adapter, emulator):
         configuration = emulator.accepted[0]['session']
-        assert '<|SpawnThinking|>' in configuration['instructions']
+        assert 'Delegate to the backend' in configuration['instructions']
         assert 'Backchannel policy:' in configuration['instructions']
         assert 'Interruption policy:' in configuration['instructions']
         assert 'Welcome to the synthetic test.' in configuration['input'][-1]['content'][0]['text']

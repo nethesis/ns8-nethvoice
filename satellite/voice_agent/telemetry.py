@@ -39,7 +39,7 @@ ERRORS = ERRORS | frozenset('consultation_' + stage + '_' + result
     'private_service_unavailable','private_service_invalid','chat_provider_unavailable',
     'chat_denied','chat_capacity','invalid_chat_reply','invalid_chat_decision','invalid_chat_opening')) | CHAT_CONFIGURATION_ERRORS
 TOOLS = frozenset(('pbx.find_destinations',
-                   'pbx.find_recent_callers', 'pbx.transfer', 'telephony.hangup'))
+                   'pbx.find_recent_callers', 'pbx.transfer', 'telephony.hangup', 'consultation.request_reason'))
 USAGE_KEYS = ('response_input_tokens', 'response_output_tokens', 'response_total_tokens',
               'live_seconds', 'backend_input_tokens', 'backend_output_tokens', 'backend_total_tokens')
 # Noncumulative bucket boundaries, in milliseconds. Version these with monitoring v2.
