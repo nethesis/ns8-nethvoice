@@ -59,9 +59,24 @@ def create_app(token: str, runtime=None) -> FastAPI:
     def ready(authorization: str = Header(default='')):
         if not authorization.isascii() or not hmac.compare_digest(authorization, 'Bearer ' + token):
             raise HTTPException(status_code=401, detail='unauthorized')
-        return {'status': 'ready', 'milestone': 'v0.1-configuration' if runtime else 'M0', 'contract_version': 9, 'supported_contract_versions': [8,9],
+        return {'status': 'ready', 'milestone': 'v0.1-configuration' if runtime else 'M0', 'contract_version': 10, 'supported_contract_versions': [8,9,10],
                 'voice_calls_enabled': bool(runtime and runtime.controller.connected),
                 'monitoring_degraded': bool(runtime and runtime.monitoring.degraded)}
+
+    @app.post('/internal/c0/test')
+    async def test_c0(request: Request, authorization: str = Header(default='')):
+        if not authorization.isascii() or not hmac.compare_digest(authorization, 'Bearer ' + token):
+            raise HTTPException(status_code=401, detail='unauthorized')
+        from .c0 import C0Search
+        try:
+            config = await request.json()
+        except ValueError:
+            raise HTTPException(status_code=400, detail='invalid_configuration') from None
+        client = C0Search(config)
+        try:
+            return await client.test_connection()
+        finally:
+            await client.close()
 
     @app.post('/satellite-webhooks/openai')
     @app.post('/satellite-webhooks/grok')

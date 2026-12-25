@@ -22,7 +22,7 @@ PROVIDER_CODES = frozenset(('other', 'invalid_value', 'unknown_parameter', 'unsu
 CHAT_CONFIGURATION_ERRORS = frozenset(('chat_model_required', 'chat_model_unsupported', 'chat_unavailable'))
 ERRORS = frozenset(('other', 'timeout', 'cancelled', 'transport', 'provider_error',
     'tool_denied', 'destination_denied', 'invalid_arguments', 'invalid_invocation',
-    'hangup_unavailable', 'hangup_failed', 'tool_unavailable', 'tool_capacity_exceeded', 'recent_lookup_unavailable',
+    'hangup_unavailable', 'hangup_failed', 'tool_unavailable', 'tool_capacity_exceeded', 'recent_lookup_unavailable', 'c0_access_denied',
     'recent_lookup_overflow', 'voicemail_unavailable', 'transfer_unavailable', 'transfer_unconfirmed',
     'transfer_cancelled', 'transfer_failed', 'transfer_uncertain', 'provider_disconnected',
     'provider_event_error', 'provider_sideband_error', 'provider_unavailable', 'provider_sideband_failed', 'provider_accept_failed', 'provider_stream_failed',
@@ -39,7 +39,7 @@ ERRORS = ERRORS | frozenset('consultation_' + stage + '_' + result
     'private_service_unavailable','private_service_invalid','chat_provider_unavailable',
     'chat_denied','chat_capacity','invalid_chat_reply','invalid_chat_decision','invalid_chat_opening')) | CHAT_CONFIGURATION_ERRORS
 TOOLS = frozenset(('pbx.find_destinations',
-                   'pbx.find_recent_callers', 'pbx.transfer', 'telephony.hangup'))
+                   'pbx.find_recent_callers', 'pbx.transfer', 'telephony.hangup', 'c0.search'))
 USAGE_KEYS = ('response_input_tokens', 'response_output_tokens', 'response_total_tokens',
               'live_seconds', 'backend_input_tokens', 'backend_output_tokens', 'backend_total_tokens')
 # Noncumulative bucket boundaries, in milliseconds. Version these with monitoring v2.

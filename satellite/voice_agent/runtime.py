@@ -11,7 +11,6 @@ import re
 import secrets
 import time
 import uuid
-from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -27,13 +26,12 @@ from .contract import validate_snapshot
 from .recent_callers import RecentCallerResolver, normalize_number
 from .providers.webhook import InvalidPayload, InvalidSignature, decode_payload, sip_correlation, verify_webhook
 from .storage import ClaimRejected, trusted_target
-from .tools import REASON_TOOL, RETRY_TOOL, ToolRegistry, WIRE_IDS, bounded_caller_name
+from .tools import TOOL_CALLER_TURN, REASON_TOOL, RETRY_TOOL, ToolRegistry, WIRE_IDS, bounded_caller_name
 
 
 LOG=logging.getLogger(__name__)
 SIP_WEBHOOK_TIMEOUT = 10
 CONSULTATION_REASON_WAIT = 8
-TOOL_CALLER_TURN = ContextVar("tool_caller_turn")
 
 
 def activity_number(value):
@@ -931,7 +929,7 @@ class Runtime:
                     and call.snapshot.get('consultation', {}).get('mode') == 'attended')
                 profile['_routing_context']=routing_context
                 # Live speaks the opening itself; its delegated backend owns directory data.
-                profile['prompt'] += '\n\n' + call.tools.capability_context()
+                profile['prompt'] += '\n\n' + call.tools.capability_context() + call.tools.knowledge_context()
                 profile['prompt'] += '\n\n' + call.tools.recent_callback_context()
                 profile['prompt'] += '\n\n' + call.tools.transfer_confirmation_context()
             else:
@@ -1174,15 +1172,17 @@ class Runtime:
             count=len(result['destinations']) if isinstance(result.get('destinations'),list) else None
             if isinstance(result.get('candidates'),list):
                 count=len(result['candidates'])
-            trace.end(span, 'failed' if result.get('error') else 'completed', error=result.get('error'),result_count=count)
+            details = {}
+            if tool_id == 'c0.search' and 'passages' in result:
+                count = len(result['passages'])
+                if count:
+                    details['source_ids'] = ','.join(p['source_id'] for p in result['passages'])
+            trace.end(span, 'failed' if result.get('error') else 'completed', error=result.get('error'),result_count=count, **details)
             if result.get('error'):
                 kind='tool_denied' if result['error'] in ('tool_denied','destination_denied','invalid_arguments') else 'tool_failed'
                 self.monitoring.emit(call.run_id,kind,error=result['error'],tool_id=tool_id,destination_id=destination,key=str(event.get('invocation_id')),elapsed_ms=self.trace(call).elapsed())
             else:
-                count=len(result['destinations']) if isinstance(result.get('destinations'),list) else None
-                if isinstance(result.get('candidates'), list):
-                    count = len(result['candidates'])
-                self.monitoring.emit(call.run_id,'tool_completed',tool_id=tool_id,destination_id=destination,key=str(event.get('invocation_id')),result_count=count,elapsed_ms=self.trace(call).elapsed())
+                self.monitoring.emit(call.run_id,'tool_completed',tool_id=tool_id,destination_id=destination,key=str(event.get('invocation_id')),result_count=count,elapsed_ms=self.trace(call).elapsed(),**details)
             if not call.terminal:
                 if tool_id == 'telephony.hangup' and result.get('outcome') == 'ending':
                     try:

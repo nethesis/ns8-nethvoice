@@ -39,6 +39,7 @@ const fieldSteps: Record<string, Step> = {
   consultation: "tools",
   lookback: "tools",
   goodbye: "tools",
+  c0: "tools",
 };
 // GPT-Live settings, in the order of the page.
 export const advancedFields = [
@@ -65,6 +66,7 @@ export const fieldOrder = [
   "consultation",
   "lookback",
   "goodbye",
+  "c0",
   "retention",
 ];
 
@@ -99,6 +101,7 @@ export function formField(field: string | undefined): string | undefined {
     [/^draft\.debug(\.|$)/, "retention"],
     [/^draft\.chat_model$/, "chat_model"],
     [/^draft\.consultation(\.|$)/, "consultation"],
+    [/^draft\.c0$/, "c0"],
     [/^draft\.tool_bindings(\.|$)/, "destinations"],
   ];
   for (const [pattern, target] of rules) {
@@ -288,10 +291,9 @@ export function mergeChanges(base: Json, mine: Json, theirs: Json): Json {
         if (!(key in base)) result[key] = clone(theirs[key]);
         continue;
       }
-      result[key] =
-        key in theirs
-          ? mergeChanges(base[key], mine[key], theirs[key])
-          : clone(mine[key]);
+      if (key in theirs)
+        result[key] = mergeChanges(base[key], mine[key], theirs[key]);
+      else if (!same(base[key], mine[key])) result[key] = clone(mine[key]);
     }
     return result;
   }

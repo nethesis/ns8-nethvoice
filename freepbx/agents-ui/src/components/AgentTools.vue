@@ -12,6 +12,7 @@ import { faListCheck } from "@fortawesome/free-solid-svg-icons";
 import { useI18n } from "vue-i18n";
 import { useLoadError } from "../composables/useLoadError";
 import { useDestinations } from "../composables/useDestinations";
+import C0Search from "./C0Search.vue";
 import AppToggle from "./AppToggle.vue";
 import TransferToPeople from "./TransferToPeople.vue";
 import DestinationsDrawer, {
@@ -39,6 +40,9 @@ const queues = useDestinations("queue");
 const bindings = computed(() => form.draft.value.tool_bindings);
 const transfer = computed(() =>
   bindings.value.find((b) => b.tool_id === "pbx.transfer"),
+);
+const c0 = computed(() =>
+  props.catalog?.tools.find((t) => t.id === "c0.search"),
 );
 const hangup = computed(() =>
   bindings.value.find((b) => b.tool_id === "telephony.hangup"),
@@ -398,6 +402,7 @@ const multiselectLabels = computed(() => ({
         />
       </div>
     </div>
+    <C0Search v-if="c0" :form="form" :definition="c0" />
     <div v-if="hangup" data-tool="hangup" class="flex flex-col gap-6">
       <AppToggle
         :model-value="hangup.enabled"

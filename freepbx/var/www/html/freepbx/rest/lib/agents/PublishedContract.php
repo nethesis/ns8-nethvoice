@@ -15,7 +15,7 @@ final class PublishedContract
     public static function validate(array $snapshot,bool $allowHistoricalQueues=false): array
     {
         $version=$snapshot['contract_version']??0;
-        if (!in_array($version,[8,9],true)) throw new \InvalidArgumentException('invalid_snapshot');
+        if (!in_array($version,[8,9,10],true)) throw new \InvalidArgumentException('invalid_snapshot');
         $schema = json_decode(file_get_contents(__DIR__ . '/contracts/published-v'.$version.'.schema.json'), true, 512, JSON_THROW_ON_ERROR);
         if (strlen(json_encode($snapshot, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) > self::MAX_BYTES) {
             throw new \InvalidArgumentException('invalid_snapshot');
@@ -24,12 +24,13 @@ final class PublishedContract
         if (!self::matches($snapshot,$schema)) throw new InvalidSnapshotField(self::mismatchedField($snapshot,$schema,'draft'));
         if ($snapshot['destination_id'] !== 'agent:' . $snapshot['agent_id']) throw new \InvalidArgumentException('invalid_snapshot');
         $ids=array_column($snapshot['tool_bindings'],'tool_id');
-        if ($version===9) {
+        if ($version>=9) {
             $config=$snapshot['consultation'];
             if ($snapshot['role']==='public' && $snapshot['chat_model']!==null) throw new \InvalidArgumentException('invalid_snapshot');
             if ($snapshot['role']==='consultation') {
                 if ($config['mode']!=='direct' || $config['phone'] || $config['chat'] || $config['assistant_id']!==null || $snapshot['fallback_destination_id']!=='hangup' || array_filter($snapshot['tool_bindings'],fn($b)=>$b['enabled'])) throw new \InvalidArgumentException('invalid_snapshot');
             } elseif ($config['mode']==='attended') {
+                if (array_column($snapshot['tool_bindings'],'tool_version','tool_id')['pbx.transfer']!==3) throw new \InvalidArgumentException('invalid_snapshot');
                 if ((!$config['phone'] && !$config['chat']) || !$config['assistant_id'] || $config['assistant_id']===$snapshot['agent_id']) throw new \InvalidArgumentException('invalid_snapshot');
             } elseif ($config['assistant_id']!==null || $config['phone'] || $config['chat']) throw new \InvalidArgumentException('invalid_snapshot');
         }

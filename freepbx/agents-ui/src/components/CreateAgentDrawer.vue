@@ -160,6 +160,7 @@ async function create(): Promise<Agent> {
   try {
     return await request<Agent>("POST", "/profiles", {
       profile: {
+        ...(form.c0Key.value && { c0_api_key: form.c0Key.value }),
         name: form.name.value.trim(),
         draft: form.configuration.value,
       },
