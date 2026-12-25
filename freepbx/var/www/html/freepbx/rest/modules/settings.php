@@ -22,6 +22,8 @@
 use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
 
+include_once('lib/libSettings.php');
+
 // TODO remove
 $app->post('/settings/language', function (Request $request, Response $response, $args) {
 	return $response->withStatus(200);
@@ -35,17 +37,10 @@ $app->post('/settings/defaultlanguage', function (Request $request, Response $re
         global $amp_conf;
         $data = $request->getParsedBody();
         $lang = $data['lang'];
-        FreePBX::create()->Soundlang->setLanguage($lang);
-        # Set tonescheme
-        switch ($lang) {
-            case 'en':
-                $tonescheme = 'us';
-            break;
-            default:
-                $tonescheme = $lang;
-            break;
+        if (!nethvoiceRequestIsSuperadmin($request) && is_string($lang) && preg_match('/[\x00-\x1F\x7F]/', $lang) === 1) {
+            return $response->withStatus(400);
         }
-        FreePBX::create()->Core->config->set_conf_values(array('TONEZONE'=>$tonescheme),true,$amp_conf['AS_OVERRIDE_READONLY']);
+        settingsSetPbxLanguage($lang);
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
         return $response->withStatus(200);
     } catch (Exception $e) {
@@ -59,16 +54,7 @@ $app->post('/settings/defaultlanguage', function (Request $request, Response $re
 */
 $app->get('/settings/languages', function (Request $request, Response $response, $args) {
     try {
-        $defaultLanguage = FreePBX::create()->Soundlang->getLanguage();
-        $res = array();
-        foreach (['it','en'] as $lang) {
-            if ($lang == $defaultLanguage) {
-                $res[$lang] = array('default' => true);
-            } else {
-                $res[$lang] = array('default' => false);
-            }
-        }
-        return jsonResponse($response, $res,200);
+        return jsonResponse($response, settingsPbxLanguages(),200);
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);

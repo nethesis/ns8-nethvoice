@@ -29,6 +29,10 @@ This module is intended to be used with the ns8-nethvoice-proxy module as SIP pr
 
 Module can be configured from cluster-admin NethServer 8 interface.
 
+A user domain can be assigned to one NethVoice instance only: `configure-module` refuses a domain already used by another instance (`user_domain_in_use`), while an instance can always keep its current domain (restore and clone keep it too). `get-configuration` and `get-defaults` return `user_domains_in_use`, the domains of the other instances, each with the ids of the instances that use it: the Settings page and the first configuration show them as used and do not allow choosing them.
+
+Changing the user domain of a configured instance removes the users of the old domain from the PBX; the Settings page asks to confirm it by typing the instance name. At its next start the `freepbx` container (`freepbx/configure_users.php`) sees that the domain differs from the one recorded in FreePBX (an empty `USER_DOMAIN` never counts as a change) and deletes every extension with its devices (also numeric SIP/PJSIP devices left without a user; trunks are never touched), SIP account, follow me, PIN, paging group membership and video source association (the source stays); phones stay in the inventory without an extension, as when an extension is deleted; destinations that pointed to a deleted extension or to its voicemail (`vmb`, `vmu`, `vms`, `vmi`) become "hang up"; ring groups lose their members and queues their `Local/` members; no FreePBX user keeps a default extension. The new domain is recorded only at the end, so a cleanup that fails runs again at the next start (the entrypoint logs the failure and FreePBX starts anyway). Once Asterisk runs, `configure_users.php --after-start` removes what lives outside the database: the Asterisk database keys of the deleted extensions (`AMPUSER`, `DEVICE`, call forwarding, do not disturb, call waiting, `CustomPresence`, queue penalties, their `Local/` members of `Queue/PersistentMembers`, also removed from the running queues) and their voicemail boxes with the messages; once Tancredi answers it also releases the SIP account of the phones left without an extension, as every FreePBX reload does (the reloads of the start run before Tancredi is up); the list of extensions (`/var/lib/asterisk/db/nethvoice-user-domain-cleanup.json`) stays until this succeeds, and an extension created again meanwhile is skipped. The NethVoice administrator and the other administrators of the previous domain lose access (see [Administration interfaces](#administration-interfaces)).
+
 ### Reports rebranding
 
 Reports UI rebranding is managed from the cluster-admin `Rebranding` page. The selected values are propagated through the `get-rebranding` and `set-rebranding` tasks into the `REPORTS_UI_*` environment variables, then exposed to the `reports-ui` container and finally rendered into runtime configuration by `reports/ui/config-gen.sh`.
@@ -46,10 +50,144 @@ file and restart freepbx container with `systemctl --user restart freepbx`
 
 Also `PUBLIC_IP` environment variable should be configured
 
-You can access NethVoice wizard at:
+## Administration interfaces
+
+NethVoice has two administration interfaces, both served by the `freepbx` container on the NethVoice host
+(`NETHVOICE_HOST`) and using the same REST API:
+
+- the previous interface (wizard), at `https://<nethvoice_host>/`: sign in with the local `admin` account.
+  Its password is set at the first configuration and changed from the Settings page or with
+  `set-nethvoice-admin-password`;
+- the new interface, at `https://<nethvoice_host>/pbx`: only users of the user domain sign in, with
+  their own password. It exists only once a NethVoice administrator is chosen: until then `/pbx`
+  answers 404 and the previous interface does not link it. The local `admin` account cannot sign in
+  to it.
+
+### NethVoice administrator
+
+The NethVoice administrator is a user of the user domain with full access to the new interface
+(`superadmin`). It is stored in `NETHVOICE_ADMIN_USER` and returned by `get-configuration` as
+`admin_user` (empty when not set). Choose it from:
+
+- the Settings page of the module, card "Administration access";
+- the NethVoice administrator step of the first configuration (it can be skipped);
+- `configure-module`, field `admin_user`: omit it to keep the current administrator;
+- the `set-admin-user` action:
+
+      api-cli run module/nethvoice1/set-admin-user --data '{"admin_user": "mario.rossi"}'
+
+The user must exist in the current user domain and is stored with the case of the directory. Its name
+must start with a letter or digit and contain only letters, digits, `.`, `_` and `-` (at most 190
+characters, no `..`); `admin`, `guest`, `krbtgt`, `ldapservice` and names starting with `support-` are
+refused. Validation errors on the `admin_user` field: `admin_user_required`, `admin_user_invalid`,
+`admin_user_not_found`.
+
+The administrator can be changed, not removed: `configure-module` refuses an empty `admin_user`
+(`admin_user_required`) once it is set. It is cleared only when the user domain changes, unless the same
+request chooses a user of the new domain; restore and clone keep it. `configure-module` stores it in
+`50users`, right before the user domain.
+
+FreePBX reads `NETHVOICE_ADMIN_USER` only at start, when it enables or disables `/pbx`.
+`configure-module` restarts it as usual. `set-admin-user` restarts it only when the running value
+differs, and only when there are no active calls (`restart-services-when-convenient --wait-calls`: the
+task checks every second and gives up waiting after 3 hours); it waits for a start in progress, runs one
+restart at a time (lock `set-admin-user.lock` in the state directory) and compares the running value again
+after the wait, so a restart done meanwhile is not repeated; a stopped FreePBX gets the value at its next
+start. `get-configuration` returns `admin_user_applied`: true when the running FreePBX has `admin_user`;
+the Settings page shows the restart as pending until then, or that the PBX is not running when
+`freepbx_running` (`systemctl --user is-active freepbx.service`, true also while it restarts) is false.
+
+The replaced administrator does not wait for the restart: before the new value is stored, both actions
+revoke the administrator of the running FreePBX with `adminRevoke.php` (sessions, API keys, FreePBX GUI
+sessions, and a marker that keeps nobody administrator until FreePBX runs with the new value). Choosing
+again the administrator FreePBX still runs with (A, B, then A again before the restart), or an
+administrator after a user domain change, removes the marker. With FreePBX stopped nothing is revoked, and
+a marker that names the new administrator is removed from the `pbx-admins` volume. When the revocation
+fails, nothing is changed and the task fails with `{"error": "previous_admin_not_revoked"}` (or
+`freepbx_unreachable`, `marker_not_cleared`) on its output: check that FreePBX runs and repeat the action.
+
+Two-factor authentication is mandatory for the administrator: it is set up at the first sign-in, and
+until then the session reaches only the two-factor setup. When the administrator loses the
+authenticator app, the cluster administrator resets it with `reset-admin-two-factor` (also from the
+"Administration access" card): two-factor authentication is disabled, the sessions and API keys of the
+administrator end and the setup starts again at the next sign-in:
+
+    api-cli run module/nethvoice1/reset-admin-two-factor --data '{}'
+
+It resets the configured administrator only: while FreePBX still runs with the previous one it fails. On
+failure the task output is `{"error": <code>}`, translated by the Settings page: `no_administrator`,
+`two_factor_unavailable`, `administrator_pending_restart`, `freepbx_not_running` (other failures:
+`reset_failed`).
+
+This two-factor authentication protects the administration interface only: it is separate from the one
+of NethVoice CTI and NethLink, which it never reads or changes, and it works without nethcti-middleware.
+FreePBX stores it in `/var/lib/nethvoice/admins/two-factor.json` (volume `pbx-admins`, mode 0600, owner
+`asterisk`, bound to the user domain like `admins.json`): TOTP secrets encrypted with
+`NETHVOICE_ADMIN_TWO_FACTOR_KEY` (`passwords.env`, included in the backup with the volume), the
+recovery codes only as keyed hashes, the last code used and the lockout (5 wrong codes lock it for 15
+minutes). Without the key no code is accepted and no setup starts; a file that cannot be read or
+trusted (corrupt, writable by others) refuses every sign-in after the password check, and
+`reset-admin-two-factor` fails with `two_factor_unavailable`. A clone gets
+a new key and no `two-factor.json`: its administrators set up two-factor authentication again.
+
+### Other administrators
+
+From the Access control page of the new interface the administrator grants access to other users of the
+user domain, choosing their sections, whether they are read-only and whether two-factor authentication is
+mandatory for them (otherwise each user can still enable it). In a user domain managed by this cluster the
+administrator can also create the user from there; with an external domain the page only grants access to
+existing users (`domain_not_manageable`). No group is created or read in the user domain: group
+membership grants nothing.
+
+There is no module action for these grants: they are stored in `/var/lib/nethvoice/admins/admins.json` in
+the `freepbx` container (volume `pbx-admins`, included in the module backup), written by FreePBX only
+(directory mode 0700, file mode 0600, owner `asterisk`):
+
+```json
+{
+    "version": 1,
+    "domain": "ad.example.com",
+    "admins": {
+        "anna.verdi": {
+            "permissions": ["users", "phones"],
+            "read_only": true,
+            "two_factor_required": false,
+            "created_at": "2026-12-01T10:00:00Z",
+            "updated_at": "2026-12-01T10:00:00Z"
+        }
+    }
+}
 ```
-https://makako.nethesis.it/nethvoice/
-```
+
+- `permissions`: `["full_access"]`, or a list of sections among `dashboard`, `users`, `trunks`,
+  `routes`, `phones`, `agents`, `integrations`;
+- `read_only`: the user only reads the granted sections;
+- `two_factor_required`: the user must set up two-factor authentication at the first sign-in.
+
+Entries written for another user domain (`domain`) are ignored, and the sync described below rewrites such a file once for
+the current domain without entries (`[NOTICE]` in the log), as it does with the two-factor file and with a
+revoked administrator marker of another domain (the marker records its `domain`). A file that cannot be trusted (unknown
+format, writable by others, larger than 1 MB) gives access to the NethVoice administrator only. Every
+minute, and once when FreePBX starts, the `nethvoice-admins-sync` timer aligns the open sessions with the
+file and the user domain: it ends the sessions of users no longer granted, suspends locked users,
+removes the grants and revokes the API keys of users deleted from the domain, and deletes the
+two-factor authentication of users who are no longer administrators.
+
+### Test phone
+
+The new interface registers a browser phone at sign-in to place test calls. Every user who signs in has a
+test phone of its own, so administrators never take the phone from each other and can call each other:
+a FreePBX extension created at the first sign-in on the first free number from `770000` to `770099`
+(the PBX is reloaded once; the interface shows that the phone is being prepared). It has the accountcode
+`nv-admin`, no user, CTI user or device, and is left out of the user limit, the call statistics, the
+destinations and the extension lists. Another tab or browser of the same user takes the phone over.
+Only the NethVoice administrator and the users with write access to the trunks section call through
+trunks (the `NETHVOICE_ADMINPHONE/trunks/<extension>` key of the Asterisk database, written for each
+session). The phone is removed when its user is no longer an administrator (also by the sync), and its
+secret changes when the access of the user is reduced, suspended or revoked, or its two-factor
+authentication is reset. The phones are stored in the `adminphones` entries of the nethcti3 kvstore;
+the single phone shared by every administrator in earlier versions becomes the phone of the NethVoice
+administrator.
 
 ## Asterisk Prometheus metrics
 
@@ -488,6 +626,146 @@ Stale when the Asterisk uptime has not changed for 15 minutes: the
 `export-metrics` output is no longer updated and the other panels show old
 values.
 
+## Facts
+
+The `get-facts` action returns anonymous usage facts of the instance: NS8
+collects them with the facts of the other modules and sends them to
+my.nethesis.it (see "Subscription" in the NS8 core documentation). Only
+counts, booleans and fixed values are collected: never names, usernames,
+extensions, phone numbers, addresses, URLs or secrets. A fact that cannot be
+read (a container that is down, a table that does not exist yet) is left
+out and logged; the other facts are still returned.
+
+Check the output by hand:
+
+```bash
+api-cli run module/nethvoice1/get-facts
+```
+
+### Users and devices
+
+| Fact | Type | Meaning |
+|---|---|---|
+| `nethvoice_users_count` | int | Users whose main extension is not `none` |
+| `nethvoice_mobile_users_count` | int | Mobile app devices (`rest_devices_phones` rows of type `mobile`) |
+| `nethvoice_users_by_origin` | object | Users with a main extension, as `{"normal": {...}, "admin": {...}}`: `admin` are the users with access to the administration interface (administrators file or NethVoice administrator), `normal` the others. Each one counts the users by how they got their extension: `ui` created in the Users page or in the setup of the new interface, `csv` imported from a CSV file in the new interface, `csv_legacy` imported from a CSV file in the previous wizard, `legacy_wizard` extension assigned in the previous wizard, `existing` an account of the user domain that got an extension in the new interface, `unknown` users configured before this was recorded |
+| `nethvoice_admin_users_count` | int | Users with a main extension that also have access to the administration interface |
+| `nethvoice_devices_count` | int | Devices assigned to a user |
+| `nethvoice_devices_by_type` | object | Devices assigned to a user, by type (`physical`, `webrtc`, `nethlink`, `mobile`, ...) |
+| `nethvoice_physical_devices_by_vendor` | object | Assigned physical phones, by vendor |
+| `nethvoice_physical_devices_by_model` | object | Assigned physical phones, by model |
+| `nethvoice_physical_phones_count` | int | Extensions of the physical phones assigned to a user |
+| `nethvoice_physical_phones_registered` | int | Of those, the extensions with a registered contact that answers (`pjsip show contacts`, status other than `Unavail`) |
+| `nethvoice_mobile_app_users_count` | int | Users with a mobile app (Acrobits) extension |
+| `nethvoice_mobile_app_users_with_calls_last_14d` | int | Of those, the users whose mobile app extension made or answered a call in the last 14 days (CDR channel or destination channel) |
+| `nethvoice_cti_users_count` | int | Users with CTI settings |
+| `nethvoice_cti_2fa_enabled_count` | int | NethVoice CTI users with two-factor authentication enabled |
+| `nethvoice_nethlink_active_count` | int | NethLink clients seen in the last 14 days |
+| `nethvoice_nethlink_by_version` | object | NethLink clients seen in the last 14 days, by version |
+| `nethvoice_nethlink_by_os_type` | object | NethLink clients seen in the last 14 days, by operating system |
+| `nethvoice_nethlink_by_os_release` | object | NethLink clients seen in the last 14 days, by operating system release |
+| `nethvoice_nethlink_by_arch` | object | NethLink clients seen in the last 14 days, by architecture |
+
+### Telephony
+
+| Fact | Type | Meaning |
+|---|---|---|
+| `nethvoice_trunks_count` | int | Trunks |
+| `nethvoice_trunks_by_tech` | object | Trunks by technology |
+| `nethvoice_trunks_by_provider` | object | PJSIP trunks by provider template |
+| `nethvoice_trunks_registration` | object | Outbound registrations of the trunks (`pjsip show registrations`): `registered`, `rejected`, `other` (unregistered or any other state). IP trunks without registration are not counted |
+| `nethvoice_inbound_routes_count` | int | Inbound routes |
+| `nethvoice_outbound_routes_count` | int | Outbound routes |
+| `nethvoice_ivr_count` | int | IVRs |
+| `nethvoice_queues_count` | int | Queues |
+| `nethvoice_ringgroups_count` | int | Ring groups |
+| `nethvoice_cqr_count` | int | CQRs |
+| `nethvoice_announcements_count` | int | Announcements |
+| `nethvoice_offhour_count` | int | Off-hour rules |
+| `nethvoice_calls_last_24h` | int | CDR rows of the last 24 hours |
+| `nethvoice_total_calls` | int | CDR rows |
+
+### Configuration and administration
+
+| Fact | Type | Meaning |
+|---|---|---|
+| `nethvoice_setup_completed` | bool | The first configuration is completed |
+| `nethvoice_setup_completed_by` | string or null | Interface that completed it: `new_ui`, `legacy_wizard`, or `unknown` when it was completed before this was recorded; null while not completed |
+| `nethvoice_setup_step` | int or null | Step of the first configuration that is not completed, in the numbering shared by the two interfaces (0-13); null when completed or not started |
+| `nethvoice_admin_ui_enabled` | bool | The new administration interface is enabled (a NethVoice administrator is set) |
+| `nethvoice_admins_count` | int | Users granted access in the administrators file, apart from the NethVoice administrator |
+| `nethvoice_admins_by_access` | object | Those users by access: `administrator`, `limited`, `read_only` |
+| `nethvoice_admins_by_section` | object | Limited users, by section they can use |
+| `nethvoice_admins_two_factor_required_count` | int | Administrators that must use two-factor authentication |
+| `nethvoice_admins_two_factor_enabled_count` | int | Administrators with two-factor authentication enabled |
+| `nethvoice_admins_active_last_30d` | int | Administrators that used the new interface in the last 30 days |
+| `nethvoice_legacy_wizard_active_last_30d` | int | Local accounts (`admin`, local limited accounts) that opened the previous wizard in the last 30 days. Recorded since this version |
+| `nethvoice_legacy_wizard_last_used_days_ago` | int or null | Days since the previous wizard was last opened; null if never since this version |
+| `nethvoice_api_keys_count` | int | Active API keys |
+| `nethvoice_api_keys_by_mode` | object | Active API keys by mode: `read`, `write` |
+| `nethvoice_api_keys_used_last_30d` | int | API keys used in the last 30 days |
+| `nethvoice_authentication_method` | string | Authentication method of NethVoice CTI |
+| `nethvoice_user_domain_type` | string | Schema of the user domain (`ad`, `rfc2307`) |
+| `nethvoice_user_domain_location` | string | Location of the user domain (`internal`, `external`) |
+| `nethvoice_subscription_enabled` | bool | The system has a subscription |
+| `nethvoice_alerts_enabled` | bool | Monitoring alerts are enabled |
+| `nethvoice_hotel_enabled` | bool | The hotel module is enabled |
+| `nethvoice_chat_enabled` | bool | The chat is enabled |
+| `nethvoice_rebranding_active` | bool | Rebranding is in effect: at least one surface has custom values (custom values are accepted only when the subscription allows rebranding) |
+| `nethvoice_rebranding_surfaces` | object | Surfaces with custom values: `cti`, `admin_ui` (new interface, previous wizard and FreePBX, also when they show the logos of the CTI), `reports`, `nethlink` (company name or address), `mobile_app` (rebranded mobile app) |
+
+### CTI and integrations
+
+| Fact | Type | Meaning |
+|---|---|---|
+| `nethvoice_cti_profiles_count` | int | CTI profiles |
+| `nethvoice_cti_groups_count` | int | CTI groups |
+| `nethvoice_streaming_count` | int | Video sources |
+| `nethvoice_streaming_by_type` | object | Video sources by type: `image`, `rtsp` |
+| `nethvoice_streaming_gates_by_type` | object | Gates of the video sources by opening method: `dtmf`, `url` |
+| `nethvoice_door_phones_count` | int | Video sources configured as door phones |
+| `nethvoice_video_gateway_enabled` | bool | The RTSP video gateway (MediaMTX) has its ports and is running |
+| `nethvoice_paramurl_count` | int | Parameterized URLs |
+| `nethvoice_customer_cards_count` | int | Customer cards |
+| `nethvoice_customer_card_templates_custom_count` | int | Customer card templates added to the stock ones |
+| `nethvoice_db_connections_by_type` | object | Database connections of the customer cards, by type (`mysql`, `postgres`, `mssql:*`, `other`) |
+| `nethvoice_phonebook_sources_by_type` | object | Phonebook sources by type: `mysql`, `mssql`, `csv`, `infinity`, `other` |
+| `nethvoice_phonebook_sync_by_status` | object | Phonebook sources by outcome of their last synchronization: `ok`, `partial`, `failed`, `running` |
+| `nethvoice_integration_tokens_by_type` | object or null | Users holding an integration token, by type: `phone_island` (phone-island widget), `chat_island` (chat-island widget), `mobile_app`, `nethlink`. Read from the NethVoice CTI sessions (`sessions.json` of the middleware); null when the middleware is not running |
+| `nethvoice_integration_active_last_30d` | object or null | Same types: users whose integration token of that type authenticated a request in the last 30 days (recorded by the middleware since this version, at most every 5 minutes per user and type; cleared when the token is revoked) |
+
+### Chat
+
+All null when the chat is enabled but its database cannot be read, all 0 when the chat is disabled (`nethvoice_chat_enabled`, above). The databases are read only to count rows: messages, names and addresses never leave the system. Group chats exclude the private rooms of the call consultations, active users exclude guests and the call consultation assistant.
+
+| Fact | Type | Meaning |
+|---|---|---|
+| `nethvoice_chat_users_count` | int or null | Accounts that used the chat and are still CTI users |
+| `nethvoice_chat_active_users_last_30d` | int or null | Users that sent a direct or group message in the last 30 days |
+| `nethvoice_chat_messages_last_30d` | object or null | Messages of the last 30 days, kept in the archive (retention `chat_retention_days`), as `{"direct": n, "group": n}`. A direct message counts once even though both people keep a copy |
+| `nethvoice_chat_group_rooms_count` | int or null | Group chats: CTI groups and rooms created by users |
+| `nethvoice_chat_push_users_count` | int or null | Users with at least one device registered for push notifications (browser or mobile app) |
+
+### AI and voice agents
+
+| Fact | Type | Meaning |
+|---|---|---|
+| `nethvoice_ai_call_summary_enabled` | bool | AI call summary is enabled |
+| `nethvoice_ai_call_transcription_enabled` | bool | AI call transcription is enabled |
+| `nethvoice_ai_voicemail_transcription_enabled` | bool | AI voicemail transcription is enabled |
+| `nethvoice_voice_agents_enabled` | bool | Voice agents are enabled in the module settings |
+| `nethvoice_voice_agents_count` | int | Voice agents (removed ones excluded) |
+| `nethvoice_voice_agents_by_kind` | object | Voice agents by kind: `builtin`, `custom` |
+| `nethvoice_voice_agents_enabled_count` | int | Enabled voice agents |
+| `nethvoice_voice_agents_published_count` | int | Voice agents with a published version |
+| `nethvoice_voice_agents_bindings_by_provider` | object | AI provider connections by provider: `openai`, `grok` |
+| `nethvoice_voice_agents_routes_count` | int | Inbound routes whose destination is a voice agent (direct destination only, not through IVRs or time conditions) |
+| `nethvoice_voice_agents_tools_count` | int | Built-in tools enabled in at least one published voice agent |
+| `nethvoice_voice_agents_runs_last_30d` | int | Voice agent runs started in the last 30 days (within the monitoring retention, 90 days by default) |
+| `nethvoice_voice_agents_runs_last_30d_by_outcome` | object | Those runs by outcome: `running`, `completed`, `fallback`, `failed`, `interrupted`, `transferred`, `ended_by_agent` |
+| `nethvoice_voice_agents_runs_last_30d_by_provider` | object | Those runs by provider: `openai`, `grok`, `other` |
+| `nethvoice_voice_agents_minutes_last_30d` | float | Total duration of those runs, in minutes |
+
 ## Uninstall
 
 To uninstall the instance:
@@ -655,6 +933,12 @@ component one is kept as `README.upstream.md`.
 [phone-island](https://github.com/nethesis/phone-island) and
 [chat-island](https://github.com/nethesis/chat-island) stay in their own
 repositories: they are integrated in other products too.
+
+`freepbx/nethvoice-ui` is the new administration interface and first-configuration
+wizard of NethVoice. It was born in this repository: the `nethvoice-freepbx` image
+builds it and serves it at `/pbx/` next to the previous wizard, with the same
+REST API. See [Administration interfaces](#administration-interfaces) and
+`freepbx/nethvoice-ui/README.md`.
 
 ### Adding or updating an external resource
 

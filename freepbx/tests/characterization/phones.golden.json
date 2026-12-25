@@ -1,0 +1,2615 @@
+{
+    "phone added to the inventory": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "DELETE IGNORE FROM `rest_devices_phones` WHERE `mac` = ?"
+            ],
+            [
+                "execute",
+                "DELETE IGNORE FROM `rest_devices_phones` WHERE `mac` = ?",
+                [
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO `rest_devices_phones` (`mac`,`vendor`, `model`) VALUES (?,?,?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO `rest_devices_phones` (`mac`,`vendor`, `model`) VALUES (?,?,?)",
+                [
+                    "00:15:65:0A:0B:0C",
+                    "Yealink/Dreamwave",
+                    "yealink-T46"
+                ]
+            ]
+        ]
+    },
+    "multiline phone added to the inventory": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT max_lines from `endpointman_model_list` WHERE `model`=? AND `brand` = (SELECT `id` FROM `endpointman_brand_list` WHERE `name` = ?)"
+            ],
+            [
+                "execute",
+                "SELECT max_lines from `endpointman_model_list` WHERE `model`=? AND `brand` = (SELECT `id` FROM `endpointman_brand_list` WHERE `name` = ?)",
+                [
+                    "M700",
+                    "Snom"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE IGNORE FROM `rest_devices_phones` WHERE `mac` = ?"
+            ],
+            [
+                "execute",
+                "DELETE IGNORE FROM `rest_devices_phones` WHERE `mac` = ?",
+                [
+                    "00:04:13:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO `rest_devices_phones` (`mac`,`vendor`, `model`,`line`) VALUES (?,?,?,?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO `rest_devices_phones` (`mac`,`vendor`, `model`,`line`) VALUES (?,?,?,?)",
+                [
+                    "00:04:13:0A:0B:0C",
+                    "Snom",
+                    "M700",
+                    1
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO `rest_devices_phones` (`mac`,`vendor`, `model`,`line`) VALUES (?,?,?,?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO `rest_devices_phones` (`mac`,`vendor`, `model`,`line`) VALUES (?,?,?,?)",
+                [
+                    "00:04:13:0A:0B:0C",
+                    "Snom",
+                    "M700",
+                    2
+                ]
+            ]
+        ]
+    },
+    "phone of an unknown vendor added to the inventory": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "DELETE IGNORE FROM `rest_devices_phones` WHERE `mac` = ?"
+            ],
+            [
+                "execute",
+                "DELETE IGNORE FROM `rest_devices_phones` WHERE `mac` = ?",
+                [
+                    "AC:CD:EF:01:02:03"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO `rest_devices_phones` (`mac`,`vendor`, `model`) VALUES (?,?,?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO `rest_devices_phones` (`mac`,`vendor`, `model`) VALUES (?,?,?)",
+                [
+                    "AC:CD:EF:01:02:03",
+                    null,
+                    ""
+                ]
+            ]
+        ]
+    },
+    "phone without mac not added": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"Error adding phone\"}",
+        "effects": []
+    },
+    "invalid mac refused to a limited administrator": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"Invalid MAC address\"}",
+        "effects": []
+    },
+    "invalid main extension refused to a limited administrator": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"Invalid extension\"}",
+        "effects": []
+    },
+    "phone assignment without the default web password": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"Default phone web password not available\"}",
+        "effects": []
+    },
+    "first phone assigned to a main extension": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"extension\":\"201\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `extension` LIKE ? AND `type` = \"temporaryphysical\""
+            ],
+            [
+                "execute",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `extension` LIKE ? AND `type` = \"temporaryphysical\"",
+                [
+                    "9_201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsers",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT * FROM `rest_devices_phones` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM `rest_devices_phones` WHERE `extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = \"1\" WHERE `id` = ? AND (`keyword` = \"namedcallgroup\" OR `keyword` = \"namedpickupgroup\")"
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = \"1\" WHERE `id` = ? AND (`keyword` = \"namedcallgroup\" OR `keyword` = \"namedpickupgroup\")",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "allow",
+                    "g722,ulaw,alaw,h264,vp8"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"accountcode\""
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"accountcode\"",
+                [
+                    "201",
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "201/accountcode",
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = \"no\" WHERE `id` = ? AND `keyword` = \"direct_media\""
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = \"no\" WHERE `id` = ? AND `keyword` = \"direct_media\"",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "callerid",
+                    "Alice Example <201>"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT profile_id FROM rest_devices_phones JOIN rest_users ON rest_devices_phones.user_id = rest_users.user_id JOIN sip on rest_devices_phones.extension COLLATE utf8mb4_general_ci = sip.id WHERE extension = ? AND sip.keyword = \"context\" AND (sip.data = \"from-internal\" OR sip.data LIKE \"cti-profile-\")"
+            ],
+            [
+                "execute",
+                "SELECT profile_id FROM rest_devices_phones JOIN rest_users ON rest_devices_phones.user_id = rest_users.user_id JOIN sip on rest_devices_phones.extension COLLATE utf8mb4_general_ci = sip.id WHERE extension = ? AND sip.keyword = \"context\" AND (sip.data = \"from-internal\" OR sip.data LIKE \"cti-profile-\")",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_del",
+                [
+                    "CW",
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT data FROM `sip` WHERE id = ? AND keyword = \"secret\""
+            ],
+            [
+                "execute",
+                "SELECT data FROM `sip` WHERE id = ? AND keyword = \"secret\"",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) AS num FROM `rest_devices_phones` WHERE mac = ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) AS num FROM `rest_devices_phones` WHERE mac = ?",
+                [
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE IGNORE FROM `rest_devices_phones` WHERE `mac` = ?"
+            ],
+            [
+                "execute",
+                "DELETE IGNORE FROM `rest_devices_phones` WHERE `mac` = ?",
+                [
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO `rest_devices_phones` (`mac`,`vendor`, `model`) VALUES (?,?,?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO `rest_devices_phones` (`mac`,`vendor`, `model`) VALUES (?,?,?)",
+                [
+                    "00:15:65:0A:0B:0C",
+                    "Yealink/Dreamwave",
+                    "yealink-T46"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `rest_devices_phones` SET user_id = ( SELECT userman_users.id FROM userman_users WHERE userman_users.default_extension = ? ), extension = ?, secret= ?, web_user = ?, web_password = ?, type = \"physical\" WHERE mac = ?"
+            ],
+            [
+                "prepare",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "execute",
+                "UPDATE `rest_devices_phones` SET user_id = ( SELECT userman_users.id FROM userman_users WHERE userman_users.default_extension = ? ), extension = ?, secret= ?, web_user = ?, web_password = ?, type = \"physical\" WHERE mac = ?",
+                [
+                    "201",
+                    "201",
+                    "sip-secret-value",
+                    "admin",
+                    "Web-Secret-1",
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "allow",
+                    "g722,ulaw,alaw,h264,vp8"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "rewrite_contact",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "media_encryption",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "outbound_proxy",
+                    "sip:192.0.2.10:5060;lr"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "force_rport",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "rtp_symmetric",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "transport",
+                    "0.0.0.0-udp"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "second phone assigned to a main extension": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"extension\":\"91201\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `extension` LIKE ? AND `type` = \"temporaryphysical\""
+            ],
+            [
+                "execute",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `extension` LIKE ? AND `type` = \"temporaryphysical\"",
+                [
+                    "9_201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsers",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT * FROM `rest_devices_phones` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM `rest_devices_phones` WHERE `extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsersByDeviceType",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "delUser",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "delDevice",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_get",
+                [
+                    "AMPUSER",
+                    "201/device"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE rest_devices_phones SET user_id = NULL, extension = NULL, secret = NULL WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "UPDATE rest_devices_phones SET user_id = NULL, extension = NULL, secret = NULL WHERE extension = ?",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM `rest_devices_phones` WHERE user_id IS NULL AND mac IS NULL"
+            ],
+            [
+                "execute",
+                "DELETE FROM `rest_devices_phones` WHERE user_id IS NULL AND mac IS NULL",
+                []
+            ],
+            [
+                "prepare",
+                "DELETE FROM `pin` WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM `pin` WHERE extension = ?",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getUser",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "processQuickCreate",
+                [
+                    "pjsip",
+                    "91201",
+                    {
+                        "name": "Alice Example",
+                        "outboundcid": "",
+                        "vm": "no"
+                    }
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "91201/cidnum",
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `data` FROM `sip` WHERE `id`=? AND `keyword`=?"
+            ],
+            [
+                "execute",
+                "SELECT `data` FROM `sip` WHERE `id`=? AND `keyword`=?",
+                [
+                    "201",
+                    "context"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "connected",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "connected",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT `data` FROM `sip` WHERE `id`=? AND `keyword`=\"namedcallgroup\""
+            ],
+            [
+                "execute",
+                "SELECT `data` FROM `sip` WHERE `id`=? AND `keyword`=\"namedcallgroup\"",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `sip` SET `data`= ? WHERE `id`=? AND `keyword`=\"namedcallgroup\""
+            ],
+            [
+                "execute",
+                "UPDATE `sip` SET `data`= ? WHERE `id`=? AND `keyword`=\"namedcallgroup\"",
+                [
+                    "",
+                    "91201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `data` FROM `sip` WHERE `id`=? AND `keyword`=\"namedpickupgroup\""
+            ],
+            [
+                "execute",
+                "SELECT `data` FROM `sip` WHERE `id`=? AND `keyword`=\"namedpickupgroup\"",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `sip` SET `data`= ? WHERE `id`=? AND `keyword`=\"namedpickupgroup\""
+            ],
+            [
+                "execute",
+                "UPDATE `sip` SET `data`= ? WHERE `id`=? AND `keyword`=\"namedpickupgroup\"",
+                [
+                    "",
+                    "91201"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "91201",
+                    "allow",
+                    "g722,ulaw,alaw,h264,vp8"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `noanswer_dest` FROM `users` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `noanswer_dest` FROM `users` WHERE `extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `busy_dest` FROM `users` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `busy_dest` FROM `users` WHERE `extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `chanunavail_dest` FROM `users` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `chanunavail_dest` FROM `users` WHERE `extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_get",
+                [
+                    "AMPUSER",
+                    "201/device"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "201/device",
+                    "91201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"accountcode\""
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"accountcode\"",
+                [
+                    "201",
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "91201/accountcode",
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = \"no\" WHERE `id` = ? AND `keyword` = \"direct_media\""
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = \"no\" WHERE `id` = ? AND `keyword` = \"direct_media\"",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "91201",
+                    "callerid",
+                    "Alice Example <201>"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT profile_id FROM rest_devices_phones JOIN rest_users ON rest_devices_phones.user_id = rest_users.user_id JOIN sip on rest_devices_phones.extension COLLATE utf8mb4_general_ci = sip.id WHERE extension = ? AND sip.keyword = \"context\" AND (sip.data = \"from-internal\" OR sip.data LIKE \"cti-profile-\")"
+            ],
+            [
+                "execute",
+                "SELECT profile_id FROM rest_devices_phones JOIN rest_users ON rest_devices_phones.user_id = rest_users.user_id JOIN sip on rest_devices_phones.extension COLLATE utf8mb4_general_ci = sip.id WHERE extension = ? AND sip.keyword = \"context\" AND (sip.data = \"from-internal\" OR sip.data LIKE \"cti-profile-\")",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_del",
+                [
+                    "CW",
+                    "91201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT data FROM `sip` WHERE id = ? AND keyword = \"secret\""
+            ],
+            [
+                "execute",
+                "SELECT data FROM `sip` WHERE id = ? AND keyword = \"secret\"",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) AS num FROM `rest_devices_phones` WHERE mac = ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) AS num FROM `rest_devices_phones` WHERE mac = ?",
+                [
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `rest_devices_phones` SET user_id = ( SELECT userman_users.id FROM userman_users WHERE userman_users.default_extension = ? ), extension = ?, secret= ?, web_user = ?, web_password = ?, type = \"physical\" WHERE mac = ?"
+            ],
+            [
+                "prepare",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "execute",
+                "UPDATE `rest_devices_phones` SET user_id = ( SELECT userman_users.id FROM userman_users WHERE userman_users.default_extension = ? ), extension = ?, secret= ?, web_user = ?, web_password = ?, type = \"physical\" WHERE mac = ?",
+                [
+                    "201",
+                    "91201",
+                    "sip-secret-value",
+                    "admin",
+                    "Web-Secret-1",
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "91201",
+                    "allow",
+                    "g722,ulaw,alaw,h264,vp8"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "91201",
+                    "rewrite_contact",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "91201",
+                    "media_encryption",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "91201",
+                    "outbound_proxy",
+                    "sip:192.0.2.10:5060;lr"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "91201",
+                    "force_rport",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "91201",
+                    "rtp_symmetric",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "91201",
+                    "transport",
+                    "0.0.0.0-udp"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "phone assignment without free extensions": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"Error creating extension\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `extension` LIKE ? AND `type` = \"temporaryphysical\""
+            ],
+            [
+                "execute",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `extension` LIKE ? AND `type` = \"temporaryphysical\"",
+                [
+                    "9_201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsers",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT * FROM `rest_devices_phones` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM `rest_devices_phones` WHERE `extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsersByDeviceType",
+                []
+            ]
+        ]
+    },
+    "phone assignment without the extension secret": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"Error associating physical extension\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `extension` LIKE ? AND `type` = \"temporaryphysical\""
+            ],
+            [
+                "execute",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `extension` LIKE ? AND `type` = \"temporaryphysical\"",
+                [
+                    "9_201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsers",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT * FROM `rest_devices_phones` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM `rest_devices_phones` WHERE `extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = \"1\" WHERE `id` = ? AND (`keyword` = \"namedcallgroup\" OR `keyword` = \"namedpickupgroup\")"
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = \"1\" WHERE `id` = ? AND (`keyword` = \"namedcallgroup\" OR `keyword` = \"namedpickupgroup\")",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "allow",
+                    "g722,ulaw,alaw,h264,vp8"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"accountcode\""
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"accountcode\"",
+                [
+                    "201",
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "201/accountcode",
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = \"no\" WHERE `id` = ? AND `keyword` = \"direct_media\""
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = \"no\" WHERE `id` = ? AND `keyword` = \"direct_media\"",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "callerid",
+                    "Alice Example <201>"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT profile_id FROM rest_devices_phones JOIN rest_users ON rest_devices_phones.user_id = rest_users.user_id JOIN sip on rest_devices_phones.extension COLLATE utf8mb4_general_ci = sip.id WHERE extension = ? AND sip.keyword = \"context\" AND (sip.data = \"from-internal\" OR sip.data LIKE \"cti-profile-\")"
+            ],
+            [
+                "execute",
+                "SELECT profile_id FROM rest_devices_phones JOIN rest_users ON rest_devices_phones.user_id = rest_users.user_id JOIN sip on rest_devices_phones.extension COLLATE utf8mb4_general_ci = sip.id WHERE extension = ? AND sip.keyword = \"context\" AND (sip.data = \"from-internal\" OR sip.data LIKE \"cti-profile-\")",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_del",
+                [
+                    "CW",
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT data FROM `sip` WHERE id = ? AND keyword = \"secret\""
+            ],
+            [
+                "execute",
+                "SELECT data FROM `sip` WHERE id = ? AND keyword = \"secret\"",
+                [
+                    "201"
+                ]
+            ]
+        ]
+    },
+    "phone assignment without model": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"extension\":\"201\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `extension` LIKE ? AND `type` = \"temporaryphysical\""
+            ],
+            [
+                "execute",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `extension` LIKE ? AND `type` = \"temporaryphysical\"",
+                [
+                    "9_201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsers",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT * FROM `rest_devices_phones` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM `rest_devices_phones` WHERE `extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = \"1\" WHERE `id` = ? AND (`keyword` = \"namedcallgroup\" OR `keyword` = \"namedpickupgroup\")"
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = \"1\" WHERE `id` = ? AND (`keyword` = \"namedcallgroup\" OR `keyword` = \"namedpickupgroup\")",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "allow",
+                    "g722,ulaw,alaw,h264,vp8"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"accountcode\""
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"accountcode\"",
+                [
+                    "201",
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "201/accountcode",
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = \"no\" WHERE `id` = ? AND `keyword` = \"direct_media\""
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = \"no\" WHERE `id` = ? AND `keyword` = \"direct_media\"",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "callerid",
+                    "Alice Example <201>"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT profile_id FROM rest_devices_phones JOIN rest_users ON rest_devices_phones.user_id = rest_users.user_id JOIN sip on rest_devices_phones.extension COLLATE utf8mb4_general_ci = sip.id WHERE extension = ? AND sip.keyword = \"context\" AND (sip.data = \"from-internal\" OR sip.data LIKE \"cti-profile-\")"
+            ],
+            [
+                "execute",
+                "SELECT profile_id FROM rest_devices_phones JOIN rest_users ON rest_devices_phones.user_id = rest_users.user_id JOIN sip on rest_devices_phones.extension COLLATE utf8mb4_general_ci = sip.id WHERE extension = ? AND sip.keyword = \"context\" AND (sip.data = \"from-internal\" OR sip.data LIKE \"cti-profile-\")",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_del",
+                [
+                    "CW",
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT data FROM `sip` WHERE id = ? AND keyword = \"secret\""
+            ],
+            [
+                "execute",
+                "SELECT data FROM `sip` WHERE id = ? AND keyword = \"secret\"",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) AS num FROM `rest_devices_phones` WHERE mac = ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) AS num FROM `rest_devices_phones` WHERE mac = ?",
+                [
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE IGNORE FROM `rest_devices_phones` WHERE `mac` = ?"
+            ],
+            [
+                "execute",
+                "DELETE IGNORE FROM `rest_devices_phones` WHERE `mac` = ?",
+                [
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO `rest_devices_phones` (`mac`,`vendor`, `model`) VALUES (?,?,?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO `rest_devices_phones` (`mac`,`vendor`, `model`) VALUES (?,?,?)",
+                [
+                    "00:15:65:0A:0B:0C",
+                    "Yealink/Dreamwave",
+                    ""
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `rest_devices_phones` SET user_id = ( SELECT userman_users.id FROM userman_users WHERE userman_users.default_extension = ? ), extension = ?, secret= ?, web_user = ?, web_password = ?, type = \"physical\" WHERE mac = ?"
+            ],
+            [
+                "prepare",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "execute",
+                "UPDATE `rest_devices_phones` SET user_id = ( SELECT userman_users.id FROM userman_users WHERE userman_users.default_extension = ? ), extension = ?, secret= ?, web_user = ?, web_password = ?, type = \"physical\" WHERE mac = ?",
+                [
+                    "201",
+                    "201",
+                    "sip-secret-value",
+                    null,
+                    null,
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "allow",
+                    "g722,ulaw,alaw,h264,vp8"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "rewrite_contact",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "media_encryption",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "outbound_proxy",
+                    "sip:192.0.2.10:5060;lr"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "force_rport",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "rtp_symmetric",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "transport",
+                    "0.0.0.0-udp"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "custom phone assignment without mac": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"extension\":\"201\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `extension` LIKE ? AND `type` = \"temporaryphysical\""
+            ],
+            [
+                "execute",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `extension` LIKE ? AND `type` = \"temporaryphysical\"",
+                [
+                    "9_201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsers",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT * FROM `rest_devices_phones` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM `rest_devices_phones` WHERE `extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = \"1\" WHERE `id` = ? AND (`keyword` = \"namedcallgroup\" OR `keyword` = \"namedpickupgroup\")"
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = \"1\" WHERE `id` = ? AND (`keyword` = \"namedcallgroup\" OR `keyword` = \"namedpickupgroup\")",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "allow",
+                    "g722,ulaw,alaw,h264,vp8"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"accountcode\""
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"accountcode\"",
+                [
+                    "201",
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "201/accountcode",
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = \"no\" WHERE `id` = ? AND `keyword` = \"direct_media\""
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = \"no\" WHERE `id` = ? AND `keyword` = \"direct_media\"",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "callerid",
+                    "Alice Example <201>"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT profile_id FROM rest_devices_phones JOIN rest_users ON rest_devices_phones.user_id = rest_users.user_id JOIN sip on rest_devices_phones.extension COLLATE utf8mb4_general_ci = sip.id WHERE extension = ? AND sip.keyword = \"context\" AND (sip.data = \"from-internal\" OR sip.data LIKE \"cti-profile-\")"
+            ],
+            [
+                "execute",
+                "SELECT profile_id FROM rest_devices_phones JOIN rest_users ON rest_devices_phones.user_id = rest_users.user_id JOIN sip on rest_devices_phones.extension COLLATE utf8mb4_general_ci = sip.id WHERE extension = ? AND sip.keyword = \"context\" AND (sip.data = \"from-internal\" OR sip.data LIKE \"cti-profile-\")",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_del",
+                [
+                    "CW",
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT data FROM `sip` WHERE id = ? AND keyword=\"secret\""
+            ],
+            [
+                "execute",
+                "SELECT data FROM `sip` WHERE id = ? AND keyword=\"secret\"",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO `rest_devices_phones` SET user_id = ( SELECT userman_users.id FROM userman_users WHERE userman_users.default_extension = ? ), extension = ?, secret= ?, web_user = ?, web_password = ?, type = ?"
+            ],
+            [
+                "prepare",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "execute",
+                "INSERT INTO `rest_devices_phones` SET user_id = ( SELECT userman_users.id FROM userman_users WHERE userman_users.default_extension = ? ), extension = ?, secret= ?, web_user = ?, web_password = ?, type = ?",
+                [
+                    "201",
+                    "201",
+                    false,
+                    "admin",
+                    "Web-Secret-1",
+                    "physical"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "allow",
+                    "g722,ulaw,alaw,h264,vp8"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "rewrite_contact",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "media_encryption",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "outbound_proxy",
+                    "sip:192.0.2.10:5060;lr"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "force_rport",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "rtp_symmetric",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "transport",
+                    "0.0.0.0-udp"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "temporary phones cleared before the assignment": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"extension\":\"201\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `extension` LIKE ? AND `type` = \"temporaryphysical\""
+            ],
+            [
+                "execute",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `extension` LIKE ? AND `type` = \"temporaryphysical\"",
+                [
+                    "9_201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "delUser",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "delDevice",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_get",
+                [
+                    "AMPUSER",
+                    "201/device"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE rest_devices_phones SET user_id = NULL, extension = NULL, secret = NULL WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "UPDATE rest_devices_phones SET user_id = NULL, extension = NULL, secret = NULL WHERE extension = ?",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM `rest_devices_phones` WHERE user_id IS NULL AND mac IS NULL"
+            ],
+            [
+                "execute",
+                "DELETE FROM `rest_devices_phones` WHERE user_id IS NULL AND mac IS NULL",
+                []
+            ],
+            [
+                "prepare",
+                "DELETE FROM `pin` WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM `pin` WHERE extension = ?",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsers",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT * FROM `rest_devices_phones` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM `rest_devices_phones` WHERE `extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = \"1\" WHERE `id` = ? AND (`keyword` = \"namedcallgroup\" OR `keyword` = \"namedpickupgroup\")"
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = \"1\" WHERE `id` = ? AND (`keyword` = \"namedcallgroup\" OR `keyword` = \"namedpickupgroup\")",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "allow",
+                    "g722,ulaw,alaw,h264,vp8"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"accountcode\""
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"accountcode\"",
+                [
+                    "201",
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "201/accountcode",
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE IGNORE `sip` SET `data` = \"no\" WHERE `id` = ? AND `keyword` = \"direct_media\""
+            ],
+            [
+                "execute",
+                "UPDATE IGNORE `sip` SET `data` = \"no\" WHERE `id` = ? AND `keyword` = \"direct_media\"",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "callerid",
+                    "Alice Example <201>"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT profile_id FROM rest_devices_phones JOIN rest_users ON rest_devices_phones.user_id = rest_users.user_id JOIN sip on rest_devices_phones.extension COLLATE utf8mb4_general_ci = sip.id WHERE extension = ? AND sip.keyword = \"context\" AND (sip.data = \"from-internal\" OR sip.data LIKE \"cti-profile-\")"
+            ],
+            [
+                "execute",
+                "SELECT profile_id FROM rest_devices_phones JOIN rest_users ON rest_devices_phones.user_id = rest_users.user_id JOIN sip on rest_devices_phones.extension COLLATE utf8mb4_general_ci = sip.id WHERE extension = ? AND sip.keyword = \"context\" AND (sip.data = \"from-internal\" OR sip.data LIKE \"cti-profile-\")",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_del",
+                [
+                    "CW",
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT data FROM `sip` WHERE id = ? AND keyword = \"secret\""
+            ],
+            [
+                "execute",
+                "SELECT data FROM `sip` WHERE id = ? AND keyword = \"secret\"",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) AS num FROM `rest_devices_phones` WHERE mac = ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) AS num FROM `rest_devices_phones` WHERE mac = ?",
+                [
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE IGNORE FROM `rest_devices_phones` WHERE `mac` = ?"
+            ],
+            [
+                "execute",
+                "DELETE IGNORE FROM `rest_devices_phones` WHERE `mac` = ?",
+                [
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO `rest_devices_phones` (`mac`,`vendor`, `model`) VALUES (?,?,?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO `rest_devices_phones` (`mac`,`vendor`, `model`) VALUES (?,?,?)",
+                [
+                    "00:15:65:0A:0B:0C",
+                    "Yealink/Dreamwave",
+                    "yealink-T46"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `rest_devices_phones` SET user_id = ( SELECT userman_users.id FROM userman_users WHERE userman_users.default_extension = ? ), extension = ?, secret= ?, web_user = ?, web_password = ?, type = \"physical\" WHERE mac = ?"
+            ],
+            [
+                "prepare",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "execute",
+                "UPDATE `rest_devices_phones` SET user_id = ( SELECT userman_users.id FROM userman_users WHERE userman_users.default_extension = ? ), extension = ?, secret= ?, web_user = ?, web_password = ?, type = \"physical\" WHERE mac = ?",
+                [
+                    "201",
+                    "201",
+                    "sip-secret-value",
+                    "admin",
+                    "Web-Secret-1",
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "allow",
+                    "g722,ulaw,alaw,h264,vp8"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "rewrite_contact",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "media_encryption",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "outbound_proxy",
+                    "sip:192.0.2.10:5060;lr"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "force_rport",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "rtp_symmetric",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "transport",
+                    "0.0.0.0-udp"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "phone deleted by mac": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `mac` = ? LIMIT 1"
+            ],
+            [
+                "execute",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `mac` = ? LIMIT 1",
+                [
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM `rest_devices_phones` WHERE `mac` = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM `rest_devices_phones` WHERE `mac` = ?",
+                [
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "delUser",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "delDevice",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_get",
+                [
+                    "AMPUSER",
+                    "201/device"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE rest_devices_phones SET user_id = NULL, extension = NULL, secret = NULL WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "UPDATE rest_devices_phones SET user_id = NULL, extension = NULL, secret = NULL WHERE extension = ?",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM `rest_devices_phones` WHERE user_id IS NULL AND mac IS NULL"
+            ],
+            [
+                "execute",
+                "DELETE FROM `rest_devices_phones` WHERE user_id IS NULL AND mac IS NULL",
+                []
+            ],
+            [
+                "prepare",
+                "DELETE FROM `pin` WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM `pin` WHERE extension = ?",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "unassigned phone deleted by mac": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `mac` = ? LIMIT 1"
+            ],
+            [
+                "execute",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `mac` = ? LIMIT 1",
+                [
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM `rest_devices_phones` WHERE `mac` = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM `rest_devices_phones` WHERE `mac` = ?",
+                [
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "unknown phone deleted by mac": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `mac` = ? LIMIT 1"
+            ],
+            [
+                "execute",
+                "SELECT `extension` FROM `rest_devices_phones` WHERE `mac` = ? LIMIT 1",
+                [
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM `rest_devices_phones` WHERE `mac` = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM `rest_devices_phones` WHERE `mac` = ?",
+                [
+                    "00:15:65:0A:0B:0C"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "phone extension deleted": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "delUser",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "delDevice",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_get",
+                [
+                    "AMPUSER",
+                    "201/device"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "201/device",
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE rest_devices_phones SET user_id = NULL, extension = NULL, secret = NULL WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "UPDATE rest_devices_phones SET user_id = NULL, extension = NULL, secret = NULL WHERE extension = ?",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM `rest_devices_phones` WHERE user_id IS NULL AND mac IS NULL"
+            ],
+            [
+                "execute",
+                "DELETE FROM `rest_devices_phones` WHERE user_id IS NULL AND mac IS NULL",
+                []
+            ],
+            [
+                "prepare",
+                "DELETE FROM `pin` WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM `pin` WHERE extension = ?",
+                [
+                    "91201"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "main extension phone deleted": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "media_encryption",
+                    "no"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "transport",
+                    ""
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "qualifyfreq",
+                    "60"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "rewrite_contact",
+                    "yes"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?"
+            ],
+            [
+                "execute",
+                "REPLACE INTO `sip` SET `id` = ?, `keyword` = ?, data = ?",
+                [
+                    "201",
+                    "maximum_expiration",
+                    "7200"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE rest_devices_phones SET user_id = NULL, extension = NULL, secret = NULL WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "UPDATE rest_devices_phones SET user_id = NULL, extension = NULL, secret = NULL WHERE extension = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM `rest_devices_phones` WHERE user_id IS NULL AND mac IS NULL"
+            ],
+            [
+                "execute",
+                "DELETE FROM `rest_devices_phones` WHERE user_id IS NULL AND mac IS NULL",
+                []
+            ],
+            [
+                "prepare",
+                "DELETE FROM `pin` WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM `pin` WHERE extension = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "phone web password changed": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "UPDATE rest_devices_phones SET web_user = \"admin\", web_password = ? WHERE type = \"physical\" AND mac IS NOT NULL"
+            ],
+            [
+                "execute",
+                "UPDATE rest_devices_phones SET web_user = \"admin\", web_password = ? WHERE type = \"physical\" AND mac IS NOT NULL",
+                [
+                    "New-Web-Secret-2"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "phone model changed": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "UPDATE `rest_devices_phones` SET `model` = ? WHERE `mac` = ?"
+            ],
+            [
+                "execute",
+                "UPDATE `rest_devices_phones` SET `model` = ? WHERE `mac` = ?",
+                [
+                    "yealink-T48",
+                    "00:15:65:0A:0B:0C"
+                ]
+            ]
+        ]
+    },
+    "phone model cleared": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "UPDATE `rest_devices_phones` SET `model` = ? WHERE `mac` = ?"
+            ],
+            [
+                "execute",
+                "UPDATE `rest_devices_phones` SET `model` = ? WHERE `mac` = ?",
+                [
+                    null,
+                    "00:15:65:0A:0B:0C"
+                ]
+            ]
+        ]
+    },
+    "phone model of an invalid mac": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"Invalid MAC address\"}",
+        "effects": []
+    },
+    "phone reconfigured": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "astman",
+                "send_request",
+                [
+                    "Command",
+                    {
+                        "Command": "pjsip send notify generic-reload endpoint 201"
+                    }
+                ]
+            ]
+        ]
+    },
+    "phone reconfiguration without extension": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"error\":\"Extension is required\"}",
+        "effects": []
+    },
+    "phone reconfiguration refused by asterisk": {
+        "status": 500,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "astman",
+                "send_request",
+                [
+                    "Command",
+                    {
+                        "Command": "pjsip send notify generic-reload endpoint 299"
+                    }
+                ]
+            ]
+        ]
+    },
+    "phone reconfiguration failed": {
+        "status": 500,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "astman",
+                "send_request",
+                [
+                    "Command",
+                    {
+                        "Command": "pjsip send notify generic-reload endpoint 201"
+                    }
+                ]
+            ]
+        ]
+    },
+    "phone reconfiguration notify failed": {
+        "status": 500,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "astman",
+                "send_request",
+                [
+                    "Command",
+                    {
+                        "Command": "pjsip send notify generic-reload endpoint 201"
+                    }
+                ]
+            ]
+        ]
+    },
+    "phone reconfiguration without manager answer": {
+        "status": 500,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "astman",
+                "send_request",
+                [
+                    "Command",
+                    {
+                        "Command": "pjsip send notify generic-reload endpoint 201"
+                    }
+                ]
+            ]
+        ]
+    },
+    "phone encryption enabled": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "UPDATE rest_devices_phones SET srtp = ? WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "UPDATE rest_devices_phones SET srtp = ? WHERE extension = ?",
+                [
+                    1,
+                    "201"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "phone encryption disabled": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "UPDATE rest_devices_phones SET srtp = ? WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "UPDATE rest_devices_phones SET srtp = ? WHERE extension = ?",
+                [
+                    0,
+                    "91201"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "phone encryption with another value": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "UPDATE rest_devices_phones SET srtp = ? WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "UPDATE rest_devices_phones SET srtp = ? WHERE extension = ?",
+                [
+                    0,
+                    "201"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    }
+}

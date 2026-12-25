@@ -1,0 +1,83 @@
+#!/bin/bash
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# The freepbx container reads NETHVOICE_ADMIN_USER only when it starts (the
+# entrypoint enables /pbx). Asterisk runs in the same container, so restart
+# it only when there are no active calls: restart-services-when-convenient
+# polls every second and gives up waiting after 3 hours. A stopped FreePBX
+# receives the value at its next start. The previous administrator was
+# already revoked by 20set_admin_user.
+
+set -e
+exec 1>&2
+
+envfile="${AGENT_STATE_DIR:-.}/environment"
+
+# The configured administrator now: another set-admin-user or configure-module
+# may have changed it while this step waited
+configured() {
+    if [[ -f "$envfile" ]]; then
+        sed -n 's/^NETHVOICE_ADMIN_USER=//p' "$envfile" | tail -n 1
+    else
+        printf '%s\n' "${NETHVOICE_ADMIN_USER:-}"
+    fi
+}
+
+# The administrator of the running container; fails when it cannot be read
+running() {
+    podman exec freepbx sh -c 'printf %s "${NETHVOICE_ADMIN_USER:-}"' 2>/dev/null
+}
+
+applied() {
+    local value
+    value=$(running) || return 1
+    [[ "$value" == "$(configured)" ]]
+}
+
+# active, activating, reloading: the container runs (or is starting) with the
+# environment of its start, maybe the old one. inactive, failed, deactivating:
+# the next start reads the new value.
+unit_state() {
+    systemctl --user is-active freepbx.service 2>/dev/null || true
+}
+
+# One restart at a time: two set-admin-user actions, or one waiting while a
+# configure-module restarts FreePBX, would restart it twice, the second time
+# in the middle of its start
+exec 9>>"${AGENT_STATE_DIR:-.}/set-admin-user.lock"
+flock 9
+
+# A start in progress: wait until it is done. Succeeds when FreePBX runs.
+wait_started() {
+    local attempt
+    for ((attempt = 0; attempt < 660; attempt++)); do # TimeoutStartSec=600
+        state=$(unit_state)
+        [[ "$state" == activating || "$state" == reloading ]] || break
+        sleep 1
+    done
+    if [[ "$state" != active ]]; then
+        echo "FreePBX is not running ($state): the administrator is applied at its next start"
+        return 1
+    fi
+}
+
+wait_started || exit 0
+if applied; then
+    exit 0
+fi
+
+echo "Restarting FreePBX to apply the NethVoice administrator, as soon as there are no active calls"
+restart-services-when-convenient --wait-calls freepbx.service
+
+# Check again after the wait: FreePBX may have been restarted or stopped
+# meanwhile, and the administrator may be changed again
+wait_started || exit 0
+if applied; then
+    echo "FreePBX already runs with the configured administrator"
+    exit 0
+fi
+systemctl --user try-restart freepbx.service

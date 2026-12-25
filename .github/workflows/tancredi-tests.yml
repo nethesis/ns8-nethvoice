@@ -55,8 +55,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install required packages
         run: |
-          sudo apt-get update
-          sudo apt-get install -y apache2 libapache2-mod-xsendfile bats libapache2-mod-php
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 install -y apache2 libapache2-mod-xsendfile bats libapache2-mod-php
 
       - name: Install Tancredi
         run: |

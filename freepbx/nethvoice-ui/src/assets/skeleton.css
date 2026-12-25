@@ -1,0 +1,33 @@
+/*
+  Copyright (C) 2026 Nethesis S.r.l.
+  SPDX-License-Identifier: GPL-3.0-or-later
+*/
+
+/*
+  Critical CSS of the page skeleton in index.html, which paints before the stylesheet of the app
+  arrives. The skeleton plugin of vite.config.ts compiles this file for the classes of index.html
+  alone and inlines the result in its head: the utilities, the theme values they use and the
+  modes are those of the app, without the preflight.
+
+  The layers are declared in the order of the stylesheet of the app (Tailwind puts properties
+  first, then main.css imports fontawesome before Tailwind), so that the two stylesheets together
+  keep the cascade of the app.
+*/
+@layer properties, fontawesome, theme, base, components, utilities;
+
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import './modes.css';
+
+/* the rules of the preflight that the skeleton needs */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+  }
+}

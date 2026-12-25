@@ -1,0 +1,10 @@
+[Unit]
+Description=Housekeeping of the NethVoice administrator sessions every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=5s
+Unit=nethvoice-admins-sync.service
+
+[Install]
+WantedBy=timers.target

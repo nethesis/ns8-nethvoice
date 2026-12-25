@@ -1,7 +1,7 @@
 // Copyright (C) 2024 Nethesis S.r.l.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { ComponentPropsWithRef, forwardRef, useState, useEffect } from 'react'
+import { ComponentPropsWithRef, forwardRef, useState, useEffect, useMemo, useRef } from 'react'
 import { InlineNotification } from '../common'
 import { DrawerHeader } from '../common/DrawerHeader'
 import { Divider } from '../common/Divider'
@@ -9,7 +9,7 @@ import { DrawerFooter } from '../common/DrawerFooter'
 import { useTranslation } from 'react-i18next'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faXmark, faFileArrowUp, faSpinner } from '@fortawesome/free-solid-svg-icons'
-import { closeSideDrawer, formatFileSize } from '../../lib/utils'
+import { closeSideDrawer, formatFileSize, openToast } from '../../lib/utils'
 import { Button } from '../common'
 import { reloadAnnouncement, recordingAnnouncement } from '../../lib/lines'
 import { RootState } from '../../store'
@@ -17,8 +17,10 @@ import { useSelector } from 'react-redux'
 import {
   uploadVoicemailGreetingMessage,
   uploadVoicemailGreetingMessageFromFile,
-  deleteVoicemailGreetingMessage,
 } from '../../services/voicemail'
+import { TextToSpeechGenerator, TextToSpeechGeneratorHandle } from '../tts/TextToSpeechGenerator'
+import { AudioPreview } from '../common/AudioPreview'
+import { useTextToSpeech } from '../../hooks/useTextToSpeech'
 
 export interface EditVoicemailContentProps extends ComponentPropsWithRef<'div'> {
   config: any
@@ -28,7 +30,13 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
   ({ config }) => {
     const { t } = useTranslation()
 
-    const [selectedType, setSelectedType] = useState('greet')
+    // Types with a custom message: the new message replaces it
+    const customTypes: string[] = config.customTypes || []
+    const [selectedType, setSelectedType] = useState(
+      () => ['greet', 'busy', 'unavail'].find((type) => !customTypes.includes(type)) || 'greet',
+    )
+    const ttsRef = useRef<TextToSpeechGeneratorHandle>(null)
+    const [isSaving, setIsSaving] = useState(false)
     const [errorUpload, setErrorUpload] = useState(false)
     const [errorFormatMessage, setErrorFormatMessage] = useState('')
     const [selectedFile, setSelectedFile] = useState<any>(null)
@@ -38,6 +46,22 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
     const [tempFileName, setTempFileName] = useState<string | null>(null)
 
     const user = useSelector((state: RootState) => state.user)
+    const tts = useTextToSpeech(!!config?.isTts)
+
+    // Audio generated from text: the upload expects the base64 content only
+    function handleGeneratedAudio(file: File | null) {
+      setSelectedFile(file)
+      setSelectedFileBase64(null)
+      setUploadAudioMessageError('')
+      if (file) {
+        const reader = new FileReader()
+        reader.readAsDataURL(file)
+        reader.onloadend = () => {
+          const result = reader.result as string
+          setSelectedFileBase64(result.split(',')[1])
+        }
+      }
+    }
 
     // Load recorded file if available when component mounts
     useEffect(() => {
@@ -73,10 +97,25 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
     }
 
     const dateRuleInformations = [
-      { id: 'greet', value: t('Settings.Greeating status') },
-      { id: 'busy', value: t('Settings.Busy status') },
-      { id: 'unavail', value: t('Settings.Unavailable status') },
+      { id: 'greet', value: t('Settings.Greeting message') },
+      { id: 'busy', value: t('Settings.Busy message') },
+      { id: 'unavail', value: t('Settings.Unavailable message') },
     ]
+    const selectedTypeLabel =
+      dateRuleInformations.find((type) => type.id === selectedType)?.value || ''
+
+    // Preview of the uploaded file
+    const selectedFileUrl = useMemo(
+      () => (selectedFile && !config.isTts ? URL.createObjectURL(selectedFile) : ''),
+      [selectedFile, config.isTts],
+    )
+    useEffect(() => {
+      return () => {
+        if (selectedFileUrl) {
+          URL.revokeObjectURL(selectedFileUrl)
+        }
+      }
+    }, [selectedFileUrl])
 
     // Function to validate if audio file is playable
     const validateAudioPlayability = (file: File): Promise<boolean> => {
@@ -213,31 +252,43 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
     }
 
     async function saveCreatePhoneSettings() {
+      if (config.isTts && !ttsRef.current?.validate()) {
+        return
+      }
+      if (!tempFileName && !selectedFileBase64) {
+        setUploadAudioMessageError(t('Settings.No file selected') || '')
+        return
+      }
+      const isReplaced = customTypes.includes(selectedType)
+      setIsSaving(true)
       try {
-        // First try to delete any existing greeting message
-        try {
-          await deleteVoicemailGreetingMessage(selectedType)
-          // If deletion succeeds, we can proceed with the upload
-        } catch (error) {
-          // If deletion fails (e.g., no existing message), we still proceed with the upload
-          console.log('Deletion failed, but continuing with upload:', error)
-        }
-
+        // The server replaces the existing message of the type, so it is
+        // kept when the upload fails
         // Use the new endpoint if we have a tempFileName (recorded file)
         if (tempFileName) {
           await uploadVoicemailGreetingMessageFromFile(selectedType, tempFileName)
         } else if (selectedFileBase64) {
           // Fallback to base64 upload for manually uploaded files
           await uploadVoicemailGreetingMessage(selectedType, selectedFileBase64)
-        } else {
-          // No file selected
-          setUploadAudioMessageError(t('Settings.No file selected') || '')
-          return
         }
       } catch (error) {
         setUploadAudioMessageError(t('Settings.Cannot upload message') || '')
         return
+      } finally {
+        setIsSaving(false)
       }
+      openToast(
+        'success',
+        t(
+          isReplaced
+            ? 'Settings.Custom message has been replaced'
+            : 'Settings.Custom message has been created',
+          {
+            type: selectedTypeLabel.toLowerCase(),
+          },
+        ),
+        t(isReplaced ? 'Settings.Message replaced' : 'Settings.Message created'),
+      )
 
       reloadAnnouncement()
       // Call the onClose callback in addition to closing the drawer
@@ -265,15 +316,87 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
     return (
       <>
         <DrawerHeader
-          title={config.isEdit ? t('Settings.Announcement details') : t('Settings.Upload message')}
+          title={
+            config.isTts
+              ? t('TextToSpeech.Generate message from text')
+              : config.isRecorded
+              ? t('Settings.Save message')
+              : t('Settings.Upload message')
+          }
           onClose={handleClose}
         />
         <div className='px-5'>
           <Divider />
 
-          {/* Announcement name */}
+          {/* Message type: the new message replaces the custom one of the same type */}
+          <div className='mt-2 mb-8 flex flex-col gap-6'>
+            {customTypes.includes(selectedType) && (
+              <InlineNotification
+                type='warning'
+                title={t('Settings.Custom type already exists', {
+                  type: selectedTypeLabel.toLowerCase(),
+                })}
+              >
+                <p>{t('Settings.This message will replace it')}</p>
+              </InlineNotification>
+            )}
+            <fieldset>
+              <legend className='text-sm font-medium leading-6 text-gray-700 dark:text-gray-200'>
+                {t('Settings.Message type')}
+              </legend>
+              <div className='mt-2 space-y-4'>
+                {dateRuleInformations.map((dateRuleInformation) => (
+                  <div key={dateRuleInformation.id} className='flex items-center'>
+                    <input
+                      id={dateRuleInformation.id}
+                      name='date-select'
+                      type='radio'
+                      checked={selectedType === dateRuleInformation.id}
+                      className={`h-4 w-4 border-gray-300 text-primary dark:text-primaryDark focus:ring-primary dark:focus:ring-primaryDark ${
+                        selectedType === dateRuleInformation.id
+                          ? 'dark:bg-primaryLight dark:text-primaryDark dark:border-gray-600'
+                          : 'dark:bg-gray-700 dark:text-white dark:border-gray-600'
+                      }`}
+                      onChange={changeTypeSelected}
+                    />
+                    <label
+                      htmlFor={dateRuleInformation.id}
+                      className='ml-3 block text-sm font-medium leading-6 text-gray-700 dark:text-gray-200'
+                    >
+                      {dateRuleInformation.value}
+                    </label>
+                  </div>
+                ))}
+              </div>
+            </fieldset>
+          </div>
 
-          {!config.isEdit && !config.isRecorded && (
+          {!config.isEdit && config.isTts && (
+            <div className='mt-2'>
+              {uploadAudioMessageError && (
+                <InlineNotification
+                  title={uploadAudioMessageError}
+                  type='error'
+                  className='mb-4'
+                ></InlineNotification>
+              )}
+              <TextToSpeechGenerator
+                ref={ttsRef}
+                kind='message'
+                userName={user?.name}
+                voices={tts.voices}
+                maxTextLength={tts.maxTextLength}
+                disabled={!tts.available}
+                loadError={tts.error}
+                remainingCharacters={tts.remainingCharacters}
+                limitScope={tts.limitScope}
+                onUsageChange={tts.refresh}
+                onGenerated={handleGeneratedAudio}
+              />
+            </div>
+          )}
+
+          {!config.isEdit && !config.isRecorded && !config.isTts && (
             <>
               {/* Message name section */}
               <div className='flex items-center justify-between mt-2'>
@@ -377,59 +500,36 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
                       </div>
                     </div>
                   </div>
+                  {selectedFileUrl && (
+                    <AudioPreview src={selectedFileUrl} label={t('TextToSpeech.Preview') || ''} />
+                  )}
                 </>
               )}
             </>
           )}
-
-          {/* Privacy name section */}
-          <div className='flex items-center justify-between mt-2'>
-            <h4 className='text-base font-medium text-gray-700 dark:text-gray-200'>
-              {t('Settings.Message category')}
-            </h4>
-          </div>
-          {/* Radio button for privacy selection */}
-          <fieldset className='mt-2'>
-            <div className='space-y-4'>
-              {dateRuleInformations.map((dateRuleInformation) => (
-                <div
-                  key={dateRuleInformation.id}
-                  className='flex items-center justify-between mt-1'
-                >
-                  <div className='flex items-center'>
-                    <input
-                      id={dateRuleInformation.id}
-                      name='date-select'
-                      type='radio'
-                      defaultChecked={dateRuleInformation.id === 'greet'}
-                      className={`h-4 w-4 border-gray-300 text-primary dark:text-primaryDark focus:ring-primary dark:focus:ring-primaryDark ${
-                        selectedType === dateRuleInformation.id
-                          ? 'dark:bg-primaryLight dark:text-primaryDark dark:border-gray-600'
-                          : 'dark:bg-gray-700 dark:text-white dark:border-gray-600'
-                      }`}
-                      onChange={changeTypeSelected}
-                    />
-                    <label
-                      htmlFor={dateRuleInformation.id}
-                      className='ml-3 block text-sm font-medium leading-6 text-gray-700 dark:text-gray-200'
-                    >
-                      {dateRuleInformation.value}
-                    </label>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </fieldset>
 
           {/* Divider */}
           <Divider paddingY='pb-10 pt-6' />
 
           <DrawerFooter
             cancelLabel={t('Common.Cancel') || ''}
-            confirmLabel={t('Common.Save')}
+            confirmLabel={
+              config.isTts
+                ? t('Common.Create')
+                : config.isRecorded
+                ? t('Common.Save')
+                : t('Common.Upload')
+            }
             onCancel={handleClose}
             onConfirm={saveCreatePhoneSettings}
-            confirmDisabled={(!selectedFile && !tempFileName) || isValidatingAudio}
+            className='pb-8'
+            confirmDisabled={
+              isSaving ||
+              (config.isTts
+                ? !!selectedFile && !selectedFileBase64
+                : !selectedFile && !tempFileName) ||
+              isValidatingAudio
+            }
           />
         </div>
       </>

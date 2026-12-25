@@ -128,3 +128,24 @@ func mustIssueTestToken(t *testing.T, username, audience string) string {
 	require.NoError(t, err)
 	return tokenString
 }
+
+func TestRevokeIntegrationTokensClearsUsageOfTheAudience(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	configuration.Config.Secret_jwt = "test-secret-jwt"
+	store.UserSessions = map[string]*models.UserSession{
+		"alice": {
+			Username:     "alice",
+			NethCTIToken: "alice:legacy",
+			JWTTokens: []string{
+				mustIssueTestToken(t, "alice", "phone-island"),
+				mustIssueTestToken(t, "alice", "nethlink"),
+			},
+			IntegrationLastUsed: map[string]int64{"phone-island": 1764583200, "nethlink": 1764586800},
+		},
+	}
+
+	require.NoError(t, revokeSessionIntegrationTokens("alice", "phone-island"))
+
+	require.Equal(t, map[string]int64{"nethlink": 1764586800}, store.UserSessions["alice"].IntegrationLastUsed)
+	require.Len(t, store.UserSessions["alice"].JWTTokens, 1)
+}

@@ -70,3 +70,23 @@ test("an unavailable custom image falls back to the Wizard image", async ({ page
   await expect(logo).toHaveAttribute("src", "/freepbx/wizard/images/brandDark.svg");
   await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
 });
+
+test("the light theme shows the Wizard logo for light backgrounds", async ({ page }) => {
+  const lightLogo = customLogo.replace('fill="#171717"', 'fill="#ffffff"').replace('fill="white"', 'fill="#171717"');
+  await page.setViewportSize({ width: 1440, height: 1024 });
+  await page.route("**/freepbx/wizard/branding.json", route => route.fulfill({ json: {
+    BRAND_NAME: "Example Voice",
+    NAVBAR_LOGO_URL: "images/example.svg",
+    LOGO_LIGHT_URL: "images/example-light.svg",
+  } }));
+  await page.route("**/freepbx/wizard/images/example.svg", route => route.fulfill({ contentType: "image/svg+xml", body: customLogo }));
+  await page.route("**/freepbx/wizard/images/example-light.svg", route => route.fulfill({ contentType: "image/svg+xml", body: lightLogo }));
+  await page.goto("./#/agents");
+  const logo = page.getByRole("img", { name: "Example Voice", exact: true }).filter({ visible: true });
+  await expect(logo).toHaveAttribute("src", /\/freepbx\/wizard\/images\/example\.svg$/);
+  await page.getByRole("button", { name: "Open account menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Switch to light theme", exact: true }).click();
+  await expect(logo).toHaveAttribute("src", /\/freepbx\/wizard\/images\/example-light\.svg$/);
+  await expect(logo).not.toHaveClass(/bg-neutral-900/);
+  await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+});

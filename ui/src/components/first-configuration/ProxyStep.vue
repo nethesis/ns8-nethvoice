@@ -378,11 +378,8 @@ export default {
       handler(newVal) {
         this.internalIsProxyInstalled = newVal;
 
-        if (!newVal) {
-          this.$emit("set-next-label", this.$t("welcome.proxy.install_proxy"));
-        } else {
-          this.$emit("set-next-label", this.core.$t("common.next"));
-        }
+        // "Next" also when it installs the proxy
+        this.$emit("set-next-label", this.$t("common.next"));
       },
     },
     "loading.installProxy": {
@@ -415,7 +412,7 @@ export default {
       } else if (!this.isProxyConfigured) {
         this.configureModule();
       } else {
-        // go to nethvoice step
+        // go to the NethVoice application step
         this.$emit("set-step", NETHVOICE_STEP);
       }
     },
@@ -704,7 +701,7 @@ export default {
         `${taskContext.action}-progress-${taskContext.extra.eventId}`
       );
 
-      // go to nethvoice step
+      // go to the NethVoice application step
       this.$emit("set-step", NETHVOICE_STEP);
     },
     async installProxy() {
@@ -786,7 +783,7 @@ export default {
 
       this.$emit("set-proxy-module-id", taskResult.output.module_id);
       this.$emit("set-proxy-installed", true);
-      this.$emit("set-next-label", this.core.$t("common.next"));
+      this.$emit("set-next-label", this.$t("common.next"));
       this.loading.installProxy = false;
     },
     installProxyProgress(progress) {

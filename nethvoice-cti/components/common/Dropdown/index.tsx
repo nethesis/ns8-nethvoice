@@ -13,6 +13,7 @@ export interface DropdownProps extends ComponentProps<'div'> {
   divider?: boolean
   position?:
     | 'left'
+    | 'leftAuto'
     | 'right'
     | 'topLeft'
     | 'top'
@@ -26,6 +27,8 @@ export interface DropdownProps extends ComponentProps<'div'> {
   anchor?: ComponentProps<typeof MenuItems>['anchor']
   // style of the menu (e.g. --anchor-max-height to limit an anchored menu)
   itemsStyle?: CSSProperties
+  // the menu does not open
+  disabled?: boolean
 }
 
 const DropdownComponent: FC<DropdownProps> = ({
@@ -37,12 +40,13 @@ const DropdownComponent: FC<DropdownProps> = ({
   className,
   anchor,
   itemsStyle,
+  disabled,
 }) => {
   const { dropdown: theme } = useTheme().theme
 
   return (
     <Menu as='div' className={classNames(theme.base, className)}>
-      <MenuButton as='div' className={classNames(size && theme.size[size])}>
+      <MenuButton as='div' disabled={disabled} className={classNames(size && theme.size[size])}>
         {children}
       </MenuButton>
       <MenuItems
@@ -52,7 +56,7 @@ const DropdownComponent: FC<DropdownProps> = ({
           theme.items.base,
           divider && theme.items.divider,
           anchor
-            ? 'w-60 z-50 [--anchor-gap:0.5rem]'
+            ? 'w-60 z-50 [--anchor-gap:calc(0.5rem*var(--density))]'
             : position
             ? theme.items.position[position]
             : theme.items.position.right,

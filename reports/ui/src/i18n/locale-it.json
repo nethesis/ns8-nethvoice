@@ -160,14 +160,26 @@
       "recall": "Richiamata"
     },
     "login": {
-      "invalid_credentials": "Credenziali non valide",
-      "invalid_user_pass_try": "Nome utente o password errati",
-      "session_expired": "La tua sessione è scaduta",
-      "login_again": "Per favore, accedere nuovamente",
-      "user": "Utente",
+      "product_label": "Report",
+      "brand_logo": "Logo {brand}",
+      "username": "Nome utente",
       "password": "Password",
-      "enterprise_version_title": "Funzionalità non attiva",
-      "enterprise_version_message": "Report disponibili solo sulla versione Enterprise"
+      "show_password": "Mostra password",
+      "hide_password": "Nascondi password",
+      "remember_username": "Ricorda nome utente",
+      "sign_in": "Accedi",
+      "invalid_credentials": "Impossibile accedere",
+      "invalid_credentials_description": "Nome utente o password non corretti.",
+      "network": "Impossibile accedere",
+      "network_description": "Controlla la connessione al server e riprova.",
+      "generic": "Impossibile accedere",
+      "generic_description": "Il server non ha risposto come previsto. Riprova tra poco.",
+      "too_many_attempts": "Troppi tentativi non riusciti",
+      "too_many_attempts_description": "Attendi qualche minuto e riprova.",
+      "session_expired": "Sessione scaduta",
+      "session_expired_description": "Accedi di nuovo per continuare.",
+      "enterprise_version": "Impossibile accedere",
+      "enterprise_version_description": "I report sono disponibili solo con NethVoice Enterprise."
     },
     "caption": {
       "recallTime": "Tempo di Richiamata",

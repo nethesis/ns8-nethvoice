@@ -1,0 +1,16 @@
+--- a/admin/libraries/BMO/Ajax.class.php
++++ b/admin/libraries/BMO/Ajax.class.php
+@@ -103,8 +103,12 @@
+ 		}
+ 
+ 		// If the request has come from this machine then no need to authenticate.
++		// NethVoice: Traefik proxies every request from outside over loopback, adding X-Real-Ip and
++		// X-Forwarded-For (a client can add these headers, never remove them): a request that carries
++		// either one is not from this machine and must authenticate.
+ 		$request_from_ip = $_SERVER['REMOTE_ADDR'];
+-		if (($request_from_ip == '127.0.0.1') || ($request_from_ip == '::1')) {
++		if ((($request_from_ip == '127.0.0.1') || ($request_from_ip == '::1'))
++			&& !isset($_SERVER['HTTP_X_REAL_IP']) && !isset($_SERVER['HTTP_X_FORWARDED_FOR']) && !isset($_SERVER['HTTP_FORWARDED'])) {
+ 			$this->settings['authenticate'] = false;
+ 		}
+ 

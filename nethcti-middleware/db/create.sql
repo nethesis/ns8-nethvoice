@@ -63,3 +63,21 @@ CREATE TABLE IF NOT EXISTS user_nethlink (
 	os_release varchar(128) DEFAULT NULL,
 	arch varchar(32) DEFAULT NULL
 ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb3;
+-- Monthly limits of the paid AI services (feature = 'text_to_speech'),
+-- set by the administrator. NULL means no limit.
+CREATE TABLE IF NOT EXISTS ai_limits (
+	feature varchar(32) NOT NULL PRIMARY KEY,
+	monthly_limit int unsigned DEFAULT NULL,
+	user_monthly_limit int unsigned DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Monthly usage of the paid AI services, per user and for the whole PBX
+-- (username ''). The amount is in the unit of the service (characters for
+-- text to speech).
+CREATE TABLE IF NOT EXISTS ai_usage (
+	feature varchar(32) NOT NULL,
+	month char(7) NOT NULL,
+	username varchar(255) NOT NULL,
+	amount bigint unsigned NOT NULL DEFAULT 0,
+	PRIMARY KEY (feature, month, username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
