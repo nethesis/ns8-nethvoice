@@ -1,4 +1,14 @@
 /**
+ * Source of the pause and login version numbers of the members: unique
+ * among all the members, also the ones created again (e.g. on login).
+ *
+ * @property statusVersionSeq
+ * @type {number}
+ * @private
+ */
+var statusVersionSeq = 0;
+
+/**
  * Abstraction of a queue member.
  *
  * **It can throw exception.**
@@ -73,6 +83,26 @@ exports.QueueMember = function(memberNum, queueId, pausedValue, loggedInValue) {
    * @private
    */
   var loggedIn = loggedInValue;
+
+  /**
+   * Changes when a pause starts or ends (or the member is created): the
+   * same value means the same pause, or the same time out of pause.
+   *
+   * @property pauseVersion
+   * @type {number}
+   * @private
+   */
+  var pauseVersion = ++statusVersionSeq;
+
+  /**
+   * Changes when the member logs in or out (or is created): the same value
+   * means the same login, or the same time logged out.
+   *
+   * @property loginVersion
+   * @type {number}
+   * @private
+   */
+  var loginVersion = ++statusVersionSeq;
 
   /**
    * The number of the taken calls.
@@ -165,7 +195,30 @@ exports.QueueMember = function(memberNum, queueId, pausedValue, loggedInValue) {
       throw new Error('wrong parameter');
     }
 
+    if (value !== loggedIn) {
+      loginVersion = ++statusVersionSeq;
+    }
     loggedIn = value;
+  }
+
+  /**
+   * Returns the version of the logged in status, see _loginVersion_.
+   *
+   * @method getLoginVersion
+   * @return {number} The version of the logged in status
+   */
+  function getLoginVersion() {
+    return loginVersion;
+  }
+
+  /**
+   * Returns the version of the paused status, see _pauseVersion_.
+   *
+   * @method getPauseVersion
+   * @return {number} The version of the paused status
+   */
+  function getPauseVersion() {
+    return pauseVersion;
   }
 
   /**
@@ -274,6 +327,10 @@ exports.QueueMember = function(memberNum, queueId, pausedValue, loggedInValue) {
       throw new Error('wrong parameters: ' + JSON.stringify(arguments));
     }
 
+    // a pause with another reason is another pause too
+    if (value !== paused || value === true) {
+      pauseVersion = ++statusVersionSeq;
+    }
     paused = value;
 
     if (paused) {
@@ -429,6 +486,8 @@ exports.QueueMember = function(memberNum, queueId, pausedValue, loggedInValue) {
     getMember: getMember,
     isLoggedIn: isLoggedIn,
     setLoggedIn: setLoggedIn,
+    getLoginVersion: getLoginVersion,
+    getPauseVersion: getPauseVersion,
     getPauseReason: getPauseReason,
     setCallsTakenCount: setCallsTakenCount,
     getCallsTakenCount: getCallsTakenCount,

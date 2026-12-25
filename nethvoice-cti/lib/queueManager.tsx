@@ -86,11 +86,7 @@ export const processQueueManager = (
   store.dispatch.queueManagerQueues.setLoading(false)
 }
 
-export const retrieveQueueManager = async (
-  username: string,
-  mainextension: string,
-  operators: any,
-) => {
+export const retrieveQueueManager = async (username: string, mainextension: string) => {
   store.dispatch.queueManagerQueues.setLoading(true)
   store.dispatch.queueManagerQueues.setLoaded(false)
   store.dispatch.queueManagerQueues.setErrorMessage('')
@@ -116,7 +112,13 @@ export const retrieveQueueManager = async (
   const expandedQueues = loadPreference('expandedQueues', username) || []
   store.dispatch.queueManagerQueues.setExpandedQueues(expandedQueues)
 
-  processQueueManager(queueManagerData, username, mainextension, operators)
+  // the operators as they are now: their calls can have changed during the request
+  processQueueManager(
+    queueManagerData,
+    username,
+    mainextension,
+    store.getState().operators.operators,
+  )
 }
 
 export const retrieveOnlyNotManaged = async (selectedQueues: string[]) => {

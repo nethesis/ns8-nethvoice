@@ -5,7 +5,7 @@
  * Contains the request to the APIs of the user
  */
 
-import axios from 'axios'
+import axios, { AxiosResponse } from 'axios'
 
 /**
  * The path to the user endpoints
@@ -33,6 +33,29 @@ export const getUserInfo = async () => {
     return res
   } catch (error) {
     console.error(error)
+  }
+}
+
+// a request with no answer must not block the next attempts
+const USER_INFO_TIMEOUT_MS = 30 * 1000
+
+/**
+ * Like getUserInfo, but on failure it tells why: the HTTP status of the
+ * error response, or no status when the server did not answer (network
+ * error, timeout, aborted request)
+ */
+export const getUserInfoResult = async (): Promise<
+  { ok: true; data: AxiosResponse } | { ok: false; status?: number }
+> => {
+  try {
+    const res = await axios.get(`${PATH}/me`, { timeout: USER_INFO_TIMEOUT_MS })
+    if (res?.data) {
+      return { ok: true, data: res }
+    }
+    return { ok: false, status: res?.status }
+  } catch (error) {
+    console.error(error)
+    return { ok: false, status: axios.isAxiosError(error) ? error.response?.status : undefined }
   }
 }
 

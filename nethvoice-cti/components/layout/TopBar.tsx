@@ -8,11 +8,11 @@
  */
 
 import React from 'react'
-import { FC, useEffect, useState, createRef, RefObject } from 'react'
+import { FC, useEffect, useMemo, useState, createRef, RefObject } from 'react'
 import { Avatar, Dropdown, Modal, TextInput, Button, Badge } from '../common'
 import { doLogout } from '../../services/login'
 import { store } from '../../store'
-import { useSelector, useDispatch } from 'react-redux'
+import { useSelector, useDispatch, shallowEqual } from 'react-redux'
 import { RootState, Dispatch } from '../../store'
 import { changeStatusPresence, forwardStatus } from '../../lib/topBar'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
@@ -23,7 +23,7 @@ import {
   faMobile,
   faVoicemail,
 } from '@fortawesome/free-solid-svg-icons'
-import { getUserInfo } from '../../services/user'
+import { getUserInfoWithNewestPresence } from '../../lib/realtimeUpdates'
 import { loadNotificationsFromStorage } from '../../lib/notifications'
 import { GlobalSearch } from './GlobalSearch'
 import { useTranslation } from 'react-i18next'
@@ -46,9 +46,25 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
   const [firstNotificationsRender, setFirstNotificationsRender]: any = useState(true)
   const authStore = useSelector((state: RootState) => state.authentication)
   const notificationsStore = useSelector((state: RootState) => state.notifications)
-  const operators = useSelector((state: RootState) => state.operators.operators)
   const profile = useSelector((state: RootState) => state.user)
-  const operatorsStore: any = useSelector((state: RootState) => state.operators)
+  // Only the data of the current user: the operators slice changes on every realtime event
+  const userAvatarBase64 = useSelector(
+    (state: RootState) => state.operators.operators[state.user.username]?.avatarBase64,
+  )
+  const mainExtensionCf = useSelector(
+    (state: RootState) => (state.operators.extensions as any)[state.user.mainextension]?.cf,
+  )
+  const userExtensions = useSelector((state: RootState) => {
+    const extensions: Record<string, any> = {}
+    state.user.endpoints?.extension?.forEach((ext: any) => {
+      if (ext?.id) {
+        extensions[ext.id] = (state.operators.extensions as any)[ext.id]
+      }
+    })
+    return extensions
+  }, shallowEqual)
+  // the device menu reads the status of the user extensions
+  const operatorsStore: any = useMemo(() => ({ extensions: userExtensions }), [userExtensions])
 
   const [mainDeviceType, setMainDeviceType] = useState('')
   const [noMobileListDevice, setNoMobileListDevice]: any = useState([])
@@ -135,7 +151,7 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
     } else {
       try {
         await changeStatusPresence(presence)
-        const userInfo = await getUserInfo()
+        const userInfo = await getUserInfoWithNewestPresence()
 
         if (userInfo && userInfo.data) {
           dispatch.user.update({
@@ -167,7 +183,7 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
     try {
       await forwardStatus(presence, number)
       store.dispatch.operators.updateUserCallForwardStatus(profile?.mainextension, number)
-      const userInfo = await getUserInfo()
+      const userInfo = await getUserInfoWithNewestPresence()
 
       if (userInfo && userInfo.data) {
         dispatch.user.update({
@@ -291,9 +307,9 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
                 {profile?.endpoints?.cellphone[0]?.id &&
                   mainPresence === 'cellphone' &&
                   `${': ' + profile?.endpoints?.cellphone[0]?.id}`}
-                {operatorsStore?.extensions[profile?.mainextension]?.cf !== '' &&
+                {mainExtensionCf !== '' &&
                   mainPresence === 'callforward' &&
-                  `${': ' + operatorsStore?.extensions[profile?.mainextension]?.cf}`}
+                  `${': ' + mainExtensionCf}`}
               </Badge>
             )}
 
@@ -304,7 +320,7 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
                 size='small'
                 rounded='full'
                 placeholderType='person'
-                src={operators[profile?.username]?.avatarBase64}
+                src={userAvatarBase64}
                 // the user store gets every presence update, the operators one may miss those before it loads
                 status={mainPresence}
               />

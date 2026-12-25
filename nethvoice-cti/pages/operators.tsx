@@ -17,7 +17,7 @@ import {
   UNAVAILABLE_STATUSES,
 } from '../lib/operators'
 import { isEmpty, debounce } from 'lodash'
-import { useSelector } from 'react-redux'
+import { shallowEqual, useSelector } from 'react-redux'
 import { RootState } from '../store'
 import { Filter } from '../components/operators'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
@@ -61,7 +61,16 @@ const Operators: NextPage = () => {
   const [filteredOperators, setFilteredOperators] = useState<any>([])
   // incremented by the "Reset filters" button of the empty state
   const [resetFiltersTrigger, setResetFiltersTrigger] = useState(0)
-  const operatorsStore = useSelector((state: RootState) => state?.operators)
+  // only the fields used here: extension updates must not render the page
+  const operatorsStore = useSelector(
+    (state: RootState) => ({
+      operators: state?.operators?.operators,
+      groups: state?.operators?.groups,
+      isOperatorsLoaded: state?.operators?.isOperatorsLoaded,
+      errorMessage: state?.operators?.errorMessage,
+    }),
+    shallowEqual,
+  )
   const [isApplyingFilters, setApplyingFilters] = useState(false)
   const infiniteScrollOperatorsPageSize = getInfiniteScrollOperatorsPageSize()
   const [infiniteScrollOperators, setInfiniteScrollOperators] = useState<
