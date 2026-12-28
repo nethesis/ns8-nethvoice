@@ -16,4 +16,8 @@ INSERT INTO `rest_pjsip_trunks_specialopts` (`provider_id`,`keyword`,`data`) VAL
 (37,"from_user",""),
 (38,"from_user",""),
 (39,"secret",""),
-(39,"username","");
+(39,"username",""),
+(41,"username","$PHONE"),
+(41,"auth_username","$USERNAME"),
+(41,"contact_user","$PHONE"),
+(41,"from_user","");
