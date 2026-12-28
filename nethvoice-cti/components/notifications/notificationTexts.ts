@@ -30,8 +30,10 @@ export const ACTION_LABELS: Record<NotificationButton, string> = {
 
 export const isKnownType = (type: string): type is NotificationType => type in TYPE_LABELS
 
-export const getNotificationTitle = ({ type }: NotificationItem, t: TFunction): string =>
-  t(isKnownType(type) ? TYPE_LABELS[type] : 'Notifications.Notification')
+export const getNotificationTitle = (
+  { type }: Pick<NotificationItem, 'type'>,
+  t: TFunction,
+): string => t(isKnownType(type) ? TYPE_LABELS[type] : 'Notifications.Notification')
 
 export const getContact = (data: NotificationData, t: TFunction): string =>
   callerName(data) || callerNumber(data) || t('Notifications.Unknown number')

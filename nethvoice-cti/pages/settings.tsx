@@ -39,10 +39,7 @@ import { isEmpty } from 'lodash'
 import { getPasswordInfo } from '../services/password'
 import { PasswordInfo } from '../services/types/password'
 import { isSsoAuthentication } from '../lib/password'
-import {
-  Notifications,
-  getAvailableNotificationSettings,
-} from '../components/settings/Notifications'
+import { Notifications } from '../components/settings/Notifications'
 
 // sections grouped in the Account page
 const MOVED_TO_ACCOUNT = ['Profile picture', 'Two-Factor Authentication', 'Password']
@@ -80,11 +77,6 @@ const Settings: NextPage = () => {
       .catch(() => setPasswordInfo(null))
   }, [])
 
-  const hasNotificationSettings = useMemo(
-    () => getAvailableNotificationSettings(profile?.call_summary_enabled === true).length > 0,
-    [profile?.call_summary_enabled],
-  )
-
   // Determine if mobile extensions exist
   const hasMobileExtension = useMemo(() => {
     if (!profile?.endpoints?.extension) return false
@@ -104,13 +96,7 @@ const Settings: NextPage = () => {
       },
       { name: 'Customer cards', href: '#', icon: faIdCardClip, current: false },
       { name: 'Incoming calls', href: '#', icon: faPhoneVolume, current: false },
-      {
-        name: 'Notifications',
-        href: '#',
-        icon: faBell,
-        current: false,
-        hidden: !hasNotificationSettings,
-      },
+      { name: 'Notifications', href: '#', icon: faBell, current: false },
       { name: 'Queues', href: '#', icon: faUsers, current: false },
       { name: 'Account', href: '#', icon: faCircleUser, current: false },
       { name: 'Theme', href: '#', icon: faPalette, current: false },
@@ -130,7 +116,7 @@ const Settings: NextPage = () => {
     }
 
     return menu
-  }, [profile?.endpoints?.voicemail, profile?.lkhash, hasMobileExtension, hasNotificationSettings])
+  }, [profile?.endpoints?.voicemail, profile?.lkhash, hasMobileExtension])
 
   const [items, setItems] = useState<SettingsMenuTypes[]>(settingsMenu)
 

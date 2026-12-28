@@ -34,6 +34,8 @@ export type NotificationErrorKind =
   | 'removeAll'
   | 'preferences'
 
+export type PreferencesResult = 'ready' | 'network_error' | 'error'
+
 interface NotificationsApi {
   getNotifications: (params: {
     category: NotificationCategory
@@ -47,6 +49,7 @@ interface NotificationsApi {
   saveNotificationPreferences: (
     preferences: NotificationPreferences,
   ) => Promise<NotificationPreferences>
+  saveCallSummarySetting: (enabled: boolean) => Promise<unknown>
 }
 
 interface NotificationSyncOptions {
@@ -130,7 +133,10 @@ export const createNotificationSync = ({ api, update, onError }: NotificationSyn
   let reading: 'none' | 'list' | 'more' = 'none'
   let savedPreferences: NotificationPreferences | null = null
   let preferencesVersion = 0
-  let savingPreferences = false
+  let queuedPreferences: NotificationPreferences | null = null
+  let preferencesRequest: Promise<boolean> | null = null
+  let mustRestorePreferences = false
+  let isSummarySettingUncertain = false
   const recordings = new Set<Step[]>()
 
   const startRecording = () => {
@@ -284,48 +290,99 @@ export const createNotificationSync = ({ api, update, onError }: NotificationSyn
     )
   }
 
-  const loadPreferences = async () => {
+  const writePreferences = async (preferences: NotificationPreferences) => {
+    const currentSession = session
+    const { enabled } = preferences.types.summary_ready
+    const isSummaryChanged = enabled !== savedPreferences?.types.summary_ready.enabled
+    const written = await api.saveNotificationPreferences(preferences)
+
+    if (currentSession === session && (isSummaryChanged || isSummarySettingUncertain)) {
+      isSummarySettingUncertain = true
+      await api.saveCallSummarySetting(enabled)
+      if (currentSession === session) {
+        isSummarySettingUncertain = false
+      }
+    }
+    return written
+  }
+
+  const sendPreferences = async (): Promise<boolean> => {
+    const currentSession = session
+    let isSaved = true
+
+    do {
+      const next = queuedPreferences
+      queuedPreferences = null
+
+      if (next) {
+        let written: NotificationPreferences | null = null
+        let failure: unknown
+        try {
+          written = await writePreferences(next)
+        } catch (error) {
+          failure = error
+        }
+        if (currentSession !== session) {
+          return false
+        }
+        isSaved = Boolean(written)
+        savedPreferences = written ?? savedPreferences
+        mustRestorePreferences = !written && Boolean(savedPreferences)
+        if (!written && !queuedPreferences) {
+          set({ preferences: savedPreferences })
+          onError('preferences', failure)
+        }
+      }
+
+      if (mustRestorePreferences && !queuedPreferences && savedPreferences) {
+        const isRestored = await writePreferences(savedPreferences).then(
+          () => true,
+          () => false,
+        )
+        if (currentSession !== session) {
+          return false
+        }
+        mustRestorePreferences = !isRestored
+      }
+    } while (queuedPreferences)
+
+    preferencesVersion++
+    preferencesRequest = null
+    set({ preferences: savedPreferences })
+    return isSaved
+  }
+
+  const startSendingPreferences = () => {
+    preferencesRequest = preferencesRequest ?? sendPreferences()
+    return preferencesRequest
+  }
+
+  const loadPreferences = async (): Promise<PreferencesResult> => {
+    const currentSession = session
+    if (mustRestorePreferences) {
+      await startSendingPreferences()
+      if (currentSession !== session || mustRestorePreferences) {
+        return 'error'
+      }
+    }
+
     const version = preferencesVersion
     try {
       const preferences = await api.getNotificationPreferences()
-      if (version === preferencesVersion && !savingPreferences) {
+      if (version === preferencesVersion && !preferencesRequest) {
         savedPreferences = preferences
         set({ preferences })
       }
+      return 'ready'
     } catch (error) {
-      return
+      return isNetworkFailure(error) ? 'network_error' : 'error'
     }
   }
 
-  const savePreferences = async (preferences: NotificationPreferences): Promise<boolean> => {
-    const currentSession = session
-    const version = ++preferencesVersion
-    savingPreferences = true
+  const savePreferences = (preferences: NotificationPreferences): Promise<boolean> => {
+    queuedPreferences = preferences
     set({ preferences })
-
-    let saved: NotificationPreferences | null = null
-    let failure: unknown
-    try {
-      saved = await api.saveNotificationPreferences(preferences)
-    } catch (error) {
-      failure = error
-    }
-
-    if (currentSession !== session) {
-      return false
-    }
-    if (saved && savingPreferences) {
-      savedPreferences = saved
-    }
-    if (version === preferencesVersion) {
-      preferencesVersion++
-      savingPreferences = false
-      set({ preferences: savedPreferences })
-      if (!saved) {
-        onError('preferences', failure)
-      }
-    }
-    return Boolean(saved)
+    return startSendingPreferences()
   }
 
   const handleEvent = (event: NotificationEventTypes) => {
@@ -348,7 +405,10 @@ export const createNotificationSync = ({ api, update, onError }: NotificationSyn
     pending = []
     recordings.clear()
     savedPreferences = null
-    savingPreferences = false
+    queuedPreferences = null
+    preferencesRequest = null
+    mustRestorePreferences = false
+    isSummarySettingUncertain = false
     set(initialNotificationsState)
   }
 

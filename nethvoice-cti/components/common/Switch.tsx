@@ -21,6 +21,7 @@ export interface SwitchProps extends ComponentProps<'div'> {
   changed?: (enabled: boolean) => void
   disabled?: boolean
   label?: string
+  description?: string
 }
 
 export const Switch: FC<SwitchProps> = ({
@@ -28,6 +29,7 @@ export const Switch: FC<SwitchProps> = ({
   on = false,
   disabled,
   label,
+  description,
   className,
 }): JSX.Element => {
   const [enabled, setEnabled] = useState(on || false)
@@ -48,12 +50,29 @@ export const Switch: FC<SwitchProps> = ({
     <div>
       <HeadlessSwitch.Group>
         <div
-          className={classNames('w-fit ', 'flex', 'items-center', 'flex-row-reverse', className)}
+          className={classNames(
+            'w-fit ',
+            'flex',
+            description ? 'items-start' : 'items-center',
+            'flex-row-reverse',
+            className,
+          )}
         >
-          {label && (
-            <HeadlessSwitch.Label className='ml-3 text-sm text-gray-900 dark:text-gray-100'>
-              {label}
-            </HeadlessSwitch.Label>
+          {description ? (
+            <div className='ml-3 flex min-w-0 flex-col gap-1 pt-0.5 text-sm'>
+              <HeadlessSwitch.Label className='text-gray-900 dark:text-gray-100'>
+                {label}
+              </HeadlessSwitch.Label>
+              <HeadlessSwitch.Description className='text-tertiaryNeutral dark:text-tertiaryNeutralDark'>
+                {description}
+              </HeadlessSwitch.Description>
+            </div>
+          ) : (
+            label && (
+              <HeadlessSwitch.Label className='ml-3 text-sm text-gray-900 dark:text-gray-100'>
+                {label}
+              </HeadlessSwitch.Label>
+            )
           )}
           <HeadlessSwitch
             checked={enabled}
