@@ -921,7 +921,7 @@
     "Hide details description": "Nomi e numeri non vengono mostrati.",
     "Mute in do not disturb": "Silenzia in Non disturbare",
     "Quiet hours": "Ore di silenzio",
-    "Quiet hours description": "Gli avvisi di sistema non vengono mostrati in queste ore.",
+    "Quiet hours description": "In queste ore non viene mostrato nessun avviso. Trovi comunque le notifiche nell'elenco.",
     "Quiet hours not saved": "Le ore di silenzio si attivano quando inserisci entrambe le ore.",
     "Previous quiet hours in use": "Le ore di silenzio precedenti, dalle {{start}} alle {{end}}, restano in uso finché non inserisci entrambe le ore.",
     "Start time": "Ora di inizio",
