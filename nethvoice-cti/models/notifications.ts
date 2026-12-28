@@ -10,7 +10,7 @@ import type {
 } from '../lib/notificationCenter'
 import { createNotificationSync, initialNotificationsState } from '../lib/notificationSync'
 import type { NotificationsState } from '../lib/notificationSync'
-import { setNotificationSettings, showNotificationError } from '../lib/notifications'
+import { showNotificationError } from '../lib/notifications'
 import {
   getNotificationPreferences,
   getNotifications,
@@ -43,14 +43,10 @@ export const notifications = createModel<RootModel>()({
         removeAllNotifications: () => removeAllNotifications(),
         getNotificationPreferences: () => getNotificationPreferences(),
         saveNotificationPreferences: (preferences) => saveNotificationPreferences(preferences),
-        saveCallSummarySetting: async (enabled) => {
-          const settings = { call_summary_notifications: enabled }
-          await setNotificationSettings(settings)
-          dispatch.user.updateSettings(settings)
-        },
       },
       update: (state) => dispatch.notifications.update(state),
       onError: (kind, error) => showNotificationError(kind, error),
+      onSummaryChange: () => dispatch.user.refresh(),
     })
 
     return {

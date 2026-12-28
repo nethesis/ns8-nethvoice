@@ -738,6 +738,7 @@
     "Quiet hours": "Quiet hours",
     "Quiet hours description": "System notifications are not shown between these hours.",
     "Quiet hours not saved": "Quiet hours turn on when you enter both times.",
+    "Previous quiet hours in use": "The previous quiet hours, from {{start}} to {{end}}, stay in use until you enter both times.",
     "Start time": "Start time",
     "End time": "End time",
     "Enter a start time": "Enter a start time",

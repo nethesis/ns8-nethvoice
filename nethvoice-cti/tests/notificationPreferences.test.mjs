@@ -6,8 +6,11 @@ import assert from 'node:assert/strict'
 import {
   areQuietHoursValid,
   quietHoursErrors,
+  quietHoursNotice,
   systemAlertStatus,
+  turnOffQuietHours,
   updateType,
+  visibleQuietHoursErrors,
   visibleTypes,
   wantsSystemAlerts,
 } from '../lib/notificationPreferences.ts'
@@ -72,6 +75,49 @@ test('quiet hours are sent only with a complete range the server accepts', () =>
   assert.equal(areQuietHoursValid(quiet('22:00', '07:00', false)), true)
   assert.equal(areQuietHoursValid(quiet('22:00', '', false)), false)
   assert.equal(areQuietHoursValid(quiet('22:00', '22:00', false)), false)
+})
+
+test('quiet hours without both times tell what is in use', () => {
+  const off = quiet('', '', false)
+  const active = quiet('22:00', '07:00')
+  assert.equal(quietHoursNotice(off, off), null)
+  assert.equal(quietHoursNotice(off, quiet('', '')), 'incomplete')
+  assert.equal(quietHoursNotice(off, quiet('22:00', '')), 'incomplete')
+  assert.equal(quietHoursNotice(active, quiet('', '07:00')), 'previous')
+  assert.equal(quietHoursNotice(active, quiet('22:00', '')), 'previous')
+  assert.equal(quietHoursNotice(off, active), null)
+  assert.equal(quietHoursNotice(active, quiet('23:00', '07:00')), null)
+})
+
+test('equal quiet hours need only the field error', () => {
+  assert.equal(quietHoursNotice(quiet('', '', false), quiet('22:00', '22:00')), null)
+  assert.equal(quietHoursNotice(quiet('22:00', '07:00'), quiet('22:00', '22:00')), null)
+})
+
+test('quiet hours errors appear after leaving the field', () => {
+  const none = { start: false, end: false }
+  const start = { start: true, end: false }
+  const end = { start: false, end: true }
+  assert.deepEqual(visibleQuietHoursErrors(quiet('', ''), none), {})
+  assert.deepEqual(visibleQuietHoursErrors(quiet('', ''), start), { start: 'missing' })
+  assert.deepEqual(visibleQuietHoursErrors(quiet('', ''), end), { end: 'missing' })
+  assert.deepEqual(visibleQuietHoursErrors(quiet('22:00', '22:00'), none), {})
+  assert.deepEqual(visibleQuietHoursErrors(quiet('22:00', '22:00'), start), { end: 'same' })
+  assert.deepEqual(visibleQuietHoursErrors(quiet('22:00', '22:00'), end), { end: 'same' })
+  assert.deepEqual(visibleQuietHoursErrors(quiet('22:00', '07:00'), { start: true, end: true }), {})
+})
+
+test('turning quiet hours off keeps the last valid times', () => {
+  const active = quiet('22:00', '07:00')
+  assert.deepEqual(
+    turnOffQuietHours(active, quiet('23:00', '06:00')),
+    quiet('23:00', '06:00', false),
+  )
+  assert.deepEqual(turnOffQuietHours(active, quiet('', '07:00')), quiet('22:00', '07:00', false))
+  assert.deepEqual(
+    turnOffQuietHours(active, quiet('22:00', '22:00')),
+    quiet('22:00', '07:00', false),
+  )
 })
 
 test('system alerts matter only when a listed type asks for them', () => {

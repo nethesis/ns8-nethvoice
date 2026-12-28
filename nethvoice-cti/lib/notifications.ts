@@ -5,7 +5,7 @@ import axios from 'axios'
 import { t } from 'i18next'
 import type { NotificationErrorKind } from './notificationSync'
 import { removeItem } from './storage'
-import { handleNetworkError, openToast } from './utils'
+import { openToast } from './utils'
 
 const LEGACY_STORAGE_PREFIX = 'notifications-'
 
@@ -36,14 +36,4 @@ export const removeLegacyNotifications = () => {
   Object.keys(localStorage)
     .filter((key) => key.startsWith(LEGACY_STORAGE_PREFIX))
     .forEach(removeItem)
-}
-
-export async function setNotificationSettings(settings: Record<string, any>) {
-  try {
-    const { data } = await axios.post('/user/settings', settings)
-    return data
-  } catch (error) {
-    handleNetworkError(error)
-    throw error
-  }
 }

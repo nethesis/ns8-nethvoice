@@ -923,6 +923,7 @@
     "Quiet hours": "Ore di silenzio",
     "Quiet hours description": "Gli avvisi di sistema non vengono mostrati in queste ore.",
     "Quiet hours not saved": "Le ore di silenzio si attivano quando inserisci entrambe le ore.",
+    "Previous quiet hours in use": "Le ore di silenzio precedenti, dalle {{start}} alle {{end}}, restano in uso finché non inserisci entrambe le ore.",
     "Start time": "Ora di inizio",
     "End time": "Ora di fine",
     "Enter a start time": "Inserisci un'ora di inizio",

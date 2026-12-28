@@ -39,6 +39,30 @@ export const areQuietHoursValid = ({ enabled, start, end }: QuietHours): boolean
   return CLOCK_PATTERN.test(start) && CLOCK_PATTERN.test(end) && start !== end
 }
 
+export const quietHoursNotice = (
+  saved: QuietHours,
+  { enabled, start, end }: QuietHours,
+): 'incomplete' | 'previous' | null => {
+  if (!enabled || (start && end)) {
+    return null
+  }
+  return saved.enabled ? 'previous' : 'incomplete'
+}
+
+export const visibleQuietHoursErrors = (
+  quietHours: QuietHours,
+  visited: { start: boolean; end: boolean },
+): ReturnType<typeof quietHoursErrors> => {
+  const { start, end } = quietHoursErrors(quietHours)
+  const isEndVisible = visited.end || (visited.start && end === 'same')
+  return { ...(visited.start && start && { start }), ...(isEndVisible && end && { end }) }
+}
+
+export const turnOffQuietHours = (saved: QuietHours, quietHours: QuietHours): QuietHours => ({
+  ...(areQuietHoursValid({ ...quietHours, enabled: false }) ? quietHours : saved),
+  enabled: false,
+})
+
 export const wantsSystemAlerts = (
   { types }: NotificationPreferences,
   listedTypes: NotificationType[],

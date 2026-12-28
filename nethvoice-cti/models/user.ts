@@ -3,6 +3,7 @@
 
 import { createModel } from '@rematch/core'
 import type { RootModel } from '.'
+import { getUserInfo } from '../services/user'
 import type { StatusTypes } from '../theme/Types'
 
 interface EndpointsTypes {
@@ -209,6 +210,34 @@ export const user = createModel<RootModel>()({
     reset: () => {
       return defaultState
     },
+  },
+  effects: (dispatch) => {
+    let lastRefresh = 0
+
+    return {
+      refresh: async (_: void, rootState) => {
+        const refresh = ++lastRefresh
+        const data = (await getUserInfo())?.data
+        if (!data || refresh !== lastRefresh) {
+          return
+        }
+        dispatch.user.update({
+          default_device: data.default_device,
+          name: data.name,
+          username: data.username,
+          mainextension: data.endpoints?.mainextension?.[0]?.id || '',
+          mainPresence: data.mainPresence,
+          endpoints: data.endpoints,
+          profile: data.profile,
+          avatar: data.settings?.avatar,
+          settings: data.settings,
+          recallOnBusy: data.recallOnBusy,
+          lkhash: data.lkhash,
+          call_summary_enabled: data.call_summary_enabled === true,
+          feature_codes: rootState.user.feature_codes,
+        })
+      },
+    }
   },
   selectors: (slice) => ({
     allowedOperatorGroupsIds: () =>

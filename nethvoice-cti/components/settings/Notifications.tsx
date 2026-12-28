@@ -8,15 +8,16 @@ import { useDispatch, useSelector } from 'react-redux'
 import type { NotificationPreferences } from '../../lib/notificationCenter'
 import {
   areQuietHoursValid,
-  quietHoursErrors,
+  quietHoursNotice,
   systemAlertStatus,
+  turnOffQuietHours,
   updateType,
+  visibleQuietHoursErrors,
   visibleTypes,
   wantsSystemAlerts,
 } from '../../lib/notificationPreferences'
 import { getErrorDescription } from '../../lib/notifications'
 import type { PreferencesResult } from '../../lib/notificationSync'
-import { getUserInfo } from '../../services/user'
 import { Dispatch, RootState, store } from '../../store'
 import { Button, InlineNotification, Switch, TextInput } from '../common'
 import { Skeleton } from '../common/Skeleton'
@@ -117,12 +118,11 @@ const QuietHoursFields: FC<{ saved: QuietHours; onSave: (quietHours: QuietHours)
   useEffect(() => () => void saveLater.flush(), [saveLater])
 
   const quietHours = draft ?? saved
-  const errors = quietHoursErrors(quietHours)
-  const isSaved = saved.enabled || areQuietHoursValid(quietHours)
-  const startError = visited.start && errors.start && t('Notifications.Enter a start time')
+  const notice = quietHoursNotice(saved, quietHours)
+  const errors = visibleQuietHoursErrors(quietHours, visited)
+  const startError = errors.start && t('Notifications.Enter a start time')
   const endError =
     errors.end &&
-    (visited.end || (visited.start && errors.end === 'same')) &&
     t(
       errors.end === 'same'
         ? 'Notifications.Enter a different end time'
@@ -149,8 +149,7 @@ const QuietHoursFields: FC<{ saved: QuietHours; onSave: (quietHours: QuietHours)
     saveLater.cancel()
     setDraft(null)
     if (saved.enabled) {
-      const next = { ...quietHours, enabled }
-      onSave(areQuietHoursValid(next) ? next : { ...saved, enabled })
+      onSave(turnOffQuietHours(saved, quietHours))
     }
   }
 
@@ -169,9 +168,14 @@ const QuietHoursFields: FC<{ saved: QuietHours; onSave: (quietHours: QuietHours)
       />
       {quietHours.enabled && (
         <div className='flex flex-col gap-3'>
-          {!isSaved && (
+          {notice && (
             <p className='text-sm leading-5 text-tertiaryNeutral dark:text-tertiaryNeutralDark'>
-              {t('Notifications.Quiet hours not saved')}
+              {notice === 'previous'
+                ? t('Notifications.Previous quiet hours in use', {
+                    start: saved.start,
+                    end: saved.end,
+                  })
+                : t('Notifications.Quiet hours not saved')}
             </p>
           )}
           <div className='flex max-w-md flex-col gap-4 sm:flex-row'>
@@ -233,33 +237,6 @@ const PreferencesSkeleton: FC = () => {
   )
 }
 
-const refreshUser = async (dispatch: Dispatch) => {
-  try {
-    const data = (await getUserInfo())?.data
-    if (!data) {
-      return
-    }
-    dispatch.user.update({
-      default_device: data.default_device,
-      name: data.name,
-      username: data.username,
-      mainextension: data.endpoints?.mainextension?.[0]?.id || '',
-      mainPresence: data.mainPresence,
-      endpoints: data.endpoints,
-      profile: data.profile,
-      avatar: data.settings?.avatar,
-      settings: data.settings,
-      recallOnBusy: data.recallOnBusy,
-      lkhash: data.lkhash,
-      call_summary_enabled: data.call_summary_enabled === true,
-      urlOpened: false,
-      feature_codes: store.getState().user.feature_codes,
-    })
-  } catch (error) {
-    return
-  }
-}
-
 export const Notifications = () => {
   const { t } = useTranslation()
   const dispatch = useDispatch<Dispatch>()
@@ -276,10 +253,8 @@ export const Notifications = () => {
 
   const load = useCallback(async () => {
     setStatus('loading')
-    const [result] = await Promise.all([
-      dispatch.notifications.loadPreferences(),
-      refreshUser(dispatch),
-    ])
+    dispatch.user.refresh()
+    const result = await dispatch.notifications.loadPreferences()
     if (isMounted.current) {
       setStatus(result)
     }
