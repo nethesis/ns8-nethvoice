@@ -148,7 +148,10 @@ components:
           type: string
           enum: [created, updated, removed, read_all, cleared, preferences_updated]
         notification:
-          $ref: '#/components/schemas/Notification'
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Notification'
+          description: Null for preferences_updated, omitted for read_all and cleared
         unread_count:
           type: integer
         alert:
@@ -2509,6 +2512,45 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: Text to speech not available
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /user/settings:
+    post:
+      summary: Save user settings
+      operationId: saveUserSettings
+      tags:
+        - User
+      description: |
+        Forwards the settings to nethcti-server and returns its answer. When the saved settings
+        include `call_summary_notifications`, every connected client of the user receives a
+        `notification` WebSocket event with action `preferences_updated`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              properties:
+                call_summary_notifications:
+                  type: boolean
+                  description: Notify when a call summary is ready
+      responses:
+        '200':
+          description: Settings saved
+        '400':
+          description: The request body cannot be read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
           content:
             application/json:
               schema:
