@@ -185,6 +185,8 @@ function deleteCtiUserData($username, $db = null, $revoke = 'revokeMiddlewareUse
             'DELETE FROM cti_phonebook WHERE owner_id = ? AND type IN (\'private\', \'speeddial\')' => array($username),
             'DELETE FROM postit WHERE recipient = ?' => array($username),
             'DELETE FROM caller_note WHERE creator = ? AND public = 0' => array($username),
+            'DELETE FROM notifications WHERE username = ?' => array($username),
+            'DELETE FROM notification_preferences WHERE username = ?' => array($username),
         );
         foreach ($statements as $sql => $args) {
             $db->prepare($sql)->execute($args);

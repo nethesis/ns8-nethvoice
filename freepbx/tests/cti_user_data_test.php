@@ -50,16 +50,24 @@ $tests['deletes the settings, the NethLink state and the tokens of the user'] = 
         ["DELETE FROM cti_phonebook WHERE owner_id = ? AND type IN ('private', 'speeddial')", ['qa_user']],
         ['DELETE FROM postit WHERE recipient = ?', ['qa_user']],
         ['DELETE FROM caller_note WHERE creator = ? AND public = 0', ['qa_user']],
+        ['DELETE FROM notifications WHERE username = ?', ['qa_user']],
+        ['DELETE FROM notification_preferences WHERE username = ?', ['qa_user']],
     ], 'unexpected statements: ' . json_encode($db->executed));
 };
 
 $tests['reports a failure of the middleware or of the database'] = function () {
     $db = new FakeCtiDatabase();
     check(deleteCtiUserData('alice', $db, fn() => false) === false, 'a failed revocation must be reported');
-    check(count($db->executed) === 6, 'a failed revocation must not keep the data');
+    check(count($db->executed) === 8, 'a failed revocation must not keep the data');
 
     $db = new FakeCtiDatabase('user_nethlink');
     check(deleteCtiUserData('alice', $db, fn() => true) === false, 'a database error must be reported');
+};
+
+$tests['a missing notifications table does not keep the other data'] = function () {
+    $db = new FakeCtiDatabase('FROM notifications');
+    check(deleteCtiUserData('alice', $db, fn() => true) === false, 'a missing table must be reported');
+    check(count($db->executed) === 6, 'the other data was kept');
 };
 
 $tests['skips the middleware for usernames it cannot hold and fails without its settings'] = function () {
