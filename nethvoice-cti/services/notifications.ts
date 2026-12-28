@@ -7,6 +7,7 @@ import type { NotificationCategory, NotificationPreferences } from '../lib/notif
 import type { NotificationsPage } from '../lib/notificationSync'
 
 const PATH = '/notifications'
+const PREFERENCES_TIMEOUT_MS = 10000
 
 export async function getNotifications({
   category,
@@ -67,7 +68,9 @@ export async function removeAllNotifications(): Promise<void> {
 
 export async function getNotificationPreferences(): Promise<NotificationPreferences> {
   try {
-    const { data } = await axios.get(`${PATH}/preferences`)
+    const { data } = await axios.get(`${PATH}/preferences`, {
+      timeout: PREFERENCES_TIMEOUT_MS,
+    })
     return data.data
   } catch (error) {
     handleNetworkError(error)

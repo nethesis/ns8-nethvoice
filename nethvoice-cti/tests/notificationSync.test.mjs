@@ -627,17 +627,59 @@ test('a change made during a read keeps what was changed elsewhere', async () =>
   assert.deepEqual(center.state.preferences, both)
 })
 
-test('a change made during a read that fails is still saved', async () => {
+test('a change waiting on a read is sent after that read fails', async () => {
+  const timeout = Object.assign(new Error('timeout'), { isAxiosError: true, code: 'ECONNABORTED' })
+  for (const [error, expected] of [
+    [timeout, 'network_error'],
+    [httpError(500), 'error'],
+  ]) {
+    const center = await withPreferences()
+    const saved = preferences({ hide_details: true })
+    const read = center.sync.loadPreferences()
+    const done = center.sync.savePreferences(changing({ hide_details: true }))
+    assert.equal(center.calls.length, 1)
+    await center.last().reject(error)
+    assert.equal(await read, expected)
+    assert.deepEqual(center.last().args, [saved])
+    await center.last().resolve(saved)
+    assert.equal(await done, true)
+    assert.deepEqual(center.state.preferences, saved)
+    assert.deepEqual(center.errors, [])
+  }
+})
+
+test('a change waits also for a read started while it was waiting', async () => {
   const center = await withPreferences()
-  const saved = preferences({ hide_details: true })
   center.sync.loadPreferences()
-  const done = center.sync.savePreferences(changing({ hide_details: true }))
-  await center.last().reject(httpError(500))
-  assert.deepEqual(center.last().args, [saved])
-  await center.last().resolve(saved)
-  assert.equal(await done, true)
-  assert.deepEqual(center.state.preferences, saved)
-  assert.deepEqual(center.errors, [])
+  const first = center.last()
+  center.sync.savePreferences(changing({ hide_details: true }))
+  center.sync.loadPreferences()
+  const second = center.last()
+  await first.resolve(preferences())
+  center.sync.loadPreferences()
+  const third = center.last()
+  await second.resolve(preferences())
+  assert.equal(center.calls.length, 3)
+  await third.resolve(preferences({ mute_in_dnd: false }))
+  assert.deepEqual(center.last().args, [preferences({ hide_details: true, mute_in_dnd: false })])
+})
+
+test('a change waiting on a read is dropped by a reset', async () => {
+  for (const finish of [
+    (call) => call.resolve(preferences()),
+    (call) => call.reject(httpError(500)),
+  ]) {
+    const center = await withPreferences()
+    center.sync.loadPreferences()
+    const read = center.last()
+    const done = center.sync.savePreferences(changing({ hide_details: true }))
+    center.sync.reset()
+    await finish(read)
+    assert.equal(await done, false)
+    assert.equal(center.calls.length, 1)
+    assert.equal(center.state.preferences, null)
+    assert.deepEqual(center.errors, [])
+  }
 })
 
 test('preferences read during a save do not undo it', async () => {

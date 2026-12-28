@@ -303,7 +303,7 @@ export const createNotificationSync = ({ api, update, onError }: NotificationSyn
     let failure: unknown
 
     while (preferenceUpdates.length) {
-      if (preferenceReads.size) {
+      while (preferenceReads.size) {
         await Promise.all(preferenceReads)
       }
       const next = updatedPreferences()
