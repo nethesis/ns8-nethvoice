@@ -82,7 +82,9 @@ export async function saveNotificationPreferences(
   preferences: NotificationPreferences,
 ): Promise<NotificationPreferences> {
   try {
-    const { data } = await axios.put(`${PATH}/preferences`, preferences)
+    const { data } = await axios.put(`${PATH}/preferences`, preferences, {
+      timeout: PREFERENCES_TIMEOUT_MS,
+    })
     return data.data
   } catch (error) {
     handleNetworkError(error)
