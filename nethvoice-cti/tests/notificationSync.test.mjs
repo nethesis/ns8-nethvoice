@@ -57,6 +57,8 @@ const preferences = (over = {}) => ({
   ...over,
 })
 
+const changing = (over) => (current) => ({ ...current, ...over })
+
 const httpError = (status) => Object.assign(new Error('failed'), { response: { status } })
 
 const settle = () => new Promise((resolve) => setImmediate(resolve))
@@ -64,7 +66,6 @@ const settle = () => new Promise((resolve) => setImmediate(resolve))
 const setup = () => {
   const calls = []
   const errors = []
-  const summaryChanges = []
   let state = initialNotificationsState
   const request =
     (name) =>
@@ -93,13 +94,11 @@ const setup = () => {
       state = next
     },
     onError: (kind) => errors.push(kind),
-    onSummaryChange: () => summaryChanges.push(state.preferences.types.summary_ready.enabled),
   })
   return {
     sync,
     calls,
     errors,
-    summaryChanges,
     get state() {
       return state
     },
@@ -461,7 +460,7 @@ test('after a reset nothing of the previous user comes back', async () => {
     center.sync.loadPreferences()
     await center.last().resolve(preferences())
     center.sync.setRead(1, true)
-    center.sync.savePreferences(preferences({ hide_details: true }))
+    center.sync.savePreferences(changing({ hide_details: true }))
     center.sync.loadPreferences()
     center.sync.setCategory('calls')
     const pending = center.calls.slice(2)
@@ -513,7 +512,7 @@ test('preferences are shown at once and confirmed by the server', async () => {
   const center = setup()
   center.sync.loadPreferences()
   await center.last().resolve(preferences())
-  const done = center.sync.savePreferences(preferences({ hide_details: true }))
+  const done = center.sync.savePreferences(changing({ hide_details: true }))
   assert.equal(center.state.preferences.hide_details, true)
   await center.last().resolve(preferences({ hide_details: true, mute_in_dnd: false }))
   assert.equal(await done, true)
@@ -531,11 +530,10 @@ const withPreferences = async (saved = preferences()) => {
 test('quick changes are sent one at a time, the last one wins', async () => {
   const center = await withPreferences()
   const first = preferences({ hide_details: true })
-  const second = preferences({ hide_details: true, mute_in_dnd: false })
   const third = preferences({ hide_details: false, mute_in_dnd: false })
-  center.sync.savePreferences(first)
-  center.sync.savePreferences(second)
-  const done = center.sync.savePreferences(third)
+  center.sync.savePreferences(changing({ hide_details: true }))
+  center.sync.savePreferences(changing({ mute_in_dnd: false }))
+  const done = center.sync.savePreferences(changing({ hide_details: false }))
   assert.equal(center.calls.length, 1)
   await center.last().resolve(first)
   assert.deepEqual(center.state.preferences, third)
@@ -552,8 +550,8 @@ test('quick changes are sent one at a time, the last one wins', async () => {
 test('failed preferences go back to the last saved ones without sending them again', async () => {
   const center = await withPreferences()
   const saved = preferences({ hide_details: true })
-  center.sync.savePreferences(saved)
-  const done = center.sync.savePreferences(preferences({ hide_details: true, mute_in_dnd: false }))
+  center.sync.savePreferences(changing({ hide_details: true }))
+  const done = center.sync.savePreferences(changing({ mute_in_dnd: false }))
   await center.last().resolve(saved)
   await center.last().reject(httpError(500))
   assert.equal(await done, false)
@@ -564,7 +562,7 @@ test('failed preferences go back to the last saved ones without sending them aga
 
 test('after a failed change the next read shows a choice made elsewhere', async () => {
   const center = await withPreferences()
-  center.sync.savePreferences(preferences({ hide_details: true }))
+  center.sync.savePreferences(changing({ hide_details: true }))
   await center.last().reject(httpError(500))
   center.calls.length = 0
 
@@ -582,10 +580,11 @@ test('after a failed change the next read shows a choice made elsewhere', async 
 test('a failed change is not reported when the next one saves it', async () => {
   const center = await withPreferences()
   const last = preferences({ hide_details: true, mute_in_dnd: false })
-  center.sync.savePreferences(preferences({ hide_details: true }))
-  const done = center.sync.savePreferences(last)
+  center.sync.savePreferences(changing({ hide_details: true }))
+  const done = center.sync.savePreferences(changing({ mute_in_dnd: false }))
   await center.last().reject(httpError(500))
   assert.deepEqual(center.state.preferences, last)
+  assert.deepEqual(center.last().args, [last])
   await center.last().resolve(last)
   assert.equal(await done, true)
   assert.equal(center.calls.length, 2)
@@ -593,74 +592,85 @@ test('a failed change is not reported when the next one saves it', async () => {
   assert.deepEqual(center.errors, [])
 })
 
-test('the summary choice is saved with the other preferences and announced when it changes', async () => {
+test('after a logout a pending change of the previous user is not sent', async () => {
   const center = await withPreferences()
-  const off = preferences({ types: withoutSummaries() })
-  const done = center.sync.savePreferences(off)
-  assert.deepEqual(center.summaryChanges, [])
-  await center.last().resolve(off)
-  assert.equal(await done, true)
-  assert.deepEqual(center.summaryChanges, [false])
-
-  center.sync.savePreferences({ ...off, hide_details: true })
-  await center.last().resolve({ ...off, hide_details: true })
-  assert.deepEqual(
-    center.calls.map(({ name }) => name),
-    ['saveNotificationPreferences', 'saveNotificationPreferences'],
-  )
-  assert.deepEqual(center.summaryChanges, [false])
-})
-
-test('a summary choice that is not saved goes back and is not announced', async () => {
-  const center = await withPreferences()
-  center.sync.savePreferences(preferences({ types: withoutSummaries() }))
-  await center.last().reject(httpError(500))
-  assert.deepEqual(center.state.preferences, preferences())
-  assert.deepEqual(center.errors, ['preferences'])
-  assert.deepEqual(center.summaryChanges, [])
-})
-
-test('a saved summary choice is announced even when a later change fails', async () => {
-  const center = await withPreferences()
-  const off = preferences({ types: withoutSummaries() })
-  center.sync.savePreferences(off)
-  const done = center.sync.savePreferences({ ...off, hide_details: true })
-  await center.last().resolve(off)
-  await center.last().reject(httpError(500))
-  assert.equal(await done, false)
-  assert.deepEqual(center.state.preferences, off)
-  assert.deepEqual(center.summaryChanges, [false])
-})
-
-test('after a logout the summary choice of the previous user is not announced', async () => {
-  const center = await withPreferences()
-  const off = preferences({ types: withoutSummaries() })
-  center.sync.savePreferences(off)
+  center.sync.savePreferences(changing({ hide_details: true }))
+  center.sync.savePreferences(changing({ mute_in_dnd: false }))
   center.sync.reset()
-  await center.last().resolve(off)
+  await center.last().resolve(preferences({ hide_details: true }))
   assert.equal(center.calls.length, 1)
   assert.equal(center.state.preferences, null)
-  assert.deepEqual(center.summaryChanges, [])
 })
 
-test('preferences read before a change do not undo it', async () => {
+test('a change is not saved before the preferences are known', async () => {
   const center = setup()
+  assert.equal(await center.sync.savePreferences(changing({ hide_details: true })), false)
+  assert.equal(center.calls.length, 0)
+  assert.equal(center.state.preferences, null)
+  assert.deepEqual(center.errors, [])
+})
+
+test('a change made during a read keeps what was changed elsewhere', async () => {
+  const center = await withPreferences()
+  const elsewhere = preferences({ mute_in_dnd: false, types: withoutSummaries() })
+  const both = { ...elsewhere, hide_details: true }
   center.sync.loadPreferences()
-  await center.last().resolve(preferences())
+  const done = center.sync.savePreferences(changing({ hide_details: true }))
+  assert.equal(center.state.preferences.hide_details, true)
+  assert.equal(center.calls.length, 1)
+  await center.last().resolve(elsewhere)
+  assert.deepEqual(center.state.preferences, both)
+  assert.equal(center.last().name, 'saveNotificationPreferences')
+  assert.deepEqual(center.last().args, [both])
+  await center.last().resolve(both)
+  assert.equal(await done, true)
+  assert.deepEqual(center.state.preferences, both)
+})
+
+test('a change made during a read that fails is still saved', async () => {
+  const center = await withPreferences()
+  const saved = preferences({ hide_details: true })
   center.sync.loadPreferences()
-  const before = center.last()
-  center.sync.savePreferences(preferences({ hide_details: true }))
+  const done = center.sync.savePreferences(changing({ hide_details: true }))
+  await center.last().reject(httpError(500))
+  assert.deepEqual(center.last().args, [saved])
+  await center.last().resolve(saved)
+  assert.equal(await done, true)
+  assert.deepEqual(center.state.preferences, saved)
+  assert.deepEqual(center.errors, [])
+})
+
+test('preferences read during a save do not undo it', async () => {
+  const center = await withPreferences()
+  center.sync.savePreferences(changing({ hide_details: true }))
   const save = center.last()
   center.sync.loadPreferences()
-  const during = center.last()
+  const late = center.last()
   center.sync.loadPreferences()
   await center.last().resolve(preferences())
   assert.equal(center.state.preferences.hide_details, true)
-  await before.resolve(preferences())
-  assert.equal(center.state.preferences.hide_details, true)
   await save.resolve(preferences({ hide_details: true }))
-  await during.resolve(preferences())
+  await late.resolve(preferences())
   assert.equal(center.state.preferences.hide_details, true)
+})
+
+test('a late read does not replace a newer one', async () => {
+  const center = await withPreferences()
+  center.sync.loadPreferences()
+  const late = center.last()
+  center.sync.loadPreferences()
+  await center.last().resolve(preferences({ hide_details: true }))
+  await late.resolve(preferences())
+  assert.equal(center.state.preferences.hide_details, true)
+})
+
+test('a failed read leaves the preferences as they are', async () => {
+  const center = await withPreferences()
+  const done = center.sync.loadPreferences()
+  await center.last().reject(httpError(500))
+  assert.equal(await done, 'error')
+  assert.deepEqual(center.state.preferences, preferences())
+  assert.deepEqual(center.errors, [])
 })
 
 test('a failed list tells a network error from the others', async () => {

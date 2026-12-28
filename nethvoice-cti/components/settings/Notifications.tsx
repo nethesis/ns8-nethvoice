@@ -5,9 +5,11 @@ import { FC, ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState
 import { debounce } from 'lodash'
 import { useTranslation } from 'react-i18next'
 import { useDispatch, useSelector } from 'react-redux'
+import { useEventListener } from '../../lib/hooks/useEventListener'
 import type { NotificationPreferences } from '../../lib/notificationCenter'
 import {
   areQuietHoursValid,
+  callSummaryCapability,
   quietHoursNotice,
   systemAlertStatus,
   turnOffQuietHours,
@@ -17,7 +19,8 @@ import {
   wantsSystemAlerts,
 } from '../../lib/notificationPreferences'
 import { getErrorDescription } from '../../lib/notifications'
-import type { PreferencesResult } from '../../lib/notificationSync'
+import type { PreferencesResult, PreferencesUpdate } from '../../lib/notificationSync'
+import { getUserInfo } from '../../services/user'
 import { Dispatch, RootState, store } from '../../store'
 import { Button, InlineNotification, Switch, TextInput } from '../common'
 import { Skeleton } from '../common/Skeleton'
@@ -237,6 +240,14 @@ const PreferencesSkeleton: FC = () => {
   )
 }
 
+const refreshCallSummaryCapability = async (dispatch: Dispatch) => {
+  const user = (await getUserInfo())?.data
+  const isEnabled = callSummaryCapability(user, store.getState().authentication.username)
+  if (isEnabled !== null) {
+    dispatch.user.updateCallSummaryEnabled(isEnabled)
+  }
+}
+
 export const Notifications = () => {
   const { t } = useTranslation()
   const dispatch = useDispatch<Dispatch>()
@@ -253,7 +264,7 @@ export const Notifications = () => {
 
   const load = useCallback(async () => {
     setStatus('loading')
-    dispatch.user.refresh()
+    refreshCallSummaryCapability(dispatch)
     const result = await dispatch.notifications.loadPreferences()
     if (isMounted.current) {
       setStatus(result)
@@ -268,12 +279,13 @@ export const Notifications = () => {
     }
   }, [load])
 
-  const change = (update: (current: NotificationPreferences) => NotificationPreferences) => {
-    const current = store.getState().notifications.preferences
-    if (current) {
-      dispatch.notifications.savePreferences(update(current))
+  useEventListener('focus', () => {
+    if (status === 'ready') {
+      dispatch.notifications.loadPreferences()
     }
-  }
+  })
+
+  const change = (update: PreferencesUpdate) => dispatch.notifications.savePreferences(update)
 
   const changeSetting = (changes: Partial<NotificationPreferences>) =>
     change((current) => ({ ...current, ...changes }))

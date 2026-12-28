@@ -5,6 +5,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   areQuietHoursValid,
+  callSummaryCapability,
+  isSummaryEnabled,
   quietHoursErrors,
   quietHoursNotice,
   systemAlertStatus,
@@ -42,6 +44,26 @@ test('summaries and transcriptions are listed only with their permission', () =>
     'summary_ready',
     'transcription_ready',
   ])
+})
+
+test('the summary choice comes from the preferences, from the user setting until they are loaded', () => {
+  const off = updateType(preferences(), 'summary_ready', { enabled: false })
+  assert.equal(isSummaryEnabled(preferences(), false), true)
+  assert.equal(isSummaryEnabled(off, true), false)
+  assert.equal(isSummaryEnabled(null, false), false)
+  for (const setting of [true, '', undefined]) {
+    assert.equal(isSummaryEnabled(null, setting), true)
+  }
+})
+
+test('the summary capability is read only from the answer for the signed-in user', () => {
+  const user = { username: 'Mario', call_summary_enabled: true }
+  assert.equal(callSummaryCapability(user, 'mario'), true)
+  assert.equal(callSummaryCapability({ username: 'mario' }, 'mario'), false)
+  assert.equal(callSummaryCapability(user, 'anna'), null)
+  assert.equal(callSummaryCapability(user, ''), null)
+  assert.equal(callSummaryCapability(undefined, ''), null)
+  assert.equal(callSummaryCapability({}, ''), null)
 })
 
 test('changing a type leaves everything else as it was', () => {

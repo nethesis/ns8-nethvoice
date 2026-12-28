@@ -3,13 +3,9 @@
 
 import { createModel } from '@rematch/core'
 import type { RootModel } from '.'
-import type {
-  NotificationCategory,
-  NotificationEventTypes,
-  NotificationPreferences,
-} from '../lib/notificationCenter'
+import type { NotificationCategory, NotificationEventTypes } from '../lib/notificationCenter'
 import { createNotificationSync, initialNotificationsState } from '../lib/notificationSync'
-import type { NotificationsState } from '../lib/notificationSync'
+import type { NotificationsState, PreferencesUpdate } from '../lib/notificationSync'
 import { showNotificationError } from '../lib/notifications'
 import {
   getNotificationPreferences,
@@ -46,7 +42,6 @@ export const notifications = createModel<RootModel>()({
       },
       update: (state) => dispatch.notifications.update(state),
       onError: (kind, error) => showNotificationError(kind, error),
-      onSummaryChange: () => dispatch.user.refresh(),
     })
 
     return {
@@ -58,7 +53,7 @@ export const notifications = createModel<RootModel>()({
       remove: (id: number) => sync.remove(id),
       removeAll: () => sync.removeAll(),
       loadPreferences: () => sync.loadPreferences(),
-      savePreferences: (preferences: NotificationPreferences) => sync.savePreferences(preferences),
+      savePreferences: (change: PreferencesUpdate) => sync.savePreferences(change),
       handleEvent: (event: NotificationEventTypes) => sync.handleEvent(event),
       reset: () => sync.reset(),
     }

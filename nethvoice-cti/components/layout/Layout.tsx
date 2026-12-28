@@ -54,6 +54,7 @@ import { getJSONItem, loadPreference, savePreference, setJSONItem } from '../../
 import { eventDispatch } from '../../lib/hooks/eventDispatch'
 import { usePasswordExpirationWarning } from '../../hooks/usePasswordExpirationWarning'
 import { useNotificationCenter } from '../../hooks/useNotificationCenter'
+import { isSummaryEnabled } from '../../lib/notificationPreferences'
 import { NotificationAlerts } from '../notifications/NotificationAlerts'
 import { setMainDevice, getFeatureCodes } from '../../lib/devices'
 import { useHotkeys } from 'react-hotkeys-hook'
@@ -1375,9 +1376,10 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   // global keyborad shortcut
   useHotkeys('ctrl+alt+c', () => closePhoneIslandCall(), [])
 
+  const notificationPreferences = useSelector((state: RootState) => state.notifications.preferences)
   const isSummaryWatched =
     userStore?.call_summary_enabled === true &&
-    userStore?.settings?.call_summary_notifications !== false
+    isSummaryEnabled(notificationPreferences, userStore?.settings?.call_summary_notifications)
 
   useEventListener(
     'phone-island-summary-not-ready',

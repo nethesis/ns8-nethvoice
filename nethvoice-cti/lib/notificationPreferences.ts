@@ -13,6 +13,19 @@ export const visibleTypes = (isCallSummaryEnabled: boolean): NotificationType[] 
   ...(isCallSummaryEnabled ? (['summary_ready', 'transcription_ready'] as const) : []),
 ]
 
+export const isSummaryEnabled = (
+  preferences: NotificationPreferences | null,
+  userSetting: unknown,
+): boolean => preferences?.types.summary_ready.enabled ?? userSetting !== false
+
+export const callSummaryCapability = (
+  user: { username?: string; call_summary_enabled?: boolean } | undefined,
+  signedInUsername: string,
+): boolean | null =>
+  signedInUsername && user?.username?.toLowerCase() === signedInUsername.toLowerCase()
+    ? user.call_summary_enabled === true
+    : null
+
 export const updateType = (
   preferences: NotificationPreferences,
   type: NotificationType,
