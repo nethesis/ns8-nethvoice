@@ -26,7 +26,7 @@ import {
   deleteVoicemailMessage,
   runNotificationAction,
 } from '../../lib/notificationActions'
-import { availableActions } from '../../lib/notificationCenter'
+import { rowActions } from '../../lib/notificationCenter'
 import type {
   NotificationAction,
   NotificationItem,
@@ -76,6 +76,8 @@ interface NotificationRowProps {
   onRemove: (item: NotificationItem) => void
 }
 
+export const MENU_TOOLTIP_ID = 'tooltip-notification-menu'
+
 export const getMenuButtonId = (id: number) => `notification-menu-${id}`
 
 export const NotificationRow: FC<NotificationRowProps> = ({ item, now, onRemove }) => {
@@ -100,6 +102,7 @@ export const NotificationRow: FC<NotificationRowProps> = ({ item, now, onRemove 
 
   const { id, type, data, read } = item
   const { icon, className: iconClassName } = isKnownType(type) ? TYPE_ICONS[type] : UNKNOWN_ICON
+  const actions = rowActions(item, Boolean(navigator.clipboard))
   const description = getNotificationDescription(item, t)
   const createdAt = new Date(item.created_at)
 
@@ -211,9 +214,9 @@ export const NotificationRow: FC<NotificationRowProps> = ({ item, now, onRemove 
             {origin}
           </div>
         )}
-        {isKnownType(type) && (
-          <div className='mt-2 flex flex-wrap gap-2 empty:hidden'>
-            {availableActions(item).map((action) => (
+        {actions.length > 0 && (
+          <div className='mt-2 flex flex-wrap gap-2'>
+            {actions.map((action) => (
               <Button
                 key={action}
                 type='button'
@@ -248,6 +251,8 @@ export const NotificationRow: FC<NotificationRowProps> = ({ item, now, onRemove 
           variant='ghost'
           size='small'
           iconOnly
+          data-tooltip-id={MENU_TOOLTIP_ID}
+          data-tooltip-content={t('Notifications.More actions') || ''}
         >
           <FontAwesomeIcon icon={faEllipsisVertical} className='h-4 w-4' aria-hidden='true' />
           <span className='sr-only'>{t('Notifications.More actions')}</span>
@@ -279,7 +284,7 @@ export const NotificationRow: FC<NotificationRowProps> = ({ item, now, onRemove 
         <ConfirmationModal
           show={isDeleteShown}
           focus={cancelDeleteRef}
-          onClose={() => setIsDeleteShown(false)}
+          onClose={() => !isDeleting && setIsDeleteShown(false)}
           title={t('Notifications.Delete message')}
           description={t('Notifications.The message from {{contact}} will be deleted', {
             contact: getContact(data, t),

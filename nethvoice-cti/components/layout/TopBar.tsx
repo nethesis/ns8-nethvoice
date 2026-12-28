@@ -227,9 +227,9 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
           <span className='sr-only'>{t('TopBar.Open sidebar')}</span>
           <FontAwesomeIcon icon={faBars} className='h-5 w-5' aria-hidden='true' />
         </button>
-        <div className='flex flex-1 justify-end px-4 sm:px-6'>
+        <div className='flex min-w-0 flex-1 justify-end px-4 sm:px-6'>
           <GlobalSearch />
-          <div className='ml-2 flex items-center space-x-2'>
+          <div className='ml-6 flex min-w-0 items-center space-x-2'>
             {/* Status badge (voicemail or callforward) */}
             {(mainPresence === 'callforward' ||
               mainPresence === 'voicemail' ||
@@ -242,7 +242,7 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
                 }
                 rounded='full'
                 size='small'
-                className='z-[100]'
+                className='z-[100] min-w-0'
               >
                 <FontAwesomeIcon
                   icon={
@@ -252,26 +252,26 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
                       ? faMobile
                       : faVoicemail
                   }
-                  className='h-4 w-4 mr-1 text-primary dark:text-topBarTextDark'
+                  className='h-4 w-4 mr-1 shrink-0 text-primary dark:text-topBarTextDark'
                   aria-hidden='true'
                 />
-                <span>
+                <span className='truncate'>
                   {mainPresence === 'callforward'
                     ? t('TopBar.Call forward')
                     : mainPresence === 'cellphone'
                     ? t('TopBar.Cellphone')
                     : t('TopBar.Voicemail')}
+                  {profile?.endpoints?.cellphone[0]?.id &&
+                    mainPresence === 'cellphone' &&
+                    `${': ' + profile?.endpoints?.cellphone[0]?.id}`}
+                  {operatorsStore?.extensions[profile?.mainextension]?.cf !== '' &&
+                    mainPresence === 'callforward' &&
+                    `${': ' + operatorsStore?.extensions[profile?.mainextension]?.cf}`}
                 </span>
-                {profile?.endpoints?.cellphone[0]?.id &&
-                  mainPresence === 'cellphone' &&
-                  `${': ' + profile?.endpoints?.cellphone[0]?.id}`}
-                {operatorsStore?.extensions[profile?.mainextension]?.cf !== '' &&
-                  mainPresence === 'callforward' &&
-                  `${': ' + operatorsStore?.extensions[profile?.mainextension]?.cf}`}
               </Badge>
             )}
 
-            <div className='flex items-center gap-2'>
+            <div className='flex shrink-0 items-center gap-2'>
               <NotificationBell />
               {/* Profile dropdown */}
               {userMenu}

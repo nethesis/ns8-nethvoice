@@ -38,6 +38,7 @@ import { UserNavBar } from './UserNavBar'
 import { getProfilingInfo } from '../../services/profiling'
 import { ProfilingTypes } from '../../models/profiling'
 import { Portal } from '@headlessui/react'
+import { createPortal } from 'react-dom'
 import { ParkCards } from '../parks/parkCards'
 import { motion, useAnimation } from 'motion/react'
 import { pauseQueue, unpauseQueue } from '../../lib/queuesLib'
@@ -1434,9 +1435,9 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
 
             {/* Secondary column (hidden on smaller screens) */}
             <UserNavBar />
-            <div className='absolute top-6 right-9 z-50'>
-              {toast?.isShown && (
-                <div>
+            {toast?.isShown &&
+              createPortal(
+                <div className='absolute top-6 right-9 z-50'>
                   <Toast
                     type={toast?.contentType || 'info'}
                     title={toast?.tytle || ''}
@@ -1448,9 +1449,9 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
                   >
                     {toast?.message}
                   </Toast>
-                </div>
+                </div>,
+                document.body,
               )}
-            </div>
 
             {showParkingFooter ? (
               <motion.div

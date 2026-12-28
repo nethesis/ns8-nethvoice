@@ -216,6 +216,9 @@ export const eventAlertKind = ({
   return kind === 'toast' && isListVisible ? 'listed' : kind
 }
 
+export const hidesDetails = (preferences: NotificationPreferences | null): boolean =>
+  preferences?.hide_details ?? true
+
 export const counterText = (count: number): string =>
   count > 99 ? '99+' : count > 0 ? String(count) : ''
 
@@ -248,4 +251,15 @@ export const availableActions = ({ type, data }: NotificationItem): Notification
     default:
       return []
   }
+}
+
+export const rowActions = (item: NotificationItem, canCopy: boolean): NotificationAction[] =>
+  availableActions(item).filter((action) => canCopy || action !== 'copy_summary')
+
+export const toastAction = (
+  item: NotificationItem,
+  isBusy: boolean,
+): NotificationAction | undefined => {
+  const [mainAction] = availableActions(item)
+  return isBusy && mainAction === 'call_back' ? undefined : mainAction
 }

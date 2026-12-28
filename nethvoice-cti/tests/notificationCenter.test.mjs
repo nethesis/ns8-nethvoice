@@ -13,7 +13,10 @@ import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   eventAlertKind,
   groupByDay,
+  hidesDetails,
   isQuietTime,
+  rowActions,
+  toastAction,
 } from '../lib/notificationCenter.ts'
 
 process.env.TZ = 'Europe/Rome'
@@ -359,4 +362,24 @@ test('the default preferences apply until the saved ones arrive', () => {
   assert.equal(DEFAULT_NOTIFICATION_PREFERENCES.types.transcription_ready.enabled, false)
   assert.equal(DEFAULT_NOTIFICATION_PREFERENCES.hide_details, false)
   assert.equal(DEFAULT_NOTIFICATION_PREFERENCES.quiet_hours.enabled, false)
+})
+
+test('the details stay hidden until the preferences arrive', () => {
+  assert.equal(hidesDetails(null), true)
+  assert.equal(hidesDetails(DEFAULT_NOTIFICATION_PREFERENCES), false)
+  assert.equal(hidesDetails({ ...DEFAULT_NOTIFICATION_PREFERENCES, hide_details: true }), true)
+})
+
+test('a row offers to copy only when the browser can', () => {
+  const summary = item(1, { type: 'summary_ready' })
+  assert.deepEqual(rowActions(summary, true), ['show_summary', 'copy_summary'])
+  assert.deepEqual(rowActions(summary, false), ['show_summary'])
+  assert.deepEqual(rowActions(item(1, { type: 'chat_message' }), true), [])
+})
+
+test('the toast does not offer to call back during a call', () => {
+  assert.equal(toastAction(item(1), false), 'call_back')
+  assert.equal(toastAction(item(1), true), undefined)
+  assert.equal(toastAction(item(1, { type: 'voicemail' }), true), 'listen')
+  assert.equal(toastAction(item(1, { type: 'chat_message' }), false), undefined)
 })

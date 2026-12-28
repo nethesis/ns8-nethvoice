@@ -6,6 +6,7 @@ import { useSelector } from 'react-redux'
 import { useTranslation } from 'react-i18next'
 import { useEventListener } from '../../lib/hooks/useEventListener'
 import {
+  isUserBusy,
   openNotification,
   openNotificationsDrawer,
   runNotificationAction,
@@ -13,9 +14,9 @@ import {
 import { claimAlert, createAlertQueue } from '../../lib/notificationAlerts'
 import {
   applyNotificationEvent,
-  availableActions,
-  DEFAULT_NOTIFICATION_PREFERENCES,
   eventAlertKind,
+  hidesDetails,
+  toastAction,
 } from '../../lib/notificationCenter'
 import type { NotificationEventTypes, NotificationItem } from '../../lib/notificationCenter'
 import { closeToast, openToast } from '../../lib/utils'
@@ -26,24 +27,63 @@ import {
   ACTION_LABELS,
   getNotificationDescription,
   getNotificationTitle,
-  isKnownType,
 } from './notificationTexts'
 
 const OTHER_TABS_DELAY_MS = 500
 const TOAST_TIMEOUT_MS = 5000
 
+const NotificationToastContent: FC<{ item: NotificationItem }> = ({ item }) => {
+  const { t } = useTranslation()
+  const isBusy = useSelector(isUserBusy)
+  const action = toastAction(item, isBusy)
+
+  return (
+    <>
+      {getNotificationDescription(item, t)}
+      <div className='mt-4'>
+        <Button
+          type='button'
+          variant='white'
+          onClick={() => {
+            closeToast()
+            if (action) {
+              runNotificationAction(action, item)
+            } else {
+              openNotificationsDrawer()
+            }
+          }}
+        >
+          {t(action ? ACTION_LABELS[action] : 'Notifications.Show notifications')}
+        </Button>
+      </div>
+    </>
+  )
+}
+
 export const NotificationAlerts: FC = () => {
   const { t } = useTranslation()
   const username = useSelector((state: RootState) => state.authentication.username)
   const queue = useRef<ReturnType<typeof createAlertQueue> | null>(null)
-  const systemAlerts = useRef(new Set<Notification>())
-  const toastMessage = useRef<ReactNode>(null)
+  const systemAlerts = useRef(new Map<number, Notification>())
+  const toast = useRef<{ id: number; message: ReactNode } | null>(null)
+
+  const dismiss = (id?: number) => {
+    systemAlerts.current.forEach((alert, alertId) => {
+      if (id === undefined || alertId === id) {
+        alert.close()
+        systemAlerts.current.delete(alertId)
+      }
+    })
+    const isToastDismissed = toast.current && (id === undefined || toast.current.id === id)
+    if (isToastDismissed && store.getState().toast.message === toast.current?.message) {
+      closeToast()
+    }
+  }
 
   useEffect(() => {
     if (!username) {
       return
     }
-    const alerts = systemAlerts.current
     const userQueue = createAlertQueue({
       claim: (id) => claimAlert(id, navigator.locks),
       delay: OTHER_TABS_DELAY_MS,
@@ -51,52 +91,27 @@ export const NotificationAlerts: FC = () => {
     queue.current = userQueue
 
     return () => {
-      userQueue.stop()
+      userQueue.cancelAll()
       queue.current = null
-      alerts.forEach((alert) => alert.close())
-      alerts.clear()
-      if (toastMessage.current && store.getState().toast.message === toastMessage.current) {
-        closeToast()
-      }
+      dismiss()
     }
   }, [username])
 
   const showToast = (item: NotificationItem) => {
-    const [mainAction] = isKnownType(item.type) ? availableActions(item) : []
-
-    toastMessage.current = (
-      <>
-        {getNotificationDescription(item, t)}
-        <div className='mt-4'>
-          <Button
-            type='button'
-            variant='white'
-            onClick={() => {
-              closeToast()
-              if (mainAction) {
-                runNotificationAction(mainAction, item)
-              } else {
-                openNotificationsDrawer()
-              }
-            }}
-          >
-            {t(mainAction ? ACTION_LABELS[mainAction] : 'Notifications.Show notifications')}
-          </Button>
-        </div>
-      </>
-    )
-    openToast('info', toastMessage.current, getNotificationTitle(item, t), TOAST_TIMEOUT_MS, true)
+    const message = <NotificationToastContent item={item} />
+    toast.current = { id: item.id, message }
+    openToast('info', message, getNotificationTitle(item, t), TOAST_TIMEOUT_MS, true)
   }
 
-  const showSystemAlert = (item: NotificationItem, hideDetails: boolean) => {
+  const showSystemAlert = (item: NotificationItem) => {
     const alert = new Notification(getNotificationTitle(item, t), {
-      body: hideDetails
+      body: hidesDetails(store.getState().notifications.preferences)
         ? t('Notifications.Open NethVoice for details')
         : getNotificationDescription(item, t),
       tag: `notification-${item.id}`,
     })
-    systemAlerts.current.add(alert)
-    alert.onclose = () => systemAlerts.current.delete(alert)
+    systemAlerts.current.set(item.id, alert)
+    alert.onclose = () => systemAlerts.current.delete(item.id)
     alert.onclick = () => {
       window.focus()
       alert.close()
@@ -104,13 +119,13 @@ export const NotificationAlerts: FC = () => {
     }
   }
 
-  const showAlert = (item: NotificationItem, hideDetails: boolean) => {
+  const showAlert = (item: NotificationItem) => {
     if (!('Notification' in window) || Notification.permission !== 'granted') {
       showToast(item)
       return
     }
     try {
-      showSystemAlert(item, hideDetails)
+      showSystemAlert(item)
     } catch (error) {
       showToast(item)
     }
@@ -119,14 +134,23 @@ export const NotificationAlerts: FC = () => {
   useEventListener('phone-island-notification', (event: NotificationEventTypes) => {
     const { notifications, sideDrawer, user } = store.getState()
     const { preferences, category } = notifications
-    const { hide_details: hideDetails } = preferences ?? DEFAULT_NOTIFICATION_PREFERENCES
     const isListVisible =
       sideDrawer.isShown &&
       sideDrawer.contentType === 'notifications' &&
       applyNotificationEvent([], event, category).length > 0
     const item = event.notification
 
+    if (event.action === 'cleared') {
+      queue.current?.cancelAll()
+      dismiss()
+      return
+    }
     if (!queue.current || !item) {
+      return
+    }
+    if (event.action === 'removed') {
+      queue.current.cancel(item.id)
+      dismiss(item.id)
       return
     }
 
@@ -148,7 +172,7 @@ export const NotificationAlerts: FC = () => {
         queue.current.add(item.id, () => showToast(item))
         break
       case 'system':
-        queue.current.add(item.id, () => showAlert(item, hideDetails), { wait: true })
+        queue.current.add(item.id, () => showAlert(item), { wait: true })
     }
   })
 

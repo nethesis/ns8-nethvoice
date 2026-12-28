@@ -5,6 +5,7 @@ import { t } from 'i18next'
 import { deleteVoicemail, getAllVoicemails } from '../services/voicemail'
 import { getSummaryCall } from '../services/user'
 import { store } from '../store'
+import type { RootState } from '../store'
 import { openAddToPhonebookDrawer } from './history'
 import { availableActions, callerNumber } from './notificationCenter'
 import type { NotificationAction, NotificationItem } from './notificationCenter'
@@ -38,13 +39,16 @@ const markAsRead = ({ id, read }: NotificationItem) => {
   }
 }
 
-const callBack = (item: NotificationItem) => {
-  const { operators, authentication } = store.getState()
+export const isUserBusy = ({ operators, authentication }: RootState): boolean => {
   const operator: any = (operators.operators as any)?.[authentication.username]
+  return operator?.mainPresence === 'busy'
+}
+
+const callBack = (item: NotificationItem) => {
   const number = callerNumber(item.data)
 
   closeNotificationsDrawer()
-  if (operator?.mainPresence === 'busy') {
+  if (isUserBusy(store.getState())) {
     transferCallToExtension(number)
   } else {
     callPhoneNumber(number)

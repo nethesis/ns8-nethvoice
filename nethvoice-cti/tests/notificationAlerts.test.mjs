@@ -40,7 +40,7 @@ test('the tab in use wins over the background ones', async (t) => {
   assert.deepEqual(shown, ['in use'])
 })
 
-test('a stopped queue shows nothing, waiting or already claiming', async (t) => {
+test('a cancelled queue shows nothing, waiting or already claiming', async (t) => {
   withTimers(t)
   const shown = []
   let answer
@@ -48,11 +48,30 @@ test('a stopped queue shows nothing, waiting or already claiming', async (t) => 
   const queue = createAlertQueue({ claim, delay: DELAY })
   queue.add(1, () => shown.push(1), { wait: true })
   queue.add(2, () => shown.push(2))
-  queue.stop()
+  queue.cancelAll()
   answer(true)
   t.mock.timers.tick(DELAY)
   await settle()
   assert.deepEqual(shown, [])
+})
+
+test('a removed notification does not alert, waiting or already claiming', async (t) => {
+  withTimers(t)
+  const shown = []
+  const answers = []
+  const claim = () => new Promise((resolve) => answers.push(resolve))
+  const queue = createAlertQueue({ claim, delay: DELAY })
+  queue.add(1, () => shown.push(1), { wait: true })
+  queue.add(2, () => shown.push(2))
+  queue.add(3, () => shown.push(3))
+  queue.cancel(1)
+  queue.cancel(2)
+  answers.forEach((answer) => answer(true))
+  t.mock.timers.tick(DELAY)
+  await settle()
+  assert.equal(answers.length, 2)
+  assert.deepEqual(shown, [3])
+  assert.equal(queue.ids.has(1), true)
 })
 
 test('a notification is known as soon as it is added', () => {
@@ -60,7 +79,7 @@ test('a notification is known as soon as it is added', () => {
   assert.equal(queue.ids.has(1), false)
   queue.add(1, () => {}, { wait: true })
   assert.equal(queue.ids.has(1), true)
-  queue.stop()
+  queue.cancelAll()
 })
 
 test('a claim is granted once, and always without the browser support', async (t) => {

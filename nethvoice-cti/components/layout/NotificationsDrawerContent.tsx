@@ -13,9 +13,10 @@ import type { NotificationCategory, NotificationItem } from '../../lib/notificat
 import { getErrorDescription } from '../../lib/notifications'
 import { Dispatch, RootState, store } from '../../store'
 import { Button, ConfirmationModal, EmptyState, InlineNotification } from '../common'
+import { CustomThemedTooltip } from '../common/CustomThemedTooltip'
 import { DrawerHeader } from '../common/DrawerHeader'
 import { Skeleton } from '../common/Skeleton'
-import { getMenuButtonId, NotificationRow } from '../notifications/NotificationRow'
+import { getMenuButtonId, MENU_TOOLTIP_ID, NotificationRow } from '../notifications/NotificationRow'
 
 const FILTERS: { category: NotificationCategory; label: string }[] = [
   { category: 'all', label: 'Notifications.All' },
@@ -275,6 +276,8 @@ export const NotificationsDrawerContent = forwardRef<
           </Button>
         )}
       </div>
+
+      <CustomThemedTooltip id={MENU_TOOLTIP_ID} place='left' />
 
       <ConfirmationModal
         show={isRemoveAllShown}

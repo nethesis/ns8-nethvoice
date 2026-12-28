@@ -26,34 +26,30 @@ export const claimAlert = (id: number, locks: LockManager | undefined): Promise<
 
 export const createAlertQueue = ({ claim, delay }: AlertQueueOptions) => {
   const ids = new Set<number>()
-  const timers = new Set<ReturnType<typeof setTimeout>>()
-  let isActive = true
+  const pending = new Map<number, ReturnType<typeof setTimeout> | undefined>()
 
   const showIfClaimed = async (id: number, show: () => void) => {
     const isClaimed = await claim(id)
-    if (isClaimed && isActive) {
+    if (pending.delete(id) && isClaimed) {
       show()
     }
+  }
+
+  const cancel = (id: number) => {
+    clearTimeout(pending.get(id))
+    pending.delete(id)
   }
 
   return {
     ids: ids as ReadonlySet<number>,
     add: (id: number, show: () => void, { wait = false } = {}) => {
       ids.add(id)
+      pending.set(id, wait ? setTimeout(() => showIfClaimed(id, show), delay) : undefined)
       if (!wait) {
         showIfClaimed(id, show)
-        return
       }
-      const timer = setTimeout(() => {
-        timers.delete(timer)
-        showIfClaimed(id, show)
-      }, delay)
-      timers.add(timer)
     },
-    stop: () => {
-      isActive = false
-      timers.forEach((timer) => clearTimeout(timer))
-      timers.clear()
-    },
+    cancel,
+    cancelAll: () => Array.from(pending.keys()).forEach(cancel),
   }
 }
