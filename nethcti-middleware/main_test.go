@@ -1483,6 +1483,7 @@ func TestNotificationRoutesRequireAuthentication(t *testing.T) {
 	for _, route := range []string{
 		"GET /notifications", "PATCH /notifications/1", "POST /notifications/read-all", "DELETE /notifications",
 		"DELETE /notifications/1", "GET /notifications/preferences", "PUT /notifications/preferences",
+		"POST /user/settings",
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		status, _ := notificationRequest(t, method, path, "", "{}")

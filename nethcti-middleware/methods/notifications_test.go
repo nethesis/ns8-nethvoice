@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -25,7 +26,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/nethesis/nethcti-middleware/configuration"
 	"github.com/nethesis/nethcti-middleware/logs"
+	"github.com/nethesis/nethcti-middleware/models"
 	"github.com/nethesis/nethcti-middleware/notifications"
 	"github.com/nethesis/nethcti-middleware/store"
 )
@@ -70,11 +73,13 @@ func serveNotifications(username, method, target, body string) *httptest.Respons
 	router.DELETE("/notifications/:id", DeleteNotification)
 	router.GET("/notifications/preferences", GetNotificationPreferences)
 	router.PUT("/notifications/preferences", UpdateNotificationPreferences)
+	router.POST("/user/settings", SaveUserSettings)
 	router.POST("/admin/notifications/events", AdminNotificationEvent)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer token")
 	router.ServeHTTP(w, req)
 	return w
 }
@@ -294,6 +299,64 @@ func TestNotificationPreferences(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
 	assert.Equal(t, expected, response.Data)
+}
+
+func TestNotificationPreferencesArePublishedOnlyWhenSaved(t *testing.T) {
+	var saveFailure, readFailure error
+	swap(t, &saveNotificationPreferencesFunc, func(context.Context, string, notifications.Preferences) error { return saveFailure })
+	swap(t, &getNotificationPreferencesFunc, func(context.Context, string) (notifications.Preferences, error) {
+		return notifications.DefaultPreferences(), readFailure
+	})
+	events := capturePublished(t)
+
+	assert.Equal(t, http.StatusBadRequest, serveNotifications("alice", "PUT", "/notifications/preferences", "null").Code)
+	assert.Equal(t, http.StatusOK, serveNotifications("alice", "GET", "/notifications/preferences", "").Code)
+	saveFailure = errors.New("no database")
+	assert.Equal(t, http.StatusInternalServerError, serveNotifications("alice", "PUT", "/notifications/preferences", "{}").Code)
+	assert.Empty(t, *events)
+
+	saveFailure = nil
+	assert.Equal(t, http.StatusOK, serveNotifications("alice", "PUT", "/notifications/preferences", "{}").Code)
+	expected := published{"alice", notifications.ActionPreferencesUpdated, 0, false}
+	assert.Equal(t, []published{expected}, *events)
+
+	readFailure = errors.New("no database")
+	serveNotifications("alice", "PUT", "/notifications/preferences", "{}")
+	assert.Equal(t, []published{expected, expected}, *events)
+}
+
+func TestUserSettingsPublishTheSummarySwitch(t *testing.T) {
+	status := http.StatusOK
+	var forwarded []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		assert.NoError(t, err)
+		assert.Equal(t, "legacy-token", r.Header.Get("Authorization"))
+		forwarded = append(forwarded, r.Method+" "+r.URL.Path+" "+string(body))
+		w.WriteHeader(status)
+	}))
+	t.Cleanup(srv.Close)
+	swap(t, &configuration.Config, configuration.Config)
+	configuration.Config.V1Protocol = "http"
+	configuration.Config.V1ApiEndpoint = strings.TrimPrefix(srv.URL, "http://")
+	configuration.Config.V1ApiPath = "/webrest"
+	store.UserSessionInit()
+	store.UserSessions["alice"] = &models.UserSession{Username: "alice", NethCTIToken: "legacy-token"}
+	events := capturePublished(t)
+
+	var expected []string
+	save := func(body string) {
+		expected = append(expected, "POST /webrest/user/settings "+body)
+		assert.Equal(t, status, serveNotifications("alice", "POST", "/user/settings", body).Code, body)
+	}
+	save(`{"theme":"dark"}`)
+	assert.Empty(t, *events)
+	save(`{"call_summary_notifications":false}`)
+	assert.Equal(t, []published{{"alice", notifications.ActionPreferencesUpdated, 0, false}}, *events)
+	status = http.StatusInternalServerError
+	save(`{"call_summary_notifications":true}`)
+	assert.Len(t, *events, 1)
+	assert.Equal(t, expected, forwarded)
 }
 
 func TestNotificationPartialTypePreferencesKeepTheDefaults(t *testing.T) {

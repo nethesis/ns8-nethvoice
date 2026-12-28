@@ -24,11 +24,12 @@ import (
 type Action string
 
 const (
-	ActionCreated Action = "created"
-	ActionUpdated Action = "updated"
-	ActionRemoved Action = "removed"
-	ActionReadAll Action = "read_all"
-	ActionCleared Action = "cleared"
+	ActionCreated            Action = "created"
+	ActionUpdated            Action = "updated"
+	ActionRemoved            Action = "removed"
+	ActionReadAll            Action = "read_all"
+	ActionCleared            Action = "cleared"
+	ActionPreferencesUpdated Action = "preferences_updated"
 )
 
 const (

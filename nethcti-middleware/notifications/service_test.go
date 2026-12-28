@@ -662,6 +662,23 @@ func TestPublishWithoutPublisherDoesNothing(t *testing.T) {
 	assert.Equal(t, []string{"missed_call 1.1"}, keys(t, "mario"))
 }
 
+func TestPublishPreferencesUpdated(t *testing.T) {
+	r := setup(t)
+	insertCDR(t, ringMario("10:00:00"))
+	reconcile(t, "1.1")
+	require.Len(t, r.all(), 1)
+
+	notifications.Publish(ctx, "mario", notifications.ActionPreferencesUpdated, nil, false)
+	expected := notifications.Event{Username: "mario", Action: notifications.ActionPreferencesUpdated, UnreadCount: 1}
+	require.Len(t, r.all(), 2)
+	assert.Equal(t, expected, r.all()[1])
+
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	notifications.Publish(cancelled, "mario", notifications.ActionPreferencesUpdated, nil, false)
+	assert.Len(t, r.all(), 2)
+}
+
 func holdPublisher(t *testing.T) (<-chan struct{}, func()) {
 	t.Helper()
 	publishing, release := make(chan struct{}, 10), make(chan struct{})

@@ -137,6 +137,7 @@ export const createNotificationSync = ({ api, update, onError }: NotificationSyn
   let preferencesRead = 0
   let lastAppliedRead = 0
   let isWritingPreferences = false
+  let isRereadDue = false
   let preferenceUpdates: PreferencesUpdate[] = []
   let preferencesRequest: Promise<boolean> | null = null
   const preferenceReads = new Set<Promise<PreferencesResult>>()
@@ -303,6 +304,7 @@ export const createNotificationSync = ({ api, update, onError }: NotificationSyn
     let failure: unknown
 
     while (preferenceUpdates.length) {
+      rereadIfDue()
       while (preferenceReads.size) {
         await Promise.all(preferenceReads)
       }
@@ -340,6 +342,7 @@ export const createNotificationSync = ({ api, update, onError }: NotificationSyn
     if (!isSaved) {
       onError('preferences', failure)
     }
+    rereadIfDue()
     return isSaved
   }
 
@@ -367,6 +370,13 @@ export const createNotificationSync = ({ api, update, onError }: NotificationSyn
     return result
   }
 
+  const rereadIfDue = () => {
+    if (isRereadDue) {
+      isRereadDue = false
+      loadPreferences()
+    }
+  }
+
   const savePreferences = (change: PreferencesUpdate): Promise<boolean> => {
     if (!savedPreferences) {
       return Promise.resolve(false)
@@ -387,6 +397,12 @@ export const createNotificationSync = ({ api, update, onError }: NotificationSyn
       unreadCount: event.unread_count,
       ...(event.action === 'cleared' && { nextCursor: '' }),
     })
+    if (event.action === 'preferences_updated') {
+      isRereadDue = true
+      if (!isWritingPreferences) {
+        rereadIfDue()
+      }
+    }
   }
 
   const reset = () => {
@@ -398,6 +414,7 @@ export const createNotificationSync = ({ api, update, onError }: NotificationSyn
     recordings.clear()
     savedPreferences = null
     isWritingPreferences = false
+    isRereadDue = false
     preferenceUpdates = []
     preferenceReads.clear()
     preferencesRequest = null

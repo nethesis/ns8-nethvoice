@@ -706,6 +706,109 @@ test('a late read does not replace a newer one', async () => {
   assert.equal(center.state.preferences.hide_details, true)
 })
 
+const withListAndPreferences = async () => {
+  const center = await loaded(page([item(1)]))
+  center.sync.loadPreferences()
+  await center.last().resolve(preferences())
+  center.calls.length = 0
+  return center
+}
+
+const changedElsewhere = (unreadCount = 1) => event('preferences_updated', unreadCount, null)
+
+test('preferences changed in another client are read again once', async () => {
+  const center = await withListAndPreferences()
+  center.sync.handleEvent(changedElsewhere(4))
+  assert.deepEqual(
+    center.calls.map(({ name }) => name),
+    ['getNotificationPreferences'],
+  )
+  assert.equal(center.state.unreadCount, 4)
+  assert.deepEqual(center.ids, [1])
+  assert.deepEqual(center.read, [])
+  await center.last().resolve(preferences({ hide_details: true }))
+  assert.equal(center.state.preferences.hide_details, true)
+  assert.equal(center.calls.length, 1)
+  assert.deepEqual(center.errors, [])
+})
+
+test('the event of an own change reads the preferences once and sends nothing', async () => {
+  const saved = preferences({ hide_details: true })
+  for (const eventFirst of [true, false]) {
+    const center = await withListAndPreferences()
+    const done = center.sync.savePreferences(changing({ hide_details: true }))
+    const save = center.last()
+    if (eventFirst) {
+      center.sync.handleEvent(changedElsewhere())
+      assert.equal(center.calls.length, 1)
+    }
+    await save.resolve(saved)
+    assert.equal(await done, true)
+    if (!eventFirst) {
+      center.sync.handleEvent(changedElsewhere())
+    }
+    assert.deepEqual(
+      center.calls.map(({ name }) => name),
+      ['saveNotificationPreferences', 'getNotificationPreferences'],
+    )
+    await center.last().resolve(saved)
+    assert.equal(center.calls.length, 2)
+    assert.deepEqual(center.state.preferences, saved)
+  }
+})
+
+test('an event during a save keeps the later choice and what was changed elsewhere', async () => {
+  const center = await withListAndPreferences()
+  const elsewhere = preferences({ hide_details: true, types: withoutSummaries() })
+  const all = { ...elsewhere, hide_details: false, mute_in_dnd: false }
+  center.sync.savePreferences(changing({ hide_details: true }))
+  const save = center.last()
+  center.sync.handleEvent(changedElsewhere())
+  const done = center.sync.savePreferences(changing({ hide_details: false, mute_in_dnd: false }))
+  await save.resolve(preferences({ hide_details: true }))
+  assert.equal(center.last().name, 'getNotificationPreferences')
+  assert.equal(center.state.preferences.hide_details, false)
+  await center.last().resolve(elsewhere)
+  assert.equal(center.state.preferences.hide_details, false)
+  assert.equal(center.last().name, 'saveNotificationPreferences')
+  assert.deepEqual(center.last().args, [all])
+  await center.last().resolve(all)
+  assert.equal(await done, true)
+  assert.deepEqual(center.state.preferences, all)
+  assert.equal(center.calls.length, 3)
+})
+
+test('an event during a failed save shows what was changed elsewhere', async () => {
+  const center = await withListAndPreferences()
+  const elsewhere = preferences({ mute_in_dnd: false })
+  const done = center.sync.savePreferences(changing({ hide_details: true }))
+  const save = center.last()
+  center.sync.handleEvent(changedElsewhere())
+  await save.reject(httpError(500))
+  assert.equal(await done, false)
+  await center.last().resolve(elsewhere)
+  assert.deepEqual(center.state.preferences, elsewhere)
+  assert.deepEqual(center.errors, ['preferences'])
+  assert.equal(center.calls.length, 2)
+})
+
+test('an event received during a save is forgotten by a reset', async () => {
+  const center = await withListAndPreferences()
+  center.sync.savePreferences(changing({ hide_details: true }))
+  const save = center.last()
+  center.sync.handleEvent(changedElsewhere())
+  center.sync.reset()
+  center.sync.handleEvent(changedElsewhere())
+  await save.resolve(preferences({ hide_details: true }))
+  assert.equal(center.calls.length, 1)
+  center.sync.loadPreferences()
+  await center.last().resolve(preferences())
+  const done = center.sync.savePreferences(changing({ mute_in_dnd: false }))
+  await center.last().resolve(preferences({ mute_in_dnd: false }))
+  assert.equal(await done, true)
+  assert.equal(center.calls.length, 3)
+})
+
 test('a failed read leaves the preferences as they are', async () => {
   const center = await withPreferences()
   const done = center.sync.loadPreferences()

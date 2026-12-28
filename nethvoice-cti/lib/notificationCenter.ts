@@ -44,8 +44,8 @@ export type NotificationAction =
   | 'copy_summary'
 
 export interface NotificationEventTypes {
-  action: 'created' | 'updated' | 'removed' | 'read_all' | 'cleared'
-  notification?: NotificationItem
+  action: 'created' | 'updated' | 'removed' | 'read_all' | 'cleared' | 'preferences_updated'
+  notification?: NotificationItem | null
   unread_count: number
   alert: boolean
 }

@@ -159,6 +159,23 @@ func TestBroadcastNotificationMessageFormat(t *testing.T) {
 	require.Equal(t, `42["notification",{"action":"read_all","unread_count":0,"alert":false}]`, readRaw(t, client))
 }
 
+func TestBroadcastPreferencesUpdatedReachesEveryClientOfTheUser(t *testing.T) {
+	server, serverConns := newWSTestServer(t)
+	useTestConnManager(t)
+	cti, _ := connectUser(t, server, serverConns, "alice", "")
+	nethlink, _ := connectUser(t, server, serverConns, "alice", "nethlink")
+	other, _ := connectUser(t, server, serverConns, "bob", "")
+
+	BroadcastNotification(notifications.Event{Username: "alice", Action: notifications.ActionPreferencesUpdated, UnreadCount: 4, Alert: true})
+
+	for _, client := range []*websocket.Conn{cti, nethlink} {
+		message := readRaw(t, client)
+		require.True(t, strings.HasPrefix(message, "42"), message)
+		require.JSONEq(t, `["notification",{"action":"preferences_updated","alert":false,"notification":null,"unread_count":4}]`, message[2:])
+	}
+	requireSilence(t, other)
+}
+
 func TestBroadcastNotificationAlertsOneClient(t *testing.T) {
 	cases := []struct {
 		name    string

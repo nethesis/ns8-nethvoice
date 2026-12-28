@@ -146,7 +146,7 @@ components:
       properties:
         action:
           type: string
-          enum: [created, updated, removed, read_all, cleared]
+          enum: [created, updated, removed, read_all, cleared, preferences_updated]
         notification:
           $ref: '#/components/schemas/Notification'
         unread_count:
@@ -2581,7 +2581,10 @@ paths:
 
         Changes are also pushed on the WebSocket (/ws/) as a socket.io `notification`
         event, whose payload is the NotificationSocketEvent schema. `notification` is
-        present for created, updated and removed.
+        present for created, updated and removed, and null for preferences_updated.
+        preferences_updated is sent when the preferences are saved, also through the
+        call_summary_notifications setting of POST /user/settings: read them again with
+        GET /notifications/preferences.
       parameters:
         - name: category
           in: query
@@ -2811,6 +2814,8 @@ paths:
       description: >-
         Omitted settings take their default value. The summary_ready switch is also written to the
         call_summary_notifications user setting, which decides its value when the preferences are read.
+        Every connection of the user receives a WebSocket `notification` event with action
+        preferences_updated.
       requestBody:
         required: true
         content:

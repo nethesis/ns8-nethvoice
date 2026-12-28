@@ -279,6 +279,8 @@ func createRouter() *gin.Engine {
 		api.GET("/notifications/preferences", methods.GetNotificationPreferences)
 		api.PUT("/notifications/preferences", middleware.BodyLimit(32<<10), methods.UpdateNotificationPreferences)
 
+		api.POST("/user/settings", methods.SaveUserSettings)
+
 		// NethLink heartbeat
 		api.POST("/user/nethlink", methods.NethlinkHeartbeat)
 

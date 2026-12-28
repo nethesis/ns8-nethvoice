@@ -6,6 +6,7 @@
 package methods
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -178,7 +179,26 @@ func UpdateNotificationPreferences(c *gin.Context) {
 		respondNotificationError(c, err)
 		return
 	}
+	publishNotificationChange(c, username, notifications.ActionPreferencesUpdated, nil)
 	respondNotificationPreferences(c, username)
+}
+
+func SaveUserSettings(c *gin.Context) {
+	body, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		respondNotification(c, http.StatusBadRequest, "invalid settings", nil)
+		return
+	}
+	c.Request.Body = io.NopCloser(bytes.NewReader(body))
+	proxyV1RequestFunc(c, c.Request.URL.Path)
+	if c.Writer.Status() != http.StatusOK || !bytes.Contains(body, []byte(notifications.SummarySetting)) {
+		return
+	}
+	username, err := getUsernameFromContext(c)
+	if err != nil {
+		return
+	}
+	publishNotificationChange(c, store.CanonicalUsername(username), notifications.ActionPreferencesUpdated, nil)
 }
 
 func AdminNotificationEvent(c *gin.Context) {

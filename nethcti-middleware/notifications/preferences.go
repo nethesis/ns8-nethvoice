@@ -16,7 +16,7 @@ import (
 	"strconv"
 )
 
-const summarySetting = "call_summary_notifications"
+const SummarySetting = "call_summary_notifications"
 
 var clockPattern = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 
@@ -47,7 +47,7 @@ func GetPreferences(ctx context.Context, username string) (Preferences, error) {
 func applySummarySetting(ctx context.Context, conn *sql.DB, username string, types map[Type]TypePreference) {
 	var value sql.NullString
 	err := conn.QueryRowContext(ctx, "SELECT value FROM user_settings WHERE username = ? AND key_name = ?",
-		username, summarySetting).Scan(&value)
+		username, SummarySetting).Scan(&value)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			logError(fmt.Sprintf("cannot read the summary setting of %s", username), err)
@@ -84,7 +84,7 @@ func SavePreferences(ctx context.Context, username string, p Preferences) error 
 	}
 	if _, err := tx.ExecContext(ctx,
 		"INSERT INTO user_settings (username, key_name, value) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)",
-		username, summarySetting, strconv.FormatBool(p.Types[TypeSummaryReady].Enabled)); err != nil {
+		username, SummarySetting, strconv.FormatBool(p.Types[TypeSummaryReady].Enabled)); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -332,7 +332,7 @@ const eventInput = (over = {}) => ({
 test('only a created notification alerts', () => {
   assert.equal(eventAlertKind(eventInput()), 'toast')
   assert.equal(eventAlertKind(eventInput({ pageFocused: false })), 'system')
-  for (const action of ['updated', 'removed', 'read_all', 'cleared']) {
+  for (const action of ['updated', 'removed', 'read_all', 'cleared', 'preferences_updated']) {
     const other = { ...event(action, item(1)), alert: true }
     assert.equal(eventAlertKind(eventInput({ event: other })), 'none', action)
   }

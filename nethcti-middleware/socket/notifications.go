@@ -57,6 +57,11 @@ type notificationPayload struct {
 	Alert        bool                        `json:"alert"`
 }
 
+type preferencesPayload struct {
+	notificationPayload
+	Notification *notifications.Notification `json:"notification"`
+}
+
 func BroadcastNotification(ev notifications.Event) {
 	targets, nethlinkConnected := connManager.connectionsOfUser(ev.Username)
 	if len(targets) == 0 {
@@ -176,7 +181,11 @@ func (w *connWriter) writeNotification(pending pendingNotification) error {
 		payload.Alert = shouldAlert(recipient.Audience, pending.nethlinkConnected, version, payload.Notification.Type)
 	}
 
-	message, err := json.Marshal([]interface{}{"notification", payload})
+	var content interface{} = payload
+	if payload.Action == notifications.ActionPreferencesUpdated {
+		content = preferencesPayload{notificationPayload: payload}
+	}
+	message, err := json.Marshal([]interface{}{"notification", content})
 	if err != nil {
 		return err
 	}
