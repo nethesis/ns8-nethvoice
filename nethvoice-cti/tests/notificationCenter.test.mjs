@@ -16,7 +16,7 @@ import {
   hidesDetails,
   isQuietTime,
   rowActions,
-  toastAction,
+  notificationButton,
 } from '../lib/notificationCenter.ts'
 
 process.env.TZ = 'Europe/Rome'
@@ -378,8 +378,21 @@ test('a row offers to copy only when the browser can', () => {
 })
 
 test('the toast does not offer to call back during a call', () => {
-  assert.equal(toastAction(item(1), false), 'call_back')
-  assert.equal(toastAction(item(1), true), undefined)
-  assert.equal(toastAction(item(1, { type: 'voicemail' }), true), 'listen')
-  assert.equal(toastAction(item(1, { type: 'chat_message' }), false), undefined)
+  const button = (over, isBusy) =>
+    notificationButton(item(1, over), { canCallBack: !isBusy, isModalOpen: false })
+  assert.equal(button({}, false), 'call_back')
+  assert.equal(button({}, true), 'show_notifications')
+  assert.equal(button({ type: 'voicemail' }, true), 'listen')
+  assert.equal(button({ type: 'chat_message' }, false), 'show_notifications')
+})
+
+test('the toast does not offer to open a drawer under an open modal', () => {
+  const button = (over, isBusy = false) =>
+    notificationButton(item(1, over), { canCallBack: !isBusy, isModalOpen: true })
+  assert.equal(button({ type: 'summary_ready' }), undefined)
+  assert.equal(button({ type: 'transcription_ready' }), undefined)
+  assert.equal(button({ type: 'chat_message' }), undefined)
+  assert.equal(button({}, true), undefined)
+  assert.equal(button({}), 'call_back')
+  assert.equal(button({ type: 'voicemail' }), 'listen')
 })

@@ -10,6 +10,7 @@ import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/re
 import { Button } from '../common'
 import { Toast } from '../common/Toast'
 import { CustomThemedTooltip } from '../common/CustomThemedTooltip'
+import { useRegisterModal } from '../../hooks/useOpenModals'
 import { useTheme } from '../../theme/Context'
 import { RootState } from '../../store'
 import { closeToast } from '../../lib/utils'
@@ -40,6 +41,7 @@ export const ExpandedVideoView: React.FC<ExpandedVideoViewProps> = ({
   const { modal: modalTheme } = useTheme().theme
   const toast = useSelector((state: RootState) => state.toast)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
+  useRegisterModal(true)
   const title = capitalizeFirstLetter(source?.description) || t('Streaming.Video source')
 
   const handleCallSource = (callSource: VideoSource) => {

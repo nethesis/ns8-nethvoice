@@ -4,21 +4,18 @@
 import { FC, ReactNode, useEffect, useRef } from 'react'
 import { useSelector } from 'react-redux'
 import { useTranslation } from 'react-i18next'
+import { useIsModalOpen } from '../../hooks/useOpenModals'
 import { useEventListener } from '../../lib/hooks/useEventListener'
-import {
-  isUserBusy,
-  openNotification,
-  openNotificationsDrawer,
-  runNotificationAction,
-} from '../../lib/notificationActions'
+import { isUserBusy, runNotificationAction } from '../../lib/notificationActions'
 import { claimAlert, createAlertQueue } from '../../lib/notificationAlerts'
 import {
   applyNotificationEvent,
   eventAlertKind,
   hidesDetails,
-  toastAction,
+  notificationButton,
 } from '../../lib/notificationCenter'
 import type { NotificationEventTypes, NotificationItem } from '../../lib/notificationCenter'
+import { isModalOpen } from '../../lib/openModals'
 import { closeToast, openToast } from '../../lib/utils'
 import { store } from '../../store'
 import type { RootState } from '../../store'
@@ -35,27 +32,28 @@ const TOAST_TIMEOUT_MS = 5000
 const NotificationToastContent: FC<{ item: NotificationItem }> = ({ item }) => {
   const { t } = useTranslation()
   const isBusy = useSelector(isUserBusy)
-  const action = toastAction(item, isBusy)
+  const button = notificationButton(item, {
+    canCallBack: !isBusy,
+    isModalOpen: useIsModalOpen(),
+  })
 
   return (
     <>
       {getNotificationDescription(item, t)}
-      <div className='mt-4'>
-        <Button
-          type='button'
-          variant='white'
-          onClick={() => {
-            closeToast()
-            if (action) {
-              runNotificationAction(action, item)
-            } else {
-              openNotificationsDrawer()
-            }
-          }}
-        >
-          {t(action ? ACTION_LABELS[action] : 'Notifications.Show notifications')}
-        </Button>
-      </div>
+      {button && (
+        <div className='mt-4'>
+          <Button
+            type='button'
+            variant='white'
+            onClick={() => {
+              closeToast()
+              runNotificationAction(button, item)
+            }}
+          >
+            {t(ACTION_LABELS[button])}
+          </Button>
+        </div>
+      )}
     </>
   )
 }
@@ -115,7 +113,12 @@ export const NotificationAlerts: FC = () => {
     alert.onclick = () => {
       window.focus()
       alert.close()
-      openNotification(item)
+      const button = notificationButton(item, { canCallBack: false, isModalOpen: isModalOpen() })
+      if (button) {
+        runNotificationAction(button, item)
+      } else {
+        showToast(item)
+      }
     }
   }
 

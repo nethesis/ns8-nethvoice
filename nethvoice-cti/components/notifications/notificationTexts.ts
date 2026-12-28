@@ -5,7 +5,7 @@ import type { TFunction } from 'i18next'
 import { formatCallDuration } from '../../lib/dateTime'
 import { callerName, callerNumber } from '../../lib/notificationCenter'
 import type {
-  NotificationAction,
+  NotificationButton,
   NotificationData,
   NotificationItem,
   NotificationType,
@@ -18,13 +18,14 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   transcription_ready: 'Notifications.Transcription ready',
 }
 
-export const ACTION_LABELS: Record<NotificationAction, string> = {
+export const ACTION_LABELS: Record<NotificationButton, string> = {
   call_back: 'Notifications.Call back',
   add_contact: 'Notifications.Add to phonebook',
   listen: 'Notifications.Listen',
   show_summary: 'Notifications.Show summary',
   show_transcription: 'Notifications.Show transcription',
   copy_summary: 'Notifications.Copy',
+  show_notifications: 'Notifications.Show notifications',
 }
 
 export const isKnownType = (type: string): type is NotificationType => type in TYPE_LABELS

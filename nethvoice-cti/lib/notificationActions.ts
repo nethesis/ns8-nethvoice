@@ -7,8 +7,8 @@ import { getSummaryCall } from '../services/user'
 import { store } from '../store'
 import type { RootState } from '../store'
 import { openAddToPhonebookDrawer } from './history'
-import { availableActions, callerNumber } from './notificationCenter'
-import type { NotificationAction, NotificationItem } from './notificationCenter'
+import { callerNumber } from './notificationCenter'
+import type { NotificationButton, NotificationItem } from './notificationCenter'
 import { showErrorToast } from './notifications'
 import {
   callPhoneNumber,
@@ -127,7 +127,7 @@ export const deleteVoicemailMessage = async (
   return (await store.dispatch.notifications.remove(item.id)) ? 'removed' : 'deleted'
 }
 
-export const runNotificationAction = async (action: NotificationAction, item: NotificationItem) => {
+export const runNotificationAction = async (action: NotificationButton, item: NotificationItem) => {
   switch (action) {
     case 'call_back':
       return callBack(item)
@@ -139,15 +139,9 @@ export const runNotificationAction = async (action: NotificationAction, item: No
       return openCallSummary(item, true)
     case 'show_transcription':
       return openCallSummary(item, false)
+    case 'show_notifications':
+      return openNotificationsDrawer()
     case 'copy_summary':
       await copySummary(item)
   }
-}
-
-export const openNotification = (item: NotificationItem) => {
-  const [mainAction] = availableActions(item)
-  if (mainAction && mainAction !== 'call_back') {
-    return runNotificationAction(mainAction, item)
-  }
-  openNotificationsDrawer()
 }

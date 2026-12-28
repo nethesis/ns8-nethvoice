@@ -256,10 +256,21 @@ export const availableActions = ({ type, data }: NotificationItem): Notification
 export const rowActions = (item: NotificationItem, canCopy: boolean): NotificationAction[] =>
   availableActions(item).filter((action) => canCopy || action !== 'copy_summary')
 
-export const toastAction = (
+export type NotificationButton = NotificationAction | 'show_notifications'
+
+const DRAWER_BUTTONS: NotificationButton[] = [
+  'add_contact',
+  'show_summary',
+  'show_transcription',
+  'show_notifications',
+]
+
+export const notificationButton = (
   item: NotificationItem,
-  isBusy: boolean,
-): NotificationAction | undefined => {
+  { canCallBack, isModalOpen }: { canCallBack: boolean; isModalOpen: boolean },
+): NotificationButton | undefined => {
   const [mainAction] = availableActions(item)
-  return isBusy && mainAction === 'call_back' ? undefined : mainAction
+  const button =
+    !mainAction || (mainAction === 'call_back' && !canCallBack) ? 'show_notifications' : mainAction
+  return isModalOpen && DRAWER_BUTTONS.includes(button) ? undefined : button
 }
