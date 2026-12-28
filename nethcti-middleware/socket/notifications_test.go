@@ -36,8 +36,8 @@ var allTypes = []notifications.Type{
 }
 
 func TestShouldAlert(t *testing.T) {
-	voice := []notifications.Type{notifications.TypeVoicemail, notifications.TypeTranscriptionReady}
-	rest := []notifications.Type{notifications.TypeMissedCall, notifications.TypeSummaryReady}
+	missedCalls := []notifications.Type{notifications.TypeMissedCall}
+	others := []notifications.Type{notifications.TypeVoicemail, notifications.TypeSummaryReady, notifications.TypeTranscriptionReady}
 
 	cases := []struct {
 		name      string
@@ -50,8 +50,8 @@ func TestShouldAlert(t *testing.T) {
 		{"cti without nethlink", "", false, []string{""}, allTypes, true},
 		{"cti with current nethlink", "", true, []string{"1.9.0", "1.10.2", "1.9.0-dev.1", "2.0.0"}, allTypes, false},
 		{"nethlink", "nethlink", true, []string{"1.9.0"}, allTypes, true},
-		{"cti with old nethlink, voice", "", true, []string{"1.8.0", "", "1.8.12", "abc", "1.9", "v1.9.0"}, voice, true},
-		{"cti with old nethlink, rest", "", true, []string{"1.8.0", "", "1.8.12", "abc", "1.9", "v1.9.0"}, rest, false},
+		{"cti with old nethlink, others", "", true, []string{"1.8.0", "", "1.8.12", "abc", "1.9", "v1.9.0"}, others, true},
+		{"cti with old nethlink, missed calls", "", true, []string{"1.8.0", "", "1.8.12", "abc", "1.9", "v1.9.0"}, missedCalls, false},
 	}
 
 	for _, c := range cases {

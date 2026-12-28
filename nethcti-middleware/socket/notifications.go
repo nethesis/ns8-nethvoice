@@ -200,7 +200,7 @@ func shouldAlert(audience string, nethlinkConnected bool, nethlinkVersion string
 	if versionAtLeast(nethlinkVersion, minNethlinkVersion) {
 		return false
 	}
-	return t == notifications.TypeVoicemail || t == notifications.TypeTranscriptionReady
+	return t != notifications.TypeMissedCall
 }
 
 func versionAtLeast(version, minimum string) bool {
