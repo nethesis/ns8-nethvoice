@@ -50,6 +50,20 @@ export interface NotificationEventTypes {
   alert: boolean
 }
 
+export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
+  types: {
+    missed_call: { enabled: true, alert: true },
+    voicemail: { enabled: true, alert: true },
+    summary_ready: { enabled: true, alert: true },
+    transcription_ready: { enabled: false, alert: true },
+  },
+  missed_call_groups: true,
+  missed_call_queues: true,
+  hide_details: false,
+  mute_in_dnd: true,
+  quiet_hours: { enabled: false, start: '', end: '' },
+}
+
 const CATEGORY_TYPES: Record<Exclude<NotificationCategory, 'all'>, NotificationType[]> = {
   calls: ['missed_call'],
   voicemail: ['voicemail'],
@@ -167,9 +181,55 @@ export const alertKind = ({
   return pageFocused ? 'toast' : 'system'
 }
 
+export const eventAlertKind = ({
+  event,
+  alertedIds,
+  isListVisible,
+  preferences,
+  ...context
+}: {
+  event: NotificationEventTypes
+  alertedIds: ReadonlySet<number>
+  isListVisible: boolean
+  pageFocused: boolean
+  dnd: boolean
+  preferences: NotificationPreferences | null
+  now: Date
+}): 'none' | 'listed' | 'toast' | 'system' => {
+  const { action, notification, alert } = event
+
+  if (
+    action !== 'created' ||
+    !notification ||
+    notification.read ||
+    alertedIds.has(notification.id)
+  ) {
+    return 'none'
+  }
+
+  const kind = alertKind({
+    ...context,
+    alert,
+    preferences: preferences ?? DEFAULT_NOTIFICATION_PREFERENCES,
+  })
+
+  return kind === 'toast' && isListVisible ? 'listed' : kind
+}
+
+export const counterText = (count: number): string =>
+  count > 99 ? '99+' : count > 0 ? String(count) : ''
+
+const isHiddenCaller = (value: string): boolean =>
+  /^<?(anonymous|unknown|unavailable|restricted)>?$/i.test(value)
+
 export const callerNumber = (data: NotificationData): string => {
-  const number = data.number.trim()
-  return /^<?(anonymous|unknown|unavailable|restricted)>?$/i.test(number) ? '' : number
+  const number = data?.number?.trim() ?? ''
+  return isHiddenCaller(number) ? '' : number
+}
+
+export const callerName = (data: NotificationData): string => {
+  const name = data?.name?.trim() ?? ''
+  return name === data?.number?.trim() || isHiddenCaller(name) ? '' : name
 }
 
 export const availableActions = ({ type, data }: NotificationItem): NotificationAction[] => {
@@ -177,10 +237,8 @@ export const availableActions = ({ type, data }: NotificationItem): Notification
   const callBack: NotificationAction[] = number ? ['call_back'] : []
 
   switch (type) {
-    case 'missed_call': {
-      const knownName = Boolean(data.name) && data.name !== number
-      return number && !knownName ? [...callBack, 'add_contact'] : callBack
-    }
+    case 'missed_call':
+      return number && !callerName(data) ? [...callBack, 'add_contact'] : callBack
     case 'voicemail':
       return ['listen', ...callBack]
     case 'summary_ready':

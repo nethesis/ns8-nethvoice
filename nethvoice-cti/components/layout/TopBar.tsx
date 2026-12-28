@@ -30,6 +30,7 @@ import { isEmpty } from 'lodash'
 import { setMainDevice } from '../../lib/devices'
 import { eventDispatch } from '../../lib/hooks/eventDispatch'
 import { UserMenu } from './UserMenu'
+import { NotificationBell } from '../notifications/NotificationBell'
 
 interface TopBarProps {
   openMobileCb: () => void
@@ -270,8 +271,11 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
               </Badge>
             )}
 
-            {/* Profile dropdown */}
-            {userMenu}
+            <div className='flex items-center gap-2'>
+              <NotificationBell />
+              {/* Profile dropdown */}
+              {userMenu}
+            </div>
           </div>
 
           {/* Call forward modal */}

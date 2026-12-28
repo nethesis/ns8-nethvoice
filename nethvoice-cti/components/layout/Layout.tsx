@@ -17,7 +17,6 @@ import {
   getProductSubname,
   closeToast,
   customScrollbarClass,
-  openToast,
 } from '../../lib/utils'
 import { store } from '../../store'
 import {
@@ -42,7 +41,6 @@ import { Portal } from '@headlessui/react'
 import { ParkCards } from '../parks/parkCards'
 import { motion, useAnimation } from 'motion/react'
 import { pauseQueue, unpauseQueue } from '../../lib/queuesLib'
-import { Button } from '../common'
 
 interface LayoutProps {
   children: ReactNode
@@ -55,6 +53,7 @@ import { getJSONItem, loadPreference, savePreference, setJSONItem } from '../../
 import { eventDispatch } from '../../lib/hooks/eventDispatch'
 import { usePasswordExpirationWarning } from '../../hooks/usePasswordExpirationWarning'
 import { useNotificationCenter } from '../../hooks/useNotificationCenter'
+import { NotificationAlerts } from '../notifications/NotificationAlerts'
 import { setMainDevice, getFeatureCodes } from '../../lib/devices'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { setIncomingCallsPreference } from '../../lib/incomingCall'
@@ -93,7 +92,6 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   const { operators } = useSelector((state: RootState) => state.operators)
   const { profile } = useSelector((state: RootState) => state.user)
   const { avoidClose } = useSelector((state: RootState) => state.sideDrawer)
-  const isSummaryEnabled = userStore?.call_summary_enabled === true
 
   const productName = getProductName()
   const productTabTitle = getBrandedTabTitle(getProductSubname() || 'CTI')
@@ -1376,271 +1374,16 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   // global keyborad shortcut
   useHotkeys('ctrl+alt+c', () => closePhoneIslandCall(), [])
 
-  const [isPageFocused, setIsPageFocused] = useState(true)
-  const notifiedSummaryIdsRef = useRef<Set<string>>(new Set())
-  const watchedSummaryIdsRef = useRef<Set<string>>(new Set())
-  const pendingSummaryIdsRef = useRef<Set<string>>(new Set())
-  const summaryStatusTimeoutsRef = useRef<Map<string, number>>(new Map())
-  const summaryPollCountRef = useRef<Map<string, number>>(new Map())
-  const isSummaryNotificationEnabled = userStore?.settings?.call_summary_notifications !== false
-  const summaryStatusPollIntervalMs = 5000
-  // Max polls before giving up (~5 minutes at 5s interval, matching backend watch timeout)
-  const summaryMaxPollCount = 60
-
-  const getSummaryNotificationContact = (data?: {
-    display_name?: string
-    display_number?: string
-  }) => {
-    const displayName = data?.display_name?.trim() || ''
-    const displayNumber = data?.display_number?.trim() || ''
-
-    return displayName || displayNumber
-  }
-
-  const getSummaryNotificationMessage = (data?: {
-    display_name?: string
-    display_number?: string
-  }) => {
-    const contact = getSummaryNotificationContact(data)
-
-    if (!contact) {
-      return (
-        t('Common.The summary is ready for review and editing') ||
-        'The summary is ready for review and editing'
-      )
-    }
-
-    return (
-      t('Common.The summary of your call with {{contact}} is ready', {
-        contact,
-      }) || `The summary of your call with ${contact} is ready`
-    )
-  }
-
-  // Track if page has focus
-  useEffect(() => {
-    const handleFocus = () => setIsPageFocused(true)
-    const handleBlur = () => setIsPageFocused(false)
-
-    window.addEventListener('focus', handleFocus)
-    window.addEventListener('blur', handleBlur)
-
-    return () => {
-      window.removeEventListener('focus', handleFocus)
-      window.removeEventListener('blur', handleBlur)
-    }
-  }, [])
-
-  useEffect(() => {
-    const summaryStatusTimeouts = summaryStatusTimeoutsRef.current
-    const pendingSummaryIds = pendingSummaryIdsRef.current
-    const summaryPollCount = summaryPollCountRef.current
-
-    return () => {
-      summaryStatusTimeouts.forEach((timeoutId) => window.clearTimeout(timeoutId))
-      summaryStatusTimeouts.clear()
-      pendingSummaryIds.clear()
-      summaryPollCount.clear()
-    }
-  }, [])
-
-  useEventListener('phone-island-summary-not-ready', (data: { linkedid?: string; uniqueid?: string }) => {
-    if (!data?.linkedid || !isSummaryEnabled) {
-      return
-    }
-
-    if (
-      !isSummaryNotificationEnabled ||
-      watchedSummaryIdsRef.current.has(data.linkedid) ||
-      pendingSummaryIdsRef.current.has(data.linkedid)
-    ) {
-      return
-    }
-
-    pendingSummaryIdsRef.current.add(data.linkedid)
-
-    const clearPendingSummaryStatusCheck = (linkedid: string) => {
-      const timeoutId = summaryStatusTimeoutsRef.current.get(linkedid)
-      if (timeoutId) {
-        window.clearTimeout(timeoutId)
-        summaryStatusTimeoutsRef.current.delete(linkedid)
-      }
-      pendingSummaryIdsRef.current.delete(linkedid)
-      summaryPollCountRef.current.delete(linkedid)
-    }
-
-    const scheduleSummaryStatusCheck = (linkedid: string) => {
-      const timeoutId = window.setTimeout(() => {
-        void pollSummaryStatus(linkedid)
-      }, summaryStatusPollIntervalMs)
-      summaryStatusTimeoutsRef.current.set(linkedid, timeoutId)
-    }
-
-    const pollSummaryStatus = async (linkedid: string) => {
-      // Enforce max poll budget to avoid polling indefinitely
-      const pollCount = (summaryPollCountRef.current.get(linkedid) || 0) + 1
-      summaryPollCountRef.current.set(linkedid, pollCount)
-      if (pollCount > summaryMaxPollCount) {
-        clearPendingSummaryStatusCheck(linkedid)
-        return
-      }
-
-      try {
-        const { checkSummaryList } = await import('../../services/user')
-        const response = await checkSummaryList([{ linkedid }])
-        const item = Array.isArray(response?.data) ? response.data[0] : null
-
-        // Transcript row may not exist yet right after the call; keep polling
-        if (!item || item?.error === 'not_found') {
-          scheduleSummaryStatusCheck(linkedid)
-          return
-        }
-
-        if (item?.has_summary === true) {
-          clearPendingSummaryStatusCheck(linkedid)
-          eventDispatch('phone-island-summary-ready', {
-            linkedid: linkedid,
-            uniqueid: item?.uniqueid,
-            source: 'cti-polling',
-          })
-          return
-        }
-
-        if (item?.state === 'summarizing' && item?.has_transcription === true) {
-          clearPendingSummaryStatusCheck(linkedid)
-          watchedSummaryIdsRef.current.add(linkedid)
-          eventDispatch('phone-island-call-summary-notify', {
-            linkedid: linkedid,
-            uniqueid: item?.uniqueid,
-          })
-          return
-        }
-
-        // Keep polling while processing is ongoing or transcription is pending
-        if (item?.state === 'progress' || item?.state === 'summarizing') {
-          scheduleSummaryStatusCheck(linkedid)
-          return
-        }
-
-        clearPendingSummaryStatusCheck(linkedid)
-      } catch {
-        // Retry on transient errors instead of giving up immediately
-        scheduleSummaryStatusCheck(linkedid)
-      }
-    }
-
-    void pollSummaryStatus(data.linkedid)
-  })
+  const isSummaryWatched =
+    userStore?.call_summary_enabled === true &&
+    userStore?.settings?.call_summary_notifications !== false
 
   useEventListener(
-    'phone-island-summary-ready',
-    (data: {
-      linkedid?: string
-      uniqueid?: string
-      display_name?: string
-      display_number?: string
-      source?: 'check' | 'socket' | 'cti-polling'
-    }) => {
-      if (!data?.uniqueid || !data?.linkedid || !isSummaryEnabled) {
-        return
+    'phone-island-summary-not-ready',
+    ({ linkedid, uniqueid }: { linkedid?: string; uniqueid?: string }) => {
+      if (isSummaryWatched) {
+        eventDispatch('phone-island-call-summary-notify', { linkedid, uniqueid })
       }
-
-      const timeoutId = summaryStatusTimeoutsRef.current.get(data.linkedid)
-      if (timeoutId) {
-        window.clearTimeout(timeoutId)
-        summaryStatusTimeoutsRef.current.delete(data.linkedid)
-      }
-      pendingSummaryIdsRef.current.delete(data.linkedid)
-
-      if (notifiedSummaryIdsRef?.current?.has(data.uniqueid)) {
-        return
-      }
-      notifiedSummaryIdsRef?.current?.add(data.uniqueid)
-
-      const summaryMessage = getSummaryNotificationMessage(data)
-
-      if (isSummaryNotificationEnabled && !isPageFocused && 'Notification' in window) {
-        if (Notification.permission === 'granted') {
-          const notification = new Notification(
-            t('Common.Call summary ready') || 'Call summary ready',
-            {
-              body: summaryMessage,
-              tag: `summary-${data.uniqueid}`,
-            },
-          )
-
-          notification.onclick = () => {
-            window.focus()
-            dispatch.sideDrawer.update({
-              isShown: true,
-              contentType: 'callSummary',
-              config: {
-                uniqueid: data.uniqueid,
-                linkedid: data.linkedid,
-                isSummary: true,
-              },
-            })
-            closeToast()
-            notification.close()
-          }
-        } else if (Notification.permission !== 'denied') {
-          Notification.requestPermission().then((permission) => {
-            if (permission === 'granted') {
-              const notification = new Notification(
-                t('Common.Call summary ready') || 'Call summary ready',
-                {
-                  body: summaryMessage,
-                  tag: `summary-${data.uniqueid}`,
-                },
-              )
-
-              notification.onclick = () => {
-                window.focus()
-                dispatch.sideDrawer.update({
-                  isShown: true,
-                  contentType: 'callSummary',
-                  config: {
-                    uniqueid: data.uniqueid,
-                    linkedid: data.linkedid,
-                    isSummary: true,
-                  },
-                })
-                closeToast()
-                notification.close()
-              }
-            }
-          })
-        }
-      }
-
-      openToast(
-        'success',
-        <>
-          {summaryMessage}
-          <div className='mt-4'>
-            <Button
-              variant='primary'
-              onClick={() => {
-                dispatch.sideDrawer.update({
-                  isShown: true,
-                  contentType: 'callSummary',
-                  config: {
-                    uniqueid: data.uniqueid,
-                    linkedid: data.linkedid,
-                    isSummary: true,
-                  },
-                })
-                closeToast()
-              }}
-            >
-              {t('Common.View summary') || 'View summary'}
-            </Button>
-          </div>
-        </>,
-        t('Common.Call summary ready') || 'Call summary ready',
-        5000,
-        true,
-      )
     },
   )
 
@@ -1651,6 +1394,7 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
           <title>{cleanProductNamePageTitle()}</title>
         </Head>
       </div>
+      <NotificationAlerts />
       <div className='flex h-full'>
         {/* Navigation bar */}
         <NavBar items={items} />

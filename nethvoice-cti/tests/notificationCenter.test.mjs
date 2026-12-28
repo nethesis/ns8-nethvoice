@@ -7,7 +7,11 @@ import {
   alertKind,
   applyNotificationEvent,
   availableActions,
+  callerName,
   callerNumber,
+  counterText,
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  eventAlertKind,
   groupByDay,
   isQuietTime,
 } from '../lib/notificationCenter.ts'
@@ -287,4 +291,72 @@ test('items of the same day keep their order and malformed dates are skipped', (
     groups.map((g) => [g.day, ids(g.items)]),
     [['today', [1, 3]]],
   )
+})
+
+test('the caller name is empty when it only repeats a number or hides the caller', () => {
+  const name = (over) => callerName({ number: '0000000001', name: '', ...over })
+  assert.equal(name({ name: ' Mario Rossi ' }), 'Mario Rossi')
+  assert.equal(name({ name: '0000000001' }), '')
+  assert.equal(name({ number: 'anonymous', name: 'Anonymous' }), '')
+  assert.equal(name({ number: '', name: 'Mario Rossi' }), 'Mario Rossi')
+  assert.equal(name({ name: undefined }), '')
+})
+
+test('a notification without the expected data does not throw', () => {
+  for (const data of [undefined, null, {}]) {
+    assert.equal(callerNumber(data), '')
+    assert.equal(callerName(data), '')
+    assert.deepEqual(availableActions(item(1, { type: 'chat_message', data })), [])
+    assert.deepEqual(availableActions(item(1, { data })), [])
+  }
+})
+
+test('the counter stops at 99', () => {
+  assert.deepEqual([0, 1, 99, 100, 2500].map(counterText), ['', '1', '99', '99+', '99+'])
+})
+
+const eventInput = (over = {}) => ({
+  event: { ...event('created', item(1)), alert: true },
+  alertedIds: new Set(),
+  isListVisible: false,
+  pageFocused: true,
+  dnd: false,
+  preferences: null,
+  now: new Date(2026, 11, 24, 12, 0),
+  ...over,
+})
+
+test('only a created notification alerts', () => {
+  assert.equal(eventAlertKind(eventInput()), 'toast')
+  assert.equal(eventAlertKind(eventInput({ pageFocused: false })), 'system')
+  for (const action of ['updated', 'removed', 'read_all', 'cleared']) {
+    const other = { ...event(action, item(1)), alert: true }
+    assert.equal(eventAlertKind(eventInput({ event: other })), 'none', action)
+  }
+  const empty = { ...event('created'), alert: true }
+  assert.equal(eventAlertKind(eventInput({ event: empty })), 'none')
+})
+
+test('the same notification never alerts twice', () => {
+  assert.equal(eventAlertKind(eventInput({ alertedIds: new Set([1]) })), 'none')
+  assert.equal(eventAlertKind(eventInput({ alertedIds: new Set([2]) })), 'toast')
+})
+
+test('a notification already read on another client does not alert', () => {
+  const read = { ...event('created', item(1, { read: true })), alert: true }
+  assert.equal(eventAlertKind(eventInput({ event: read })), 'none')
+})
+
+test('the list on the screen takes the place of the toast, not of the system alert', () => {
+  assert.equal(eventAlertKind(eventInput({ isListVisible: true })), 'listed')
+  assert.equal(eventAlertKind(eventInput({ isListVisible: true, pageFocused: false })), 'system')
+})
+
+test('the default preferences apply until the saved ones arrive', () => {
+  assert.equal(eventAlertKind(eventInput({ dnd: true })), 'none')
+  const preferences = { ...DEFAULT_NOTIFICATION_PREFERENCES, mute_in_dnd: false }
+  assert.equal(eventAlertKind(eventInput({ dnd: true, preferences })), 'toast')
+  assert.equal(DEFAULT_NOTIFICATION_PREFERENCES.types.transcription_ready.enabled, false)
+  assert.equal(DEFAULT_NOTIFICATION_PREFERENCES.hide_details, false)
+  assert.equal(DEFAULT_NOTIFICATION_PREFERENCES.quiet_hours.enabled, false)
 })

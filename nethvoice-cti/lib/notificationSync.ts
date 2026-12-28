@@ -15,6 +15,7 @@ export interface NotificationsState {
   nextCursor: string
   category: NotificationCategory
   status: 'idle' | 'loading' | 'error' | 'ready'
+  isNetworkError: boolean
   preferences: NotificationPreferences | null
 }
 
@@ -66,6 +67,7 @@ export const initialNotificationsState: NotificationsState = {
   nextCursor: '',
   category: 'all',
   status: 'idle',
+  isNetworkError: false,
   preferences: null,
 }
 
@@ -116,6 +118,8 @@ const withoutUpdatedByEvents = (change: Change, steps: Step[]): Change => {
   return { ...change, ids: change.ids.filter((id) => !updated(id)) }
 }
 
+const isNetworkFailure = (error: any): boolean => Boolean(error?.isAxiosError && !error.response)
+
 const isNotFound = (error: any): boolean => error?.response?.status === 404
 
 export const createNotificationSync = ({ api, update, onError }: NotificationSyncOptions) => {
@@ -160,7 +164,11 @@ export const createNotificationSync = ({ api, update, onError }: NotificationSyn
       const page = await api.getNotifications(cursor ? { category, cursor } : { category })
       if (request === listRequest) {
         reading = 'none'
-        set({ ...mergePage(cursor ? state.items : [], page, steps, category), status: 'ready' })
+        set({
+          ...mergePage(cursor ? state.items : [], page, steps, category),
+          status: 'ready',
+          isNetworkError: false,
+        })
       }
     } catch (error) {
       if (request === listRequest) {
@@ -168,7 +176,7 @@ export const createNotificationSync = ({ api, update, onError }: NotificationSyn
         if (cursor) {
           onError('list', error)
         } else {
-          set({ status: 'error' })
+          set({ status: 'error', isNetworkError: isNetworkFailure(error) })
         }
       }
     } finally {

@@ -19,17 +19,18 @@ const ERROR_TITLES: Record<NotificationErrorKind, string> = {
   preferences: 'Notifications.Cannot save notification preferences',
 }
 
-export const showNotificationError = (kind: NotificationErrorKind, error: unknown) => {
-  const isNetworkError = axios.isAxiosError(error) && !error.response
-  openToast(
-    'error',
-    isNetworkError
-      ? t('Notifications.Network error description')
-      : t('Notifications.Unknown error description'),
-    t(ERROR_TITLES[kind]),
-    5000,
-  )
-}
+const isNetworkError = (error: unknown) => axios.isAxiosError(error) && !error.response
+
+export const getErrorDescription = (isNetwork: boolean) =>
+  isNetwork
+    ? t('Notifications.Network error description')
+    : t('Notifications.Unknown error description')
+
+export const showErrorToast = (title: string, error: unknown) =>
+  openToast('error', getErrorDescription(isNetworkError(error)), title, 5000)
+
+export const showNotificationError = (kind: NotificationErrorKind, error: unknown) =>
+  showErrorToast(t(ERROR_TITLES[kind]), error)
 
 export const removeLegacyNotifications = () => {
   Object.keys(localStorage)

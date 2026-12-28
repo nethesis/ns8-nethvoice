@@ -1,27 +1,31 @@
 // Copyright (C) 2024 Nethesis S.r.l.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { ComponentPropsWithRef, forwardRef } from 'react'
+import { ComponentPropsWithRef, forwardRef, useEffect, useRef, useState } from 'react'
 import classNames from 'classnames'
-import { useSelector } from 'react-redux'
-import { RootState, store } from '../../store'
-import { callPhoneNumber, transferCallToExtension } from '../../lib/utils'
-import { formatInTimeZoneLoc } from '../../lib/dateTime'
-import { Badge, EmptyState, IconSwitch } from '../common'
-import { DrawerHeader } from '../common/DrawerHeader'
-import {
-  faBell,
-  faMessage,
-  faCircleCheck,
-  faPhone,
-  faXmark,
-  faCircle,
-} from '@fortawesome/free-solid-svg-icons'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { utcToZonedTime } from 'date-fns-tz'
-import { humanDistanceToNowLoc } from '../../lib/dateTime'
-import { Tooltip } from 'react-tooltip'
+import { useDispatch, useSelector } from 'react-redux'
 import { useTranslation } from 'react-i18next'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { faBell, faCircleNotch, faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons'
+import { formatDateLoc } from '../../lib/dateTime'
+import { groupByDay } from '../../lib/notificationCenter'
+import type { NotificationCategory, NotificationItem } from '../../lib/notificationCenter'
+import { getErrorDescription } from '../../lib/notifications'
+import { Dispatch, RootState, store } from '../../store'
+import { Button, ConfirmationModal, EmptyState, InlineNotification } from '../common'
+import { DrawerHeader } from '../common/DrawerHeader'
+import { Skeleton } from '../common/Skeleton'
+import { getMenuButtonId, NotificationRow } from '../notifications/NotificationRow'
+
+const FILTERS: { category: NotificationCategory; label: string }[] = [
+  { category: 'all', label: 'Notifications.All' },
+  { category: 'calls', label: 'Notifications.Calls' },
+  { category: 'voicemail', label: 'Notifications.Voicemail' },
+  { category: 'ai', label: 'Notifications.AI' },
+]
+
+const CLOCK_INTERVAL_MS = 30000
+const SKELETON_ROWS = 6
 
 export interface NotificationsDrawerContentProps extends ComponentPropsWithRef<'div'> {}
 
@@ -30,260 +34,265 @@ export const NotificationsDrawerContent = forwardRef<
   NotificationsDrawerContentProps
 >(({ className, ...props }, ref) => {
   const { t } = useTranslation()
-  const authStore = useSelector((state: RootState) => state.authentication)
-  const notificationsStore = useSelector((state: RootState) => state.notifications)
-  const operatorsStore = useSelector((state: RootState) => state.operators)
+  const dispatch = useDispatch<Dispatch>()
+  const { items, unreadCount, nextCursor, category, status, isNetworkError } = useSelector(
+    (state: RootState) => state.notifications,
+  )
+  const [now, setNow] = useState(() => new Date())
+  const [isLoadingMore, setIsLoadingMore] = useState(false)
+  const [failedCursor, setFailedCursor] = useState('')
+  const [isRemoveAllShown, setIsRemoveAllShown] = useState(false)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const cancelRemoveAllRef = useRef<HTMLButtonElement>(null)
 
-  const toggleNotificationRead = (notification: any) => {
-    store.dispatch.notifications.setRead({ id: notification.id, read: !notification.read })
-  }
+  const isEmpty = !items.length
+  const hasOnlyMorePages = status === 'ready' && isEmpty && Boolean(nextCursor)
+  const hasFailed =
+    isEmpty && (status === 'error' || (hasOnlyMorePages && failedCursor === nextCursor))
+  const isLoading =
+    isEmpty && !hasFailed && (status === 'idle' || status === 'loading' || hasOnlyMorePages)
 
-  const markAsRead = (notification: any) => {
-    store.dispatch.notifications.setRead({ id: notification.id, read: true })
-  }
+  useEffect(() => {
+    const clock = setInterval(() => setNow(new Date()), CLOCK_INTERVAL_MS)
+    return () => clearInterval(clock)
+  }, [])
 
-  const markAllAsRead = () => {
-    store.dispatch.notifications.markAllRead()
-  }
-
-  const openNotification = (notification: any) => {
-    markAsRead(notification)
-
-    //// TODO open notification (only for chat and voicemail)
-  }
-
-  const getNotificationIcon = (notification: any) => {
-    return (
-      <div>
-        {/* missed call */}
-        {notification.type === 'missedCall' && (
-          <>
-            <FontAwesomeIcon
-              icon={faXmark}
-              className={classNames(
-                'h-5 w-3.5 text-red-400 dark:text-red-500',
-                `tooltip-${notification.id}`,
-              )}
-              aria-hidden='true'
-            />
-            <Tooltip anchorSelect={`.tooltip-${notification.id}`} place='bottom'>
-              {t('Notifications.Missed call')}
-            </Tooltip>
-          </>
-        )}
-        {/* chat */}
-        {notification.type === 'chat' && (
-          <>
-            <FontAwesomeIcon
-              icon={faMessage}
-              className={classNames(
-                'h-5 w-5 text-gray-400',
-                notification.isRead ? 'dark:text-gray-500' : 'dark:text-gray-100',
-                `tooltip-chat-${notification.id}`,
-              )}
-              aria-hidden='true'
-            />
-            <Tooltip anchorSelect={`.tooltip-chat-${notification.id}`} place='bottom'>
-              {t('Notifications.Chat')}
-            </Tooltip>
-          </>
-        )}
-        {/* //// TODO */}
-      </div>
-    )
-  }
-
-  const getNotificationTitle = (notification: any) => {
-    {
-      /* //// TODO */
+  useEffect(() => {
+    if (store.getState().notifications.status === 'error') {
+      dispatch.notifications.load()
     }
-    return (
-      <div className='flex items-center mb-1 overflow-hidden'>
-        <span className='shrink-0 truncate text-sm text-gray-900 dark:text-gray-100 overflow-hidden'>
-          {notification.type === 'missedCall' && notification.name}
-          {notification.type === 'chat' && notification.name}
-        </span>
-        {notification.queue && (
-          <Badge size='small' variant='offline' rounded='full' className='ml-2 overflow-hidden'>
-            <div className='truncate'>{notification.queue}</div>
-          </Badge>
-        )}
-      </div>
-    )
+    return () => {
+      if (store.getState().notifications.category !== 'all') {
+        dispatch.notifications.setCategory('all')
+      }
+    }
+  }, [dispatch])
+
+  const focusContent = () => contentRef.current?.focus()
+
+  const loadMore = async () => {
+    const cursor = nextCursor
+    const lastId = items[items.length - 1]?.id
+    setFailedCursor('')
+    setIsLoadingMore(true)
+    await dispatch.notifications.loadMore()
+    setIsLoadingMore(false)
+
+    const next = store.getState().notifications
+    if (!next.items.length && next.nextCursor === cursor) {
+      setFailedCursor(cursor)
+    }
+    if (lastId !== undefined && !next.nextCursor) {
+      document.getElementById(getMenuButtonId(lastId))?.focus()
+    }
   }
 
-  const getNotificationDetails = (notification: any) => {
-    {
-      /* //// TODO */
+  const loadMoreRef = useRef(loadMore)
+  loadMoreRef.current = loadMore
+
+  useEffect(() => {
+    if (hasOnlyMorePages) {
+      loadMoreRef.current()
     }
-    return (
-      <div>
-        {/* missedCall */}
-        {notification.type === 'missedCall' && (
-          <div
-            className={classNames(
-              'truncate text-sm text-primary',
-              notification.isRead ? 'dark:text-primaryDark' : 'dark:text-primaryLight',
-            )}
-          >
-            <div className='flex items-center'>
-              <FontAwesomeIcon
-                icon={faPhone}
-                className={classNames(
-                  'mr-1.5 h-4 w-4 flex-shrink-0 text-gray-400',
-                  notification.isRead ? 'dark:text-gray-500' : 'dark:text-gray-400',
-                )}
-                aria-hidden='true'
-              />
-              <span
-                className='cursor-pointer hover:underline'
-                onClick={() =>
-                  operatorsStore?.operators[authStore.username]?.mainPresence === 'busy'
-                    ? transferCallToExtension(notification?.number)
-                    : callPhoneNumber(notification?.number)
-                }
-              >
-                {notification.number}
-              </span>
-            </div>
-          </div>
-        )}
-        {/* chat */}
-        {notification.type === 'chat' && (
-          <div
-            className={classNames(
-              'truncate text-sm cursor-pointer hover:underline',
-              notification.isRead
-                ? 'text-gray-500 dark:text-gray-400'
-                : 'text-gray-900 dark:text-gray-100',
-            )}
-          >
-            {notification.message}
-          </div>
-        )}
-      </div>
-    )
+  }, [hasOnlyMorePages, nextCursor])
+
+  const focusAfterRemoval = ({ id }: NotificationItem) => {
+    const index = items.findIndex((item) => item.id === id)
+    const neighbour = items[index + 1] ?? items[index - 1]
+    setTimeout(() => {
+      const button = neighbour && document.getElementById(getMenuButtonId(neighbour.id))
+      if (button) {
+        button.focus()
+      } else {
+        focusContent()
+      }
+    })
   }
+
+  const getDayLabel = (day: string) => {
+    if (day === 'today') {
+      return t('Notifications.Today')
+    }
+    if (day === 'yesterday') {
+      return t('Notifications.Yesterday')
+    }
+    return formatDateLoc(new Date(`${day}T00:00:00`), 'PPP')
+  }
+
+  const bulkActions = category === 'all' && !isEmpty && (
+    <>
+      <Button
+        type='button'
+        variant='ghost'
+        disabled={!unreadCount}
+        onClick={() => dispatch.notifications.markAllRead()}
+      >
+        {t('Notifications.Mark all read')}
+      </Button>
+      <Button type='button' variant='ghost' onClick={() => setIsRemoveAllShown(true)}>
+        {t('Notifications.Remove all')}
+      </Button>
+    </>
+  )
 
   return (
     <>
-      <DrawerHeader 
-        title={t('Notifications.Notifications')} 
-        rightContent={
-          <div
-            className='text-sm cursor-pointer hover:underline mr-5 text-gray-700 dark:text-gray-200'
-            onClick={markAllAsRead}
-          >
-            {t('Notifications.Mark all as read')}
-          </div>
-        }
+      <DrawerHeader
+        title={t('Notifications.Notifications')}
+        rightContent={<div className='mr-2 hidden items-center xl:flex'>{bulkActions}</div>}
       />
-      {/* drawer content */}
-      <div className={classNames(className)} {...props}>
-        <div className='bg-white dark:bg-gray-900 pt-6 px-6'>
-          <div className='flex items-stretch xl:items-center justify-between'>
-            <div className='flex justify-between grow flex-col xl:flex-row xl:items-center'>
-              <div className='text-lg font-medium dark:text-gray-200 text-gray-700 mr-4'>
-                {t('Notifications.Notifications')}
-              </div>
-              <div
-                className='text-sm cursor-pointer hover:underline mt-2 xl:mt-0 text-gray-700 dark:text-gray-200 mr-5'
-                onClick={markAllAsRead}
-              >
-                {t('Notifications.Mark all as read')}
-              </div>
-            </div>
-
-          </div>
+      <div
+        className={classNames('px-6 pb-6 focus:outline-none', className)}
+        {...props}
+        ref={contentRef}
+        tabIndex={-1}
+      >
+        <div
+          role='group'
+          aria-label={t('Notifications.Category') || ''}
+          className='mt-6 flex flex-wrap gap-2'
+        >
+          {FILTERS.map((filter) => (
+            <button
+              key={filter.category}
+              type='button'
+              aria-pressed={category === filter.category}
+              className={classNames(
+                'rounded-full border px-3 py-1 text-sm font-medium transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primaryLight dark:focus-visible:ring-primaryDark',
+                category === filter.category
+                  ? 'border-primary bg-primaryLighter text-primary dark:border-primaryDark dark:bg-gray-800 dark:text-primaryDark'
+                  : 'border-gray-300 text-secondaryNeutral hover:bg-gray-100 dark:border-gray-600 dark:text-secondaryNeutralDark dark:hover:bg-gray-800',
+              )}
+              onClick={() => dispatch.notifications.setCategory(filter.category)}
+            >
+              {t(filter.label)}
+            </button>
+          ))}
         </div>
-        {/* skeleton */}
-        {notificationsStore.status === 'loading' && (
-          <ul role='list' className='divide-y divide-gray-200 dark:divide-gray-700'>
-            {Array.from(Array(9)).map((e, index) => (
-              <li key={index} className='py-4 px-5'>
-                <div className='animate-pulse h-3 rounded mb-4 bg-gray-300 dark:bg-gray-600'></div>
-                <div className='animate-pulse h-3 max-w-[40%] rounded mb-4 bg-gray-300 dark:bg-gray-600'></div>
-                <div className='animate-pulse h-3 max-w-[60%] rounded bg-gray-300 dark:bg-gray-600'></div>
+        {bulkActions && <div className='-ml-3 mt-4 flex flex-wrap xl:hidden'>{bulkActions}</div>}
+
+        {isLoading && (
+          <ul
+            aria-busy='true'
+            aria-label={t('Common.Loading') || ''}
+            className='mt-6 divide-y divide-layoutDivider dark:divide-layoutDividerDark'
+          >
+            {Array.from({ length: SKELETON_ROWS }).map((_, index) => (
+              <li key={index} className='flex gap-3 py-4'>
+                <Skeleton variant='circular' className='h-6 w-6 shrink-0' />
+                <div className='flex flex-1 flex-col gap-2'>
+                  <Skeleton width='50%' />
+                  <Skeleton width='75%' />
+                  <Skeleton width='25%' />
+                </div>
               </li>
             ))}
           </ul>
         )}
-        {/* empty state */}
-        {notificationsStore.status === 'ready' && !notificationsStore.items?.length && (
-          <EmptyState
-            title={t('Notifications.No notifications') || ""}
-            icon={
-              <FontAwesomeIcon icon={faBell} className='mx-auto h-12 w-12' aria-hidden='true' />
-            }
-          />
+
+        {hasFailed && (
+          <div className='mt-6'>
+            <InlineNotification
+              type='error'
+              title={t('Notifications.Cannot retrieve notifications')}
+            >
+              {getErrorDescription(status === 'error' && isNetworkError)}
+            </InlineNotification>
+            <Button
+              type='button'
+              variant='white'
+              className='mt-4'
+              onClick={() => (status === 'error' ? dispatch.notifications.load() : loadMore())}
+            >
+              {t('Notifications.Try again')}
+            </Button>
+          </div>
         )}
-        {/* notifications list */}
-        {notificationsStore.status === 'ready' && !!notificationsStore.items?.length && (
-          <>
-            <ul role='list' className='divide-y divide-gray-200 dark:divide-gray-700'>
-              {notificationsStore.items?.map((notification: any, index: number) => (
-                <li
-                  key={index}
-                  className={classNames(
-                    'flex py-4 px-5',
-                    !notification.isRead &&
-                      'bg-primaryLighter dark:bg-primaryDarker cursor-pointer',
-                  )}
-                  onClick={() => openNotification(notification)}
-                >
-                  <div>{getNotificationIcon(notification)}</div>
-                  <div className='flex justify-between grow items-center overflow-hidden'>
-                    <div className='ml-5 overflow-hidden'>
-                      <div className={!notification.isRead ? 'font-semibold' : ''}>
-                        <div>{getNotificationTitle(notification)}</div>
-                        <div>{getNotificationDetails(notification)}</div>
-                      </div>
-                      <div
-                        className={classNames(
-                          'mt-3 text-sm inline-block text-gray-500 dark:text-gray-400 cursor-default',
-                          `tooltip-timestamp-${notification.id}`,
-                        )}
-                      >
-                        {humanDistanceToNowLoc(
-                          utcToZonedTime(new Date(notification.timestamp), 'UTC'),
-                          {
-                            addSuffix: true,
-                          },
-                        )}
-                      </div>
-                      <Tooltip
-                        anchorSelect={`.tooltip-timestamp-${notification.id}`}
-                        place='bottom'
-                      >
-                        {formatInTimeZoneLoc(new Date(notification.timestamp), 'PPpp', 'UTC')}
-                      </Tooltip>
-                    </div>
-                    <div>
-                      <IconSwitch
-                        on={!notification.isRead}
-                        onIcon={<FontAwesomeIcon icon={faCircleCheck} />}
-                        offIcon={<FontAwesomeIcon icon={faCircle} />}
-                        lighterOnDark
-                        changed={() => toggleNotificationRead(notification)}
-                        onClick={(event) => event.stopPropagation()}
-                        className={classNames('mr-1', `tooltip-mark-as-${notification.id}`)}
-                      >
-                        <span className='sr-only'>Toggle notification read</span>
-                      </IconSwitch>
-                      <Tooltip anchorSelect={`.tooltip-mark-as-${notification.id}`} place='bottom'>
-                        {notification.isRead
-                          ? t('Notifications.Mark as unread')
-                          : t('Notifications.Mark as read')}
-                      </Tooltip>
-                    </div>
-                  </div>
-                </li>
+
+        {status === 'ready' && isEmpty && !nextCursor && (
+          <EmptyState
+            className='mt-6'
+            title={
+              category === 'all'
+                ? t('Notifications.No notifications yet')
+                : t('Notifications.No notifications found')
+            }
+            description={
+              category === 'all' ? undefined : t('Notifications.Try changing your filters') || ''
+            }
+            icon={
+              <FontAwesomeIcon
+                icon={category === 'all' ? faBell : faMagnifyingGlass}
+                aria-hidden='true'
+              />
+            }
+          >
+            {category !== 'all' && (
+              <Button
+                type='button'
+                variant='white'
+                onClick={() => {
+                  dispatch.notifications.setCategory('all')
+                  focusContent()
+                }}
+              >
+                {t('Notifications.Reset filters')}
+              </Button>
+            )}
+          </EmptyState>
+        )}
+
+        {groupByDay(items, now).map(({ day, items: dayItems }) => (
+          <section key={day} className='mt-6'>
+            <h3 className='text-sm font-medium text-secondaryNeutral dark:text-secondaryNeutralDark'>
+              {getDayLabel(day)}
+            </h3>
+            <ul className='divide-y divide-layoutDivider dark:divide-layoutDividerDark'>
+              {dayItems.map((item) => (
+                <NotificationRow key={item.id} item={item} now={now} onRemove={focusAfterRemoval} />
               ))}
             </ul>
-          </>
+          </section>
+        ))}
+
+        {!isEmpty && nextCursor && (
+          <Button
+            type='button'
+            variant='white'
+            className='mt-4'
+            aria-busy={isLoadingMore}
+            onClick={loadMore}
+          >
+            {isLoadingMore && (
+              <FontAwesomeIcon
+                icon={faCircleNotch}
+                spin
+                className='mr-2 h-4 w-4'
+                aria-hidden='true'
+              />
+            )}
+            {t('Notifications.Show more')}
+          </Button>
         )}
-        <div className='border-b border-gray-200 dark:border-gray-700'></div>
       </div>
+
+      <ConfirmationModal
+        show={isRemoveAllShown}
+        focus={cancelRemoveAllRef}
+        onClose={() => setIsRemoveAllShown(false)}
+        afterLeave={() => {
+          if (!store.getState().notifications.items.length) {
+            focusContent()
+          }
+        }}
+        title={t('Notifications.Remove all notifications')}
+        description={t('Notifications.Remove all description')}
+        confirmLabel={t('Notifications.Remove')}
+        onConfirm={() => {
+          setIsRemoveAllShown(false)
+          dispatch.notifications.removeAll()
+        }}
+      />
     </>
   )
 })

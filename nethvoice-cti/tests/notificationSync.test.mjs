@@ -531,3 +531,21 @@ test('preferences read before a change do not undo it', async () => {
   await during.resolve(preferences())
   assert.equal(center.state.preferences.hide_details, true)
 })
+
+test('a failed list tells a network error from the others', async () => {
+  const networkError = Object.assign(new Error('Network Error'), { isAxiosError: true })
+  for (const [error, expected] of [
+    [networkError, true],
+    [httpError(500), false],
+    [new Error('unexpected'), false],
+  ]) {
+    const center = setup()
+    center.sync.load()
+    await center.last().reject(error)
+    assert.equal(center.state.status, 'error')
+    assert.equal(center.state.isNetworkError, expected)
+    center.sync.load()
+    await center.last().resolve(page([]))
+    assert.equal(center.state.isNetworkError, false)
+  }
+})
