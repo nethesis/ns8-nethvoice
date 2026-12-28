@@ -2808,7 +2808,9 @@ paths:
         - Notifications
       security:
         - bearerAuth: []
-      description: Omitted settings take their default value.
+      description: >-
+        Omitted settings take their default value. The summary_ready switch is also written to the
+        call_summary_notifications user setting, which decides its value when the preferences are read.
       requestBody:
         required: true
         content:

@@ -179,6 +179,19 @@ func TestTranscriptWithSummaryCreatesOnlySummaryReady(t *testing.T) {
 	assert.Equal(t, []string{"mario created summary_ready"}, r.actions())
 }
 
+func TestSummarySettingChangedElsewhereDecides(t *testing.T) {
+	r, _ := setupTranscripts(t, "202")
+	setPreferences(t, "mario", func(*notifications.Preferences) {})
+
+	setSummarySetting(t, "mario", "false")
+	handle(t, transcript(caller, "202", true))
+	assert.Empty(t, r.actions())
+
+	setSummarySetting(t, "mario", "true")
+	handle(t, transcript(caller, "202", true))
+	assert.Equal(t, []string{"mario created summary_ready"}, r.actions())
+}
+
 func TestTranscriptionReadyIsOffByDefault(t *testing.T) {
 	r, checked := setupTranscripts(t, "202")
 	handle(t, transcript(caller, "202", false))

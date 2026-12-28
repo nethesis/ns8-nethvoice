@@ -309,22 +309,126 @@ func setSummarySetting(t *testing.T, username, value string) {
 	require.NoError(t, err)
 }
 
-func TestSummaryPreferenceStartsFromExistingSetting(t *testing.T) {
-	reset(t)
-	setSummarySetting(t, "mario", "false")
-	setSummarySetting(t, "anna", "true")
-
-	p, err := notifications.GetPreferences(ctx, "mario")
-	require.NoError(t, err)
-	assert.False(t, p.Types[notifications.TypeSummaryReady].Enabled)
-	assert.True(t, p.Types[notifications.TypeSummaryReady].Alert)
-
-	p, err = notifications.GetPreferences(ctx, "anna")
-	require.NoError(t, err)
-	assert.True(t, p.Types[notifications.TypeSummaryReady].Enabled)
+func summarySetting(t *testing.T, username string) string {
+	t.Helper()
+	var value string
+	require.NoError(t, db.GetDB().QueryRow("SELECT value FROM user_settings WHERE username = ? AND key_name = 'call_summary_notifications'", username).Scan(&value))
+	return value
 }
 
-func TestSavedPreferencesWinOverExistingSetting(t *testing.T) {
+func summaryPreferences(enabled bool) notifications.Preferences {
+	p := notifications.DefaultPreferences()
+	p.Types[notifications.TypeSummaryReady] = notifications.TypePreference{Enabled: enabled}
+	return p
+}
+
+func assertSummary(t *testing.T, username string, enabled bool) {
+	t.Helper()
+	p, err := notifications.GetPreferences(ctx, username)
+	require.NoError(t, err)
+	assert.Equal(t, enabled, p.Types[notifications.TypeSummaryReady].Enabled)
+}
+
+func TestSummaryPreferenceStartsFromExistingSetting(t *testing.T) {
+	reset(t)
+	for username, value := range map[string]string{"mario": "false", "anna": "true", "luca": "other"} {
+		setSummarySetting(t, username, value)
+		expected := notifications.DefaultPreferences()
+		expected.Types[notifications.TypeSummaryReady] = notifications.TypePreference{Enabled: value != "false", Alert: true}
+
+		stored, err := notifications.GetPreferences(ctx, username)
+		require.NoError(t, err)
+		assert.Equal(t, expected, stored, value)
+	}
+}
+
+func TestSummarySettingDecidesOverSavedPreferences(t *testing.T) {
+	reset(t)
+	for _, enabled := range []bool{true, false} {
+		require.NoError(t, notifications.SavePreferences(ctx, "mario", summaryPreferences(enabled)))
+		setSummarySetting(t, "mario", fmt.Sprint(!enabled))
+
+		stored, err := notifications.GetPreferences(ctx, "mario")
+		require.NoError(t, err)
+		assert.Equal(t, summaryPreferences(!enabled), stored)
+	}
+}
+
+func TestSavedSummaryPreferenceAppliesWithoutAUsableSetting(t *testing.T) {
+	reset(t)
+	for _, enabled := range []bool{true, false} {
+		require.NoError(t, notifications.SavePreferences(ctx, "mario", summaryPreferences(enabled)))
+		setSummarySetting(t, "mario", "other")
+		assertSummary(t, "mario", enabled)
+
+		_, err := db.GetDB().Exec("UPDATE user_settings SET value = NULL WHERE username = 'mario'")
+		require.NoError(t, err)
+		assertSummary(t, "mario", enabled)
+
+		_, err = db.GetDB().Exec("DELETE FROM user_settings WHERE username = 'mario'")
+		require.NoError(t, err)
+		assertSummary(t, "mario", enabled)
+	}
+}
+
+func TestSavePreferencesUpdatesTheSummarySetting(t *testing.T) {
+	reset(t)
+	_, err := db.GetDB().Exec("INSERT INTO user_settings (username, key_name, value) VALUES ('mario', 'avatar', 'image'), ('anna', 'call_summary_notifications', 'true')")
+	require.NoError(t, err)
+	for _, enabled := range []bool{false, true, false} {
+		require.NoError(t, notifications.SavePreferences(ctx, "mario", summaryPreferences(enabled)))
+		assert.Equal(t, fmt.Sprint(enabled), summarySetting(t, "mario"))
+		assertSummary(t, "mario", enabled)
+	}
+
+	var total int
+	require.NoError(t, db.GetDB().QueryRow("SELECT COUNT(*) FROM user_settings WHERE username IN ('mario', 'anna')").Scan(&total))
+	assert.Equal(t, 3, total)
+	assert.Equal(t, "true", summarySetting(t, "anna"))
+}
+
+func TestFailedSummarySettingKeepsThePreviousPreferences(t *testing.T) {
+	reset(t)
+	previous := summaryPreferences(true)
+	previous.HideDetails = true
+	require.NoError(t, notifications.SavePreferences(ctx, "mario", previous))
+
+	for _, event := range []string{"INSERT", "UPDATE"} {
+		_, err := db.GetDB().Exec("CREATE TRIGGER refuse_" + event + " BEFORE " + event + " ON user_settings FOR EACH ROW SIGNAL SQLSTATE '45000'")
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			_, err := db.GetDB().Exec("DROP TRIGGER IF EXISTS refuse_" + event)
+			require.NoError(t, err)
+		})
+	}
+	assert.Error(t, notifications.SavePreferences(ctx, "mario", summaryPreferences(false)))
+	assert.Error(t, notifications.SavePreferences(ctx, "anna", summaryPreferences(false)))
+
+	stored, err := notifications.GetPreferences(ctx, "mario")
+	require.NoError(t, err)
+	assert.Equal(t, previous, stored)
+	assert.Equal(t, "true", summarySetting(t, "mario"))
+	stored, err = notifications.GetPreferences(ctx, "anna")
+	require.NoError(t, err)
+	assert.Equal(t, notifications.DefaultPreferences(), stored)
+}
+
+func TestUnreadableSummarySettingKeepsTheSavedPreference(t *testing.T) {
+	reset(t)
+	require.NoError(t, notifications.SavePreferences(ctx, "mario", summaryPreferences(false)))
+	_, err := db.GetDB().Exec("RENAME TABLE user_settings TO user_settings_away")
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, err := db.GetDB().Exec("RENAME TABLE user_settings_away TO user_settings")
+		require.NoError(t, err)
+	})
+
+	logged := captureLogs(t)
+	assertSummary(t, "mario", false)
+	assert.Contains(t, logged.String(), "cannot read the summary setting of mario")
+}
+
+func TestSavedPreferencesAreReadBack(t *testing.T) {
 	reset(t)
 	setSummarySetting(t, "mario", "false")
 	p := notifications.DefaultPreferences()

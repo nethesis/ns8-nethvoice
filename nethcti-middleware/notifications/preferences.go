@@ -11,8 +11,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
+	"strconv"
 )
+
+const summarySetting = "call_summary_notifications"
 
 var clockPattern = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 
@@ -25,39 +29,37 @@ func GetPreferences(ctx context.Context, username string) (Preferences, error) {
 
 	var saved []byte
 	err = conn.QueryRowContext(ctx, "SELECT preferences FROM notification_preferences WHERE username = ?", username).Scan(&saved)
-	if errors.Is(err, sql.ErrNoRows) {
-		applyLegacySettings(ctx, conn, username, &preferences)
-		return preferences, nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Preferences{}, err
 	}
-	if err := json.Unmarshal(saved, &preferences); err != nil {
-		return Preferences{}, err
-	}
-
-	if preferences.Types == nil {
-		preferences.Types = map[Type]TypePreference{}
-	}
-	for t, preference := range DefaultPreferences().Types {
-		if _, ok := preferences.Types[t]; !ok {
-			preferences.Types[t] = preference
+	if err == nil {
+		if err := json.Unmarshal(saved, &preferences); err != nil {
+			return Preferences{}, err
 		}
 	}
+	types := DefaultPreferences().Types
+	maps.Copy(types, preferences.Types)
+	applySummarySetting(ctx, conn, username, types)
+	preferences.Types = types
 	return preferences, nil
 }
 
-func applyLegacySettings(ctx context.Context, conn *sql.DB, username string, preferences *Preferences) {
+func applySummarySetting(ctx context.Context, conn *sql.DB, username string, types map[Type]TypePreference) {
 	var value sql.NullString
-	err := conn.QueryRowContext(ctx,
-		"SELECT value FROM user_settings WHERE username = ? AND key_name = 'call_summary_notifications'",
-		username).Scan(&value)
-	if err != nil || value.String != "false" {
+	err := conn.QueryRowContext(ctx, "SELECT value FROM user_settings WHERE username = ? AND key_name = ?",
+		username, summarySetting).Scan(&value)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			logError(fmt.Sprintf("cannot read the summary setting of %s", username), err)
+		}
 		return
 	}
-	summary := preferences.Types[TypeSummaryReady]
-	summary.Enabled = false
-	preferences.Types[TypeSummaryReady] = summary
+	if value.String != "true" && value.String != "false" {
+		return
+	}
+	summary := types[TypeSummaryReady]
+	summary.Enabled = value.String == "true"
+	types[TypeSummaryReady] = summary
 }
 
 func SavePreferences(ctx context.Context, username string, p Preferences) error {
@@ -65,10 +67,27 @@ func SavePreferences(ctx context.Context, username string, p Preferences) error 
 	if err != nil {
 		return err
 	}
-	_, err = exec(ctx,
+	conn, err := database()
+	if err != nil {
+		return err
+	}
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx,
 		"INSERT INTO notification_preferences (username, preferences) VALUES (?, ?) ON DUPLICATE KEY UPDATE preferences = VALUES(preferences)",
-		username, string(data))
-	return err
+		username, string(data)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		"INSERT INTO user_settings (username, key_name, value) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)",
+		username, summarySetting, strconv.FormatBool(p.Types[TypeSummaryReady].Enabled)); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (p Preferences) Validate() error {

@@ -1502,6 +1502,14 @@ func TestNotificationLifecycle(t *testing.T) {
 	resetTestState()
 	token := utils.PerformLogin(testServerURL)
 	ctx := context.Background()
+	_, err := db.GetDB().Exec(`CREATE TABLE IF NOT EXISTS user_settings (
+		id int(11) NOT NULL auto_increment PRIMARY KEY,
+		username varchar(50) NOT NULL,
+		key_name varchar(50) NOT NULL,
+		value MEDIUMTEXT default NULL,
+		UNIQUE KEY username_key_name (username, key_name)
+	) ENGINE=MyISAM DEFAULT CHARSET=utf8`)
+	require.NoError(t, err)
 	for _, username := range []string{"testuser", "otheruser"} {
 		_, err := db.GetDB().Exec("DELETE FROM notifications WHERE username = ?", username)
 		require.NoError(t, err)
