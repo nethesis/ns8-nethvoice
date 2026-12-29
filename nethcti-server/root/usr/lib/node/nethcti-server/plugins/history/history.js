@@ -488,7 +488,8 @@ function getHistoryGroupsCallInterval(data, extens, cb) {
       'all endpoints and filter ' + (data.filter ? data.filter : '""') +
       (data.recording ? ' with recording data' : '') + ' about extens ' + extens);
     data.trunks = compAstProxy.getTrunksList();
-    data.extens = extens;
+    data.extens = compAstProxy.getExtensList();
+    data.memberExtens = extens;
     dbconn.getHistorySwitchCallInterval(data, function(err, results) {
       if (err) {
         cb(err);
