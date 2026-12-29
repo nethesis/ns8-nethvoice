@@ -31,6 +31,7 @@ import { agentStatus } from "../agentStatus";
 import { changesOverlap, clone, mergeChanges, savedState } from "../agentForm";
 import { publishHandoff } from "../handoff";
 import PageHeader from "../components/PageHeader.vue";
+import AgentMessaging from "../components/AgentMessaging.vue";
 import SettingsSection from "../components/SettingsSection.vue";
 import AgentGeneralFields from "../components/AgentGeneralFields.vue";
 import AgentConversationFields from "../components/AgentConversationFields.vue";
@@ -505,6 +506,11 @@ const debug = computed(() => form.draft.value.debug);
         ><StatusBadge :status="status"
       /></template>
     </PageHeader>
+    <AgentMessaging
+      v-if="record && !external"
+      :key="record.agent_id"
+      :agent-id="record.agent_id"
+    />
     <NeSkeleton v-if="agent.isLoading.value" :lines="10" />
     <NeInlineNotification
       v-if="

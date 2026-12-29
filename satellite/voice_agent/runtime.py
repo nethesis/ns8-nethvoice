@@ -115,6 +115,11 @@ class Call:
     consulted_recipients: set = field(default_factory=set, repr=False)
     consultation_retry: ConsultationRetry | None = field(default=None, repr=False)
     text_only: bool = False
+    message_identity: dict | None = field(default=None, repr=False)
+    message_conversations: dict = field(default_factory=dict, repr=False)
+    message_offer: str | None = field(default=None, repr=False)
+    messaging_enabled: bool = False
+    message_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
     def clear_reason_task(self, finished):
         if self.reason_prompt_task is finished:
@@ -150,6 +155,15 @@ class Transfer:
 
     async def retry_consultation(self, reference):
         return await self.runtime.consultations.retry(self.call, reference)
+
+    async def leave_message(self, reference, text):
+        if not self.runtime.messaging or self.call.message_offer != reference:
+            return {'error': 'message_unavailable'}
+        c = self.call.message_conversations.get(reference)
+        turn = TOOL_CALLER_TURN.get(self.call.caller_turn)
+        if c and turn <= c.message_offered_on:
+            return {'error': 'message_unavailable'}
+        return await self.runtime.messaging.leave(self.call, c, text, turn)
 
     async def voicemail(self, reference):
         call = self.call
@@ -342,6 +356,7 @@ class Runtime:
         self.stopping = False
         from .consultation import Consultations
         self.consultations = Consultations(self)
+        self.messaging = None
 
     def trace(self, call):
         if call.trace is None:
@@ -420,6 +435,10 @@ class Runtime:
         await self.controller.start()
         self.spawn(self.expire_pending(cutoff))
         self.spawn(self.heartbeat())
+        if self.messaging:
+            for _ in range(3):
+                self.spawn(self.messaging.run())
+            self.spawn(self.messaging.inbox())
 
     async def stop(self):
         self.stopping = True
@@ -434,6 +453,8 @@ class Runtime:
 
     async def event(self, event):
         kind = event.get('type')
+        if self.messaging and self.messaging.phone and self.messaging.phone.event(event):
+            return
         if kind == 'AgentAriConnected':
             # A media channel has no voice-agent-provider dialplan context.
             # Match persisted ownership and trusted channel markers instead.
@@ -687,6 +708,13 @@ class Runtime:
                         raise ValueError('sip_lab_disabled')
                     call.assistant_snapshot = assistant
                     call.assistant_binding = {**internal_binding, 'model': capability['id'], 'adapter': 'live_ws' if capability['adapter'] == 'live' else capability['adapter']}
+                    if self.messaging:
+                        try:
+                            if await self.messaging.enabled(call):
+                                call.message_identity = await self.messaging.identify_caller(channel)
+                                call.messaging_enabled = True
+                        except Exception:
+                            pass
                 except Exception:
                     # A missing consultation component must not reject a working
                     # Receptionist session or silently authorize direct transfer.
@@ -1114,7 +1142,7 @@ class Runtime:
         try:
             name = event.get('name')
             # Consultation tools continue an attended transfer.
-            consultation_tools = ('nv_consultation_voicemail_v1', REASON_TOOL['name'], RETRY_TOOL['name'])
+            consultation_tools = ('nv_consultation_voicemail_v1', 'nv_consultation_message_v1', REASON_TOOL['name'], RETRY_TOOL['name'])
             tool_id = 'pbx.transfer' if name in consultation_tools else WIRE_IDS.get(name, name if name in WIRE_IDS.values() else None)
             arguments = event.get('arguments')
             destination = arguments.get('destination_id') if isinstance(arguments, dict) and tool_id == 'pbx.transfer' else None
@@ -1282,6 +1310,11 @@ class Runtime:
                 call.caller_left = True
                 outcome = 'transferred' if consultation.transferred else 'failed'
                 error = None if consultation.transferred else 'transfer_uncertain'
+        if self.messaging and call.message_conversations:
+            try:
+                await self.messaging.retire(call)
+            except Exception:
+                LOG.warning('Voice agent messaging could not close call sessions')
         if call.private_consultation:
             await self.consultations.private_ended(call.private_consultation, call)
         if call.hangup_task and call.hangup_task is not initiator:

@@ -1401,6 +1401,7 @@
     "Sentiment score tooltip": "Punteggio sentiment: {{score}}/10"
   },
   "Chat": {
+    "Voice agents": "Agenti vocali",
     "Date": "Data",
     "Mute": "Silenzia notifiche",
     "Unmute": "Riattiva notifiche",

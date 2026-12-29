@@ -377,13 +377,13 @@ class OpenAILiveAdapter(_RealtimeAdapter):
             attended = (self._profile or {}).get('_attended_public') is True
             if name is None or record["generation"] != self._generation:
                 await self.send_result(invocation, {"error": "stale_workflow_tool"})
-            elif (name in ('nv_consultation_request_reason_v1', 'nv_consultation_retry_v1')
+            elif (name in ('nv_consultation_request_reason_v1', 'nv_consultation_retry_v1', 'nv_consultation_message_v1')
                     and (record['caller_turn'] != self._caller_turn
                          or getattr(self, '_consultation_input_at', 0) > record['started_at'])):
                 # The caller continued while the backend was deciding what to
                 # do. A correction or refusal must supersede that decision.
                 await self.send_result(invocation, {"outcome": "caller_continued",
-                    "message": "Listen to the latest caller turn before asking a question or retrying."})
+                    "message": "Use the latest caller turn before continuing the consultation."})
             elif (attended and name == 'nv_pbx_transfer_v3' and record['caller_turn'] != self._caller_turn
                     and ('candidate_ref' in arguments or (isinstance(arguments.get('destination_id'), str)
                                                          and arguments['destination_id'].startswith('extension:')))):
