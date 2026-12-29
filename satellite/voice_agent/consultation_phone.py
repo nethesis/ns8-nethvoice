@@ -47,6 +47,9 @@ class PrivateTools:
     def capability_context(self):
         return 'Private colleague consultation only; no PBX search or transfer tools.'
 
+    def knowledge_context(self):
+        return ''
+
     def recent_callback_context(self):
         return ''
 

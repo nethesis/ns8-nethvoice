@@ -69,6 +69,23 @@
     "routingDescription": "Routing description",
     "routingPlaceholder": "e.g. Orders, invoices and payments"
   },
+  "c0": {
+    "help": "Search a C0 space for answers to company questions.",
+    "url": "C0 URL",
+    "key": "C0 API key",
+    "instructions": "When to use C0 Search",
+    "instructionsHelp": "Describe which questions should trigger a search. Leave blank for general company questions.",
+    "example": "Search only for technical documentation about Nethesis products.",
+    "space": "C0 space",
+    "choose": "Choose a space to run the test search.",
+    "selected": "Selected space: {name}",
+    "keyHelp": "Use a dedicated read-only key. Test the connection to select a space. Leave blank to keep the saved key and space.",
+    "test": "Test connection",
+    "success": "Search succeeded in this space.",
+    "failure": "Search failed. Check that the HTTPS hostname is reachable and has a trusted certificate. Check the API key and space permissions.",
+    "required": "Enter the C0 URL and key, then test the connection before saving.",
+    "sources": "Sources {ids}"
+  },
   "agentTools": {
     "transfer": "Transfer calls",
     "recent": "Recent contacts",
@@ -375,6 +392,7 @@
   "webhookSigningSecret": "Webhook signing secret",
   "refresh": "Refresh",
   "toolNames": {
+    "c0_search": "C0 Search",
     "pbx_find_destinations": "Find permitted PBX destinations",
     "pbx_transfer": "Transfer to a permitted PBX destination",
     "telephony_hangup": "End the call",
@@ -632,6 +650,7 @@
       "invalid_invocation": "Invalid tool request",
       "hangup_unavailable": "Ending the call was not available",
       "hangup_failed": "The call could not be ended",
+      "c0_access_denied": "C0 denied access",
       "tool_unavailable": "The tool was not available",
       "tool_capacity_exceeded": "Too many tool requests in this call",
       "recent_lookup_unavailable": "Recent contacts could not be read",
@@ -881,6 +900,8 @@
       "assistantUnavailable": "The selected assistant is not published. Select a published assistant."
     },
     "fieldErrors": {
+      "invalid_secret_c0": "Enter a valid C0 personal API key.",
+      "invalid_configuration_c0": "Use an HTTPS hostname without a path and test the connection.",
       "invalid_field": "Check this value",
       "invalid_fields": "Check this value",
       "invalid_configuration": "Check this value",

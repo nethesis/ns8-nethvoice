@@ -1,6 +1,6 @@
 export type JsonObject = Record<string, unknown>;
 export interface Draft {
-  contract_version: 8 | 9;
+  contract_version: 8 | 9 | 10;
   role?: "public" | "consultation";
   chat_model?: string | null;
   consultation?: {
@@ -44,6 +44,7 @@ export interface Agent extends JsonObject {
   // on older servers.
   in_use?: boolean | null;
   fallback_extension_registered?: boolean | null;
+  c0_key_revision?: string;
   draft: Draft | CleverAiConfiguration;
   published: (Draft & { workflow_version: number }) | null;
 }
@@ -184,6 +185,7 @@ export interface ToolBinding {
   tool_id: string;
   tool_version: number;
   enabled: boolean;
+  instructions?: string;
   config: Record<string, ConfigurationValue>;
 }
 
@@ -192,7 +194,7 @@ export interface DescriptionOverride {
   description: string;
 }
 export type ConfigurationValue =
-  number | boolean | string[] | DescriptionOverride[];
+  string | number | boolean | string[] | DescriptionOverride[];
 export interface DestinationPage {
   items: {
     id: string;
@@ -217,6 +219,7 @@ export interface TraceEvent extends JsonObject {
   tool_id?: string | null;
   destination_id?: string | null;
   result_count?: number | null;
+  source_ids?: string | null;
   span_id?: string | null;
   parent_span_id?: string | null;
   phase?: string | null;

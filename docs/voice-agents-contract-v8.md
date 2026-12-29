@@ -4,10 +4,11 @@ Canonical files are in `freepbx/var/www/html/freepbx/rest/lib/agents/contracts/`
 
 - `published-v8.schema.json` and `published-v8.example.json`
 - `published-v9.schema.json` for publications with consultation settings
+- `published-v10.schema.json` for public agents configured with the additional `c0.search` binding from `tools-v7.json`
 - `tools-v5.json` for v8, `tools-v6.json` for v9, and `consultation-tools-v1.json` for the private assistant
 - `provider-models-v2.json` (current per-agent capabilities)
 
-PHP and Satellite validate v8 and v9 publications against matching schemas and tool catalogs.
+PHP and Satellite validate v8, v9 and v10 publications against matching schemas and tool catalogs.
 Both reject unsupported publication versions, unknown keys, non-integer numeric settings,
 duplicate tool IDs, unsupported manifest versions, invalid category identifiers,
 invalid model/voice/options combinations and duplicate destination descriptions.

@@ -78,6 +78,7 @@ Each agent owns its own enabled bindings, configuration and grants.
 | Direct extensions | Disabled, empty explicit allowlist |
 | Queues | Enabled, empty explicit allowlist |
 | Recent callbacks | Enabled, seven-day window, separate extension denylist |
+| C0 Search | Disabled |
 | Agent-controlled hangup | Disabled; optional bounded goodbye playback |
 | Debug transcripts | Disabled; encrypted text, 1–24 hour retention when enabled |
 
@@ -95,6 +96,37 @@ Transfer requires caller confirmation. Success requires both Stasis release and 
 owned channel, destination and one-use token. A tool acknowledgement alone is not
 success. Optional call ending rechecks ownership and has a hard playback deadline;
 a failed or uncertain hangup never claims success or falls back into another route.
+
+## C0 Search
+
+In C0, use a dedicated space with information suitable for every caller.
+Manage documents and website sources there. For FAQs, use a Wiki page with
+one question per heading and a short answer that stands on its own. Under
+**Account → API keys → Create API key**, select just that space and **Read**.
+
+In **Receptionist → Tools**, enable **C0 Search**. Enter the HTTPS origin
+(for example `https://c0.example.com`) and key. The hostname can resolve to a
+private network address if Satellite can reach it. C0 must present a certificate
+that matches the hostname and chains to a certificate authority trusted by Satellite.
+**Test connection**
+selects the single authorized space automatically. If several are available,
+choose one from the list to run the test search. A search can succeed with
+no matches. To change spaces, enter the key again and repeat the test.
+The published space stays fixed during calls.
+
+Use **When to use C0 Search** to limit searches, for example “Only search
+for technical documentation about Nethesis products.” Leave it blank for
+general company questions. Save the draft and publish.
+Rotate before expiry (90 days by default)
+by testing and publishing a new key. Retire the old key after active calls
+finish. Changes to indexed knowledge are available on the next search.
+
+Satellite sends C0 a query of up to 300 characters. The voice model provider
+receives up to three untrusted excerpts and source references (4 KiB total),
+even when transcription is off. Monitoring records outcome, duration and
+source IDs. Searches time out after three seconds without automatic retries.
+The receptionist can search twice per caller turn and ten times per call.
+If it cannot verify an answer, it offers an available transfer or fallback.
 
 ## OpenAI SIP webhook administration
 

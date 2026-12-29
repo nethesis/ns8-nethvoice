@@ -24,7 +24,7 @@ EVENTS = frozenset(('admitted', 'provider_connected', 'media_connected', 'respon
 EVENTS = EVENTS | frozenset('consultation_' + state for state in ('announced','held','phone','phone_failed','chat','connecting','clarification','transferred','uncertain','replied','declined','unavailable','timed_out','cancelled','failed','recovery_failed'))
 OUTCOMES = frozenset(('running', 'completed', 'fallback', 'failed', 'interrupted', 'transferred', 'ended_by_agent'))
 BASE_FIELDS = {'event_id', 'run_id', 'event_type', 'outcome', 'error_code', 'tool_id', 'destination_id', 'occurred_at'}
-DETAIL_FIELDS = {'result_count', 'monitoring_version', 'span_id', 'parent_span_id', 'phase', 'status',
+DETAIL_FIELDS = {'result_count', 'source_ids', 'monitoring_version', 'span_id', 'parent_span_id', 'phase', 'status',
     'elapsed_ms', 'duration_ms', 'http_status', 'provider_code', 'usage_json', 'usage_complete',
     'run_duration_ms', 'trace_complete', 'first_output_ms'}
 MAX_PENDING = 4096
@@ -47,6 +47,13 @@ def validate_event(event):
         raise ValueError('invalid_outbox_event')
     if event['tool_id'] is not None and event['tool_id'] not in TOOLS:
         raise ValueError('invalid_outbox_event')
+    if 'source_ids' in event:
+        if not isinstance(event['source_ids'], str):
+            raise ValueError('invalid_outbox_event')
+        sources = event['source_ids'].split(',')
+        if (event['tool_id'] != 'c0.search' or not 1 <= len(sources) <= 3
+                or len(sources) != event.get('result_count') or any(str(uuid.UUID(s)) != s for s in sources)):
+            raise ValueError('invalid_outbox_event')
     if event['destination_id'] is not None and not re.fullmatch(r'(extension|queue|ivr):[0-9]{1,20}', event['destination_id']):
         raise ValueError('invalid_outbox_event')
     kind = event['event_type']

@@ -162,7 +162,7 @@ export async function mockApi(
             { id: "consultation", name: "Internal consultation assistant" },
             { id: "cleverai", name: "CleverAI" },
           ],
-          tools,
+          tools: [...tools, ...read("tools-v7.json")],
           draft_defaults: emptyDraft(),
           consultation_defaults: consultationDraft(),
           consultation_assistants: mock.assistants,

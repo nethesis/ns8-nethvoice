@@ -64,7 +64,7 @@ function setMode(value: string) {
   const draft = form.draft.value;
   const attended = value === "attended";
   // Consultation needs the v9 contract and version 3 of the transfer tool.
-  draft.contract_version = 9;
+  if (draft.contract_version !== 10) draft.contract_version = 9;
   draft.role = "public";
   draft.chat_model = null;
   draft.consultation = {

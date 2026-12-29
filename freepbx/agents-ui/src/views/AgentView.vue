@@ -28,7 +28,13 @@ import {
 } from "../api";
 import { useUi } from "../stores/ui";
 import { agentStatus } from "../agentStatus";
-import { changesOverlap, clone, mergeChanges, savedState } from "../agentForm";
+import {
+  changesOverlap,
+  clone,
+  mergeChanges,
+  savedState,
+  tool,
+} from "../agentForm";
 import { publishHandoff } from "../handoff";
 import PageHeader from "../components/PageHeader.vue";
 import AgentMessaging from "../components/AgentMessaging.vue";
@@ -265,11 +271,11 @@ async function handleFailure(
         "/profiles/" + encodeURIComponent(id.value),
       );
       conflictAction = action;
-      // Only a value changed both here and elsewhere needs a choice; one
-      // automatic merge per save, so that a busy agent ends in the dialog.
+      // Key edits are write-only. Check their destination separately from the draft diff.
       if (
         !merging &&
         record.value &&
+        !c0CredentialConflict(theirs) &&
         !changesOverlap(savedState(record.value), mine(), savedState(theirs))
       )
         return theirs;
@@ -299,11 +305,13 @@ async function handleFailure(
 }
 async function persist(): Promise<Agent> {
   const sent = form.snapshot();
+  const key = form.c0Key.value;
   const value = await request<Agent>(
     "PUT",
     "/profiles/" + encodeURIComponent(id.value),
     {
       profile: {
+        ...(key && { c0_api_key: key }),
         name: form.name.value.trim(),
         draft: form.configuration.value,
       },
@@ -312,9 +320,11 @@ async function persist(): Promise<Agent> {
   );
   // Changes typed while the request was running stay on the page, unsaved.
   const edited = form.snapshot() !== sent;
+  const pendingKey = form.c0Key.value !== key ? form.c0Key.value : "";
   const name = form.name.value;
   const configuration = clone(form.configuration.value);
   accept(value);
+  form.c0Key.value = pendingKey;
   if (edited) {
     form.name.value = name;
     if (form.isExternal.value)
@@ -395,21 +405,83 @@ const mine = () => ({
   name: form.name.value,
   draft: clone(form.configuration.value),
 });
+function c0CredentialConflict(theirs: Agent) {
+  if (!form.c0Key.value || !record.value) return false;
+  const target = (draft: Agent["draft"]) =>
+    "execution" in draft ? undefined : tool(draft, "c0.search")?.config;
+  const before = target(record.value.draft);
+  const after = target(theirs.draft);
+  return (
+    before?.url !== after?.url ||
+    before?.space_id !== after?.space_id ||
+    record.value.c0_key_revision !== theirs.c0_key_revision
+  );
+}
+
+function withConsultationDefaults(state: ReturnType<typeof savedState>) {
+  const draft = state.draft;
+  if ("execution" in draft || draft.contract_version !== 8) return state;
+  // C0 also adds these fields. Treat its direct-mode defaults as inherited
+  // so they do not overwrite concurrent attended-transfer settings.
+  return {
+    ...state,
+    draft: {
+      ...draft,
+      role: "public",
+      chat_model: null,
+      consultation: {
+        mode: "direct",
+        phone: false,
+        chat: false,
+        assistant_id: null,
+      },
+    },
+  };
+}
+
+function reconcileDraftContract(draft: Draft) {
+  const transfer = tool(draft, "pbx.transfer");
+  if (transfer && draft.consultation?.mode === "attended")
+    transfer.tool_version = 3;
+  if (tool(draft, "c0.search")) draft.contract_version = 10;
+  else if (draft.role === "consultation" || transfer?.tool_version === 3)
+    draft.contract_version = 9;
+  else {
+    draft.contract_version = 8;
+    delete draft.role;
+    delete draft.chat_model;
+    delete draft.consultation;
+  }
+}
+
 async function keepMine(theirs = conflict.value): Promise<boolean> {
   if (!theirs || !record.value) return false;
   // Apply only the values changed on this page to the version saved
   // elsewhere, so that its other changes are kept.
   const merged = mergeChanges(
-    savedState(record.value),
-    mine(),
-    savedState(theirs),
+    withConsultationDefaults(savedState(record.value)),
+    withConsultationDefaults(mine()),
+    withConsultationDefaults(savedState(theirs)),
   ) as { name: string; draft: Draft | CleverAiConfiguration };
   conflict.value = undefined;
+  const key = form.c0Key.value;
+  const original = tool(form.draft.value, "c0.search");
+  const search =
+    "execution" in merged.draft ? undefined : tool(merged.draft, "c0.search");
   accept(theirs);
+  if (key && original && search) {
+    // Keep the key with its tested target, preserving merged enablement and instructions.
+    search.config.url = original.config.url;
+    search.config.space_id = original.config.space_id;
+    form.c0Key.value = key;
+  }
   form.name.value = merged.name;
-  if (form.isExternal.value)
-    form.external.value = merged.draft as CleverAiConfiguration;
-  else form.draft.value = merged.draft as Draft;
+  if ("execution" in merged.draft) {
+    form.external.value = merged.draft;
+  } else {
+    reconcileDraftContract(merged.draft);
+    form.draft.value = merged.draft;
+  }
   if (conflictAction === "publish") {
     await publish();
     return true;

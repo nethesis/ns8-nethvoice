@@ -11,6 +11,8 @@ StrictValidator = validators.extend(Draft202012Validator, type_checker=
 SCHEMA = json.loads(Path(__file__).with_name("published-v8.schema.json").read_text())
 VALIDATOR = StrictValidator(SCHEMA)
 VALIDATOR9 = StrictValidator(json.loads(Path(__file__).with_name('published-v9.schema.json').read_text()))
+VALIDATOR10 = StrictValidator(json.loads(Path(__file__).with_name('published-v10.schema.json').read_text()))
+VALIDATORS = {8: VALIDATOR, 9: VALIDATOR9, 10: VALIDATOR10}
 MAX_SNAPSHOT_BYTES = 64 * 1024
 
 
@@ -25,7 +27,7 @@ def validate_snapshot(snapshot: dict, *, project_legacy: bool = False) -> dict:
         if len(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).encode()) > MAX_SNAPSHOT_BYTES:
             raise ValueError("invalid_snapshot")
         version = snapshot.get('contract_version')
-        if version not in (8, 9):
+        if version not in VALIDATORS:
             raise ValueError("invalid_snapshot")
         snapshot = copy.deepcopy(snapshot)
         legacy_queue_configs = []
@@ -39,9 +41,9 @@ def validate_snapshot(snapshot: dict, *, project_legacy: bool = False) -> dict:
                     # Both fields share the same value schema.
                     config['queue_allowlist'] = config.pop('queue_denylist')
                     legacy_queue_configs.append(config)
-        if not (VALIDATOR9 if version == 9 else VALIDATOR).is_valid(snapshot):
+        if not VALIDATORS[version].is_valid(snapshot):
             raise ValueError("invalid_snapshot")
-        if version == 9:
+        if version >= 9:
             config = snapshot['consultation']
             if snapshot['role'] == 'public' and snapshot['chat_model'] is not None:
                 raise ValueError('invalid_snapshot')
@@ -51,6 +53,8 @@ def validate_snapshot(snapshot: dict, *, project_legacy: bool = False) -> dict:
                         or any(b['enabled'] for b in snapshot['tool_bindings'])):
                     raise ValueError('invalid_snapshot')
             elif config['mode'] == 'attended':
+                if any(b['tool_id'] == 'pbx.transfer' and b['tool_version'] != 3 for b in bindings):
+                    raise ValueError('invalid_snapshot')
                 if not (config['phone'] or config['chat']) or not config['assistant_id'] or config['assistant_id'] == snapshot['agent_id']:
                     raise ValueError('invalid_snapshot')
             elif config['assistant_id'] is not None or config['phone'] or config['chat']:

@@ -8,6 +8,7 @@ import {
   formField,
   newDraft,
   newExternal,
+  tool,
   validateAgent,
   type FieldErrors,
   type Step,
@@ -18,6 +19,10 @@ import type { Agent, Catalog, CleverAiConfiguration, Draft } from "../types";
 export function useAgentForm(catalog: Ref<Catalog | undefined>) {
   const { t, te } = useI18n();
   const name = ref("");
+  // Write-only. Keep out of snapshots, session recovery and query caches.
+  const c0Key = ref("");
+  const agentId = ref<string>();
+  const savedC0 = ref<ReturnType<typeof tool>>();
   const agentType = ref<string>("basic_voice");
   const draft = ref<Draft>(newDraft(undefined, "basic_voice"));
   const external = ref<CleverAiConfiguration>(newExternal());
@@ -32,12 +37,16 @@ export function useAgentForm(catalog: Ref<Catalog | undefined>) {
     JSON.stringify({ name: name.value, draft: configuration.value });
   const baseline = ref("");
   const dirty = computed(
-    () => !!baseline.value && snapshot() !== baseline.value,
+    () => !!baseline.value && (!!c0Key.value || snapshot() !== baseline.value),
   );
   function markSaved() {
+    c0Key.value = "";
     baseline.value = snapshot();
   }
   function reset(type: string) {
+    c0Key.value = "";
+    savedC0.value = undefined;
+    agentId.value = undefined;
     agentType.value = type;
     name.value = "";
     draft.value = newDraft(catalog.value, type);
@@ -46,6 +55,10 @@ export function useAgentForm(catalog: Ref<Catalog | undefined>) {
     advancedOpen.value = false;
   }
   function load(agent: Agent) {
+    c0Key.value = "";
+    agentId.value = agent.agent_id;
+    savedC0.value =
+      "execution" in agent.draft ? undefined : tool(agent.draft, "c0.search");
     name.value = agent.name;
     agentType.value = agent.agent_type || "basic_voice";
     if ("execution" in agent.draft)
@@ -66,6 +79,21 @@ export function useAgentForm(catalog: Ref<Catalog | undefined>) {
       t,
       steps,
     );
+    const c0 = tool(draft.value, "c0.search");
+    if (
+      !isExternal.value &&
+      c0?.enabled &&
+      (!steps || steps.includes("tools"))
+    ) {
+      const { url, space_id } = c0.config;
+      const saved = savedC0.value?.config;
+      if (
+        !url ||
+        !space_id ||
+        (!c0Key.value && (saved?.url !== url || saved?.space_id !== space_id))
+      )
+        errors.value.c0 = t("c0.required");
+    }
     if (advancedFields.some((key) => errors.value[key]))
       advancedOpen.value = true;
     return !Object.keys(errors.value).length;
@@ -119,6 +147,9 @@ export function useAgentForm(catalog: Ref<Catalog | undefined>) {
   }
   return {
     name,
+    agentId,
+    c0Key,
+    savedC0,
     agentType,
     draft,
     external,

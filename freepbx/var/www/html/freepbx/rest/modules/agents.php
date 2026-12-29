@@ -46,13 +46,15 @@ $agentsRoute = function (string $method, string $path, callable $operation) use 
                 if (!is_array($input) || array_is_list($input)) throw new RuntimeException('invalid_envelope',422);
                 $path=$request->getUri()->getPath();
                 $modelDiscovery=$path==='/freepbx/rest/agents/trunks/models';
+                $c0Test=$path==='/freepbx/rest/agents/c0/test';
                 $runSearch=$path==='/freepbx/rest/agents/runs/search';
                 if (!$runSearch) {
-                    if (!str_ends_with($path,'/synchronize') && !$modelDiscovery) {
+                    if (!str_ends_with($path,'/synchronize') && !$modelDiscovery && !$c0Test) {
                         if (!isset($input['expected_revision']) || !is_int($input['expected_revision']) || $input['expected_revision'] < 0) throw new RuntimeException('invalid_revision',422);
                     }
                     $allowed=['expected_revision'];
-                    if ($modelDiscovery) $allowed=['provider','binding_id','api_key','credential_mode','test','openai_project_id','webhook_secret'];
+                    if ($c0Test) $allowed=['agent_id','url','space_id','api_key'];
+                    elseif ($modelDiscovery) $allowed=['provider','binding_id','api_key','credential_mode','test','openai_project_id','webhook_secret'];
                     elseif (str_ends_with($path,'/synchronize')) $allowed=['retry'];
                     elseif (str_ends_with($path,'/retry-message')) $allowed=['expected_revision'];
                     elseif ($method==='PUT' || ($method==='POST' && !str_ends_with($path,'/publish') && !str_ends_with($path,'/configure-webhook'))) {
@@ -95,6 +97,7 @@ $agentsRoute('POST','/profiles/{id}/publish',fn($s,$a,$i,$q,$u)=>$s->publish($a[
 
 $agentsRoute('DELETE','/profiles/{id}',fn($s,$a,$i,$q,$u)=>$s->remove($a['id'],$i['expected_revision'],$u));
 $agentsRoute('GET','/trunks',fn($s)=>['items'=>$s->trunks()]);
+$agentsRoute('POST','/c0/test',fn($s,$a,$i)=>$s->testC0($i));
 $agentsRoute('POST','/trunks/models',fn($s,$a,$i)=>$s->models($i));
 $agentsRoute('GET','/trunks/{id}/voices',fn($s,$a)=>$s->voices($a['id']));
 $agentsRoute('POST','/trunks/{id}/configure-webhook',fn($s,$a,$i,$q,$u)=>$s->configureWebhook($a['id'],$i['expected_revision'],$u));

@@ -85,6 +85,15 @@ final class Schema
                     ADD COLUMN IF NOT EXISTS compose_attempts TINYINT UNSIGNED DEFAULT NULL');
                 $db->exec('UPDATE asterisk.voice_agent_preview_schema SET schema_version=11 WHERE singleton=1');
             }
+            if ($version<12) {
+                $db->exec('ALTER TABLE asterisk.voice_agent_versions DROP CONSTRAINT IF EXISTS voice_agent_contract_check,
+                    ADD CONSTRAINT voice_agent_contract_check CHECK (workflow_version>0 AND contract_version IN (8,9,10))');
+                $db->exec("ALTER TABLE asteriskcdrdb.voice_agent_run_events
+                    MODIFY COLUMN tool_id ENUM('pbx.find_destinations','pbx.transfer','pbx.find_recent_callers','telephony.hangup','c0.search') DEFAULT NULL,
+                    ADD COLUMN IF NOT EXISTS source_ids VARCHAR(110) CHARACTER SET ascii DEFAULT NULL");
+                self::seedTools($db);
+                $db->exec('UPDATE asterisk.voice_agent_preview_schema SET schema_version=12 WHERE singleton=1');
+            }
             Messaging::installPermission($db);
             self::directoryViews($db);
             RecentCallerViews::install($db);
@@ -104,7 +113,7 @@ final class Schema
         }
         $version=$db->query("SELECT schema_version FROM $marker WHERE singleton=1")->fetchColumn();
         if ($version===false && count($objects)===1) return 0; // Interrupted immediately after CREATE.
-        if ($version===false || !in_array((string)$version,['0','1','2','3','4','5','6','7','8','9','10','11'],true)) throw new \RuntimeException('unsupported_schema_version');
+        if ($version===false || !in_array((string)$version,['0','1','2','3','4','5','6','7','8','9','10','11','12'],true)) throw new \RuntimeException('unsupported_schema_version');
         return (int)$version;
     }
 
@@ -146,7 +155,7 @@ final class Schema
     private static function seedTools(\PDO $db): void
     {
         $insert=$db->prepare('INSERT IGNORE INTO asterisk.voice_agent_builtin_tools (tool_id,tool_version,manifest_json) VALUES (?,?,?)');
-        foreach (['tools-v5.json','tools-v6.json'] as $file) {
+        foreach (['tools-v5.json','tools-v6.json','tools-v7.json'] as $file) {
             $tools=json_decode(file_get_contents(__DIR__.'/contracts/'.$file),true,512,JSON_THROW_ON_ERROR);
             foreach ($tools as $tool) {
                 $insert->execute([$tool['id'],$tool['version'],json_encode($tool,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)]);

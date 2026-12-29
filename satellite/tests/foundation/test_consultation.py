@@ -1728,6 +1728,49 @@ async def test_reason_reminder_waits_for_confirmed_question_playback(monkeypatch
 
 
 @pytest.mark.asyncio
+async def test_private_live_phone_consultation_starts_with_only_decision_tool():
+    from voice_agent.consultation_phone import PhoneConsultation
+    from voice_agent.media import AudioBuffer
+
+    runtime, _, controller, call, _ = await prepared()
+    coordinator = runtime.consultations
+    call.assistant_binding.update(adapter='live_ws', model='gpt-live-1')
+    media = SimpleNamespace(input=AudioBuffer(), failed=asyncio.Event(), enable_input=MagicMock(),
+                            stop_input=MagicMock(), flush=AsyncMock(), close=AsyncMock())
+    controller.connect_media_channel.return_value = media
+    connected = asyncio.Event()
+
+    async def events():
+        connected.set()
+        await asyncio.Event().wait()
+        yield {}
+
+    adapter = SimpleNamespace(start=AsyncMock(return_value='live-private'), events=events,
+                              stop_audio=MagicMock(), audio=AudioBuffer(), send_audio=AsyncMock(),
+                              respond=AsyncMock(), close=AsyncMock())
+    runtime.adapter_factory = lambda binding: adapter
+    try:
+        await coordinator.start(call, 'extension:203', 'Technical question')
+        consultation = call.consultation
+        consultation.state = 'phone'
+        consultation.phone = PhoneConsultation(runtime, coordinator, consultation)
+        try:
+            await consultation.phone.start_assistant()
+            private = consultation.phone.private
+            await asyncio.wait_for(connected.wait(), 1)
+            assert private.media_connected and private.provider_call_id == 'live-private'
+            profile, tools = adapter.start.await_args.args
+            assert profile['_private_consultation']
+            assert 'Private consultation' in profile['_routing_context']
+            assert 'C0 Search' not in profile['prompt'] + profile['_routing_context']
+            assert [tool['name'] for tool in tools] == ['nv_consultation_decide_v1']
+        finally:
+            await consultation.phone.close()
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
 async def test_late_private_sip_origination_is_reaped_after_consultation_cancel():
     from voice_agent.consultation_phone import PhoneConsultation
     runtime,storage,controller,call,client=await prepared()

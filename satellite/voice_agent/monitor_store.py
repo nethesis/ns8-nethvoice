@@ -5,7 +5,7 @@ from .monitoring import validate_event
 from .telemetry import BUCKETS, retention_days
 
 EVENT_COLUMNS = ('event_id', 'run_id', 'event_type', 'error_code', 'tool_id', 'destination_id',
-    'occurred_at', 'result_count', 'monitoring_version', 'span_id', 'parent_span_id', 'phase',
+    'occurred_at', 'result_count', 'source_ids', 'monitoring_version', 'span_id', 'parent_span_id', 'phase',
     'status', 'elapsed_ms', 'duration_ms', 'http_status', 'provider_code')
 
 

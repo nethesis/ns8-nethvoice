@@ -55,6 +55,12 @@ assert($cdrParams['display']==='cdr' && $cdrParams['action']==='cdr_record' && $
 assert($cdrParams['calldate']===$db->query("SELECT calldate FROM asteriskcdrdb.cdr WHERE uniqueid='native-42'")->fetchColumn());
 assert($detail['error_code']==='other' && !isset($detail['src'],$detail['dst'],$detail['linkedid']));
 $trace=$monitor->trace($id,[]); assert($trace['items']===[] && $trace['next_cursor']===null);
+$source='b9455864-cc34-406b-9d0e-e6efa03d5b44';
+$db->prepare("INSERT INTO asteriskcdrdb.voice_agent_run_events (event_id,run_id,event_type,tool_id,source_ids,result_count,duration_ms,occurred_at) VALUES (?,?,'tool_completed','c0.search',?,1,64,NOW(6))")->execute([$source,$id,$source]);
+$search=$monitor->trace($id,[])['items'][0];
+assert($search['source_ids']===$source && $search['tool_id']==='c0.search' && $search['duration_ms']===64);
+assert(Monitoring::reason('c0_access_denied')==='c0_access_denied');
+$db->prepare('DELETE FROM asteriskcdrdb.voice_agent_run_events WHERE event_id=?')->execute([$source]);
 $warning='99999999-9999-4999-a999-000000000999';
 $db->prepare("INSERT INTO asteriskcdrdb.voice_agent_run_events (event_id,run_id,event_type,provider_code,occurred_at) VALUES (?,?,'provider_warning','input_audio_rate_limit_exceeded',NOW(6))")->execute([$warning,$id]);
 $observed=$monitor->trace($id,[])['items'];

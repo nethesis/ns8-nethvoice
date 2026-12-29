@@ -90,12 +90,12 @@ foreach ([1,2,4,9,15,20,27,33] as $boundary) {
     catch (RuntimeException $e) { assert($e->getMessage()==='simulated_interruption'); }
     unset($interrupted);
     Schema::install($db);Schema::install($db);
-    assert((int)$db->query('SELECT schema_version FROM asterisk.voice_agent_preview_schema')->fetchColumn()===11);
+    assert((int)$db->query('SELECT schema_version FROM asterisk.voice_agent_preview_schema')->fetchColumn()===12);
     assert((int)$db->query('SELECT COUNT(*) FROM asterisk.voice_agent_agents')->fetchColumn()===2);
     assert((int)$db->query('SELECT COUNT(*) FROM asterisk.voice_agent_drafts')->fetchColumn()===2);
     assert((int)$db->query('SELECT COUNT(*) FROM asterisk.voice_agent_versions')->fetchColumn()===0);
     assert((int)$db->query("SELECT enabled FROM asterisk.voice_agent_agents WHERE agent_id='receptionist'")->fetchColumn()===0);
-    assert((int)$db->query('SELECT COUNT(*) FROM asterisk.voice_agent_builtin_tools')->fetchColumn()===5);
+    assert((int)$db->query('SELECT COUNT(*) FROM asterisk.voice_agent_builtin_tools')->fetchColumn()===6);
 }
 // Upgrade an existing v10 chat queue and resume after an implicit DDL commit.
 $db->exec('ALTER TABLE asteriskcdrdb.voice_agent_messages DROP COLUMN compose_attempts');
@@ -105,7 +105,7 @@ $before->statementPrefix='UPDATE asterisk.voice_agent_preview_schema SET schema_
 try { Schema::install($before); assert(false); }
 catch (RuntimeException $error) { assert($error->getMessage()==='stopped_before_migration'); }
 Schema::install($db);
-assert((int)$db->query('SELECT schema_version FROM asterisk.voice_agent_preview_schema')->fetchColumn()===11);
+assert((int)$db->query('SELECT schema_version FROM asterisk.voice_agent_preview_schema')->fetchColumn()===12);
 assert($db->query("SHOW COLUMNS FROM asteriskcdrdb.voice_agent_messages LIKE 'compose_attempts'")->fetchColumn()==='compose_attempts');
 $catalog=$db->query("SELECT manifest_json FROM asterisk.voice_agent_builtin_tools WHERE tool_id='pbx.transfer' AND tool_version=2")->fetchColumn();
 $legacy=json_decode($catalog,true,512,JSON_THROW_ON_ERROR);
@@ -143,7 +143,7 @@ $db->exec("CREATE TRIGGER asterisk.voice_agent_tools_no_update BEFORE UPDATE ON 
 $db->exec("CREATE TRIGGER asterisk.voice_agent_tools_no_delete BEFORE DELETE ON asterisk.voice_agent_builtin_tools FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='immutable_builtin_tool'");
 $db->exec('UPDATE asterisk.voice_agent_preview_schema SET schema_version=7 WHERE singleton=1');
 Schema::install($db);Schema::install($db);
-assert((int)$db->query('SELECT COUNT(*) FROM asterisk.voice_agent_builtin_tools')->fetchColumn()===5);
+assert((int)$db->query('SELECT COUNT(*) FROM asterisk.voice_agent_builtin_tools')->fetchColumn()===6);
 assert($db->query("SELECT manifest_json FROM asterisk.voice_agent_builtin_tools WHERE tool_id='pbx.transfer' AND tool_version=2")->fetchColumn()===$legacy);
 try { $db->exec("UPDATE asterisk.voice_agent_builtin_tools SET manifest_json=manifest_json WHERE tool_id='pbx.transfer'"); assert(false); }
 catch (PDOException $error) { assert($error->getCode()==='45000'); }

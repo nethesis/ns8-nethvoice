@@ -59,6 +59,10 @@ function api(string $method,string $path,?array $body=null,array $headers=[]): a
 }
 [$status,$access]=api('GET','/access'); assert($status===200 && in_array('tools',$access['capabilities'],true));
 $csrf=['X-Agents-CSRF'=>$access['csrf']];
+[$status]=api('POST','/c0/test',['url'=>'https://c0.example.com']); assert($status===403);
+[$status]=api('POST','/c0/test',['operation'=>'other'],$csrf); assert($status===422);
+[$status,$error]=api('POST','/c0/test',['url'=>'http://localhost','api_key'=>'never-return-this'],$csrf);
+assert($status===422 && $error===['error'=>'invalid_configuration','field'=>'draft.c0']);
 [$status]=api('POST','/trunks/models',['provider'=>'grok']); assert($status===403);
 [$status]=api('POST','/trunks/models',['provider'=>'grok'],$csrf+['Secretkey'=>'wrong']); assert($status===403);
 [$status]=api('POST','/trunks/models',['provider'=>'grok'],$csrf+['Origin'=>'https://cross-site.example']); assert($status===403);
@@ -90,7 +94,7 @@ foreach (['api_key','url','openai_project_id','signing_secret'] as $field) {
 [$status]=api('POST','/profiles',['expected_revision'=>0,'profile'=>'invalid'],$csrf); assert($status===422);
 [$status]=api('POST','/profiles',['expected_revision'=>false,'profile'=>['name'=>'HTTP agent','draft'=>[]]],$csrf); assert($status===422);
 [$status]=api('POST','/profiles',['expected_revision'=>0,'profile'=>[],'unexpected'=>true],$csrf); assert($status===422);
-[$status,$catalog]=api('GET','/catalog'); assert($status===200 && count($catalog['tools'])===5 && $catalog['draft_defaults']['contract_version']===8);
+[$status,$catalog]=api('GET','/catalog'); assert($status===200 && count($catalog['tools'])===6 && $catalog['draft_defaults']['contract_version']===8);
 try { api('POST','/profiles/receptionist/enabled',['expected_revision'=>1,'enabled'=>true],$csrf); assert(false); } catch (\Slim\Exception\HttpNotFoundException $expected) {}
 [$status,$profiles]=api('GET','/profiles'); assert($status===200 && count($profiles['items'])>=2);
 $usage=array_column($profiles['items'],'in_use','agent_id');

@@ -290,3 +290,212 @@ test("the same field changed elsewhere asks before saving", async ({ page }) => 
   await dialog.getByRole("button", { name: "Save my changes" }).click();
   await expect.poll(() => mock.profiles.receptionist.draft.conversation.greeting).toBe("Welcome to the office");
 });
+
+test("C0 Search tests the draft and keeps the key write-only across publish and disable", async ({ page }) => {
+  const draft = ready().draft;
+  draft.tool_bindings[1].enabled = false;
+  const config = { url: "https://c0.example.com", space_id: "b9455864-cc34-406b-9d0e-e6efa03d5b44" };
+  const key = "c0k_" + "X".repeat(43);
+  const tests: any[] = [];
+  const saves: any[] = [];
+  const mock = await mockApi(page, {
+    profiles: { receptionist: ready({ draft }) },
+    intercept: async (route, method, path, body) => {
+      if (path === "/c0/test") {
+        tests.push(body);
+        await route.fulfill({ json: tests.length > 1 ? { ok: true, spaces: [{ id: config.space_id, name: "Documentation" }] } : { ok: false } });
+        return true;
+      }
+      if (method === "PUT") saves.push(body.profile);
+      return false;
+    },
+  });
+  await page.goto("./#/agents/receptionist");
+  await expect(toggle(page, "C0 Search")).not.toBeChecked();
+  await flip(page, "C0 Search");
+  const section = page.locator('[data-tool="c0"]');
+  await section.getByLabel("C0 URL").fill(config.url);
+  await expect(section.getByLabel("C0 Space ID")).toHaveCount(0);
+  const instructions = "Only search for Nethesis technical documentation.";
+  await section.getByLabel(/When to use C0 Search/).fill(instructions);
+  const password = section.locator('input[type="password"]');
+  await password.fill(key);
+  const test = section.getByRole("button", { name: "Test connection" });
+  await test.click();
+  await expect(section.getByText(/Search failed/)).toBeVisible();
+  await test.click();
+  await expect(section.getByText(/Search succeeded/)).toBeVisible();
+  expect(tests[1]).toEqual({ agent_id: "receptionist", url: config.url, api_key: key });
+  expect(mock.requests).toEqual([]);
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(password).toHaveValue("");
+  await expect(section.getByText('Selected space: ' + config.space_id, { exact: true })).toBeVisible();
+  expect(saves[0].c0_api_key).toBe(key);
+  expect(JSON.stringify(saves[0].draft)).not.toContain(key);
+  expect(saves[0].draft.contract_version).toBe(10);
+  expect(saves[0].draft.tool_bindings[4]).toEqual({ tool_id: "c0.search", enabled: true, tool_version: 1, instructions, config });
+  await test.click();
+  await expect(section.getByText(/Search succeeded/)).toBeVisible();
+  expect(tests[2].api_key).toBe("");
+  expect(tests[2].space_id).toBe(config.space_id);
+  await expect(section.getByLabel(/When to use C0 Search/)).toHaveValue(instructions);
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page).toHaveURL(/#\/agents$/);
+  expect(mock.profiles.receptionist.published.tool_bindings[4].enabled).toBe(true);
+  await page.goto("./#/agents/receptionist");
+  await expect(section.getByText('Selected space: ' + config.space_id, { exact: true })).toBeVisible();
+  await flip(page, "C0 Search");
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect.poll(() => mock.profiles.receptionist.draft.tool_bindings[4]?.enabled).toBe(false);
+  expect(mock.profiles.receptionist.published.tool_bindings[4].enabled).toBe(true);
+});
+
+test("C0 Search waits for an explicit choice when the key grants multiple spaces", async ({ page }) => {
+  const calls: any[] = [];
+  const spaces = [
+    { id: "b9455864-cc34-406b-9d0e-e6efa03d5b44", name: "Shared" },
+    { id: "7867f0ed-321a-47ae-8b6a-9c2cfea64132", name: "Product documentation" },
+  ];
+  await mockApi(page, {
+    profiles: { receptionist: ready() },
+    intercept: async (route, method, path, body) => {
+      if (path !== "/c0/test") return false;
+      calls.push(body);
+      await route.fulfill({ json: body.space_id ? { ok: true } : { ok: false, spaces } });
+      return true;
+    },
+  });
+  await page.goto("./#/agents/receptionist");
+  await flip(page, "C0 Search");
+  const section = page.locator('[data-tool="c0"]');
+  await section.getByLabel("C0 URL").fill("https://c0.example.com");
+  const password = section.locator('input[type="password"]');
+  await password.fill("c0k_" + "X".repeat(43));
+  await section.getByRole("button", { name: "Test connection" }).click();
+  const picker = section.getByRole("combobox", { name: "C0 space" });
+  await expect(picker).toHaveValue("");
+  await expect(section.getByText(/Search succeeded/)).toHaveCount(0);
+  expect(calls).toHaveLength(1);
+  await picker.click();
+  await page.getByRole("option", { name: /Product documentation/ }).click();
+  await expect(section.getByText(/Search succeeded/)).toBeVisible();
+  await expect(picker).toHaveValue("Product documentation");
+  expect(calls).toHaveLength(2);
+  expect(calls[1].space_id).toBe(spaces[1].id);
+  await password.fill("c0k_" + "Y".repeat(43));
+  await expect(picker).toHaveCount(0);
+  await expect(section.getByText(/Search succeeded/)).toHaveCount(0);
+});
+
+
+for (const change of ["disable", "instructions", "clear instructions", "origin", "space", "key revision"] as const) {
+  test("C0 Search key rotation preserves a concurrent " + change + " change", async ({ page }) => {
+    const config = { url: "https://c0.example.com", space_id: "b9455864-cc34-406b-9d0e-e6efa03d5b44" };
+    const binding = { tool_id: "c0.search", enabled: true, tool_version: 1, instructions: "Original scope", config };
+    const draft = { ...ready().draft, contract_version: 10 };
+    draft.tool_bindings.push(binding);
+    const saves: any[] = [];
+    const key = "c0k_" + "X".repeat(43);
+    const mock = await mockApi(page, {
+      profiles: { receptionist: ready({ draft, c0_key_revision: "first" }) },
+      intercept: async (route, method, path, body) => {
+        if (path === "/c0/test") {
+          await route.fulfill({ json: { ok: true, spaces: [{ id: config.space_id, name: "Documentation" }] } });
+          return true;
+        }
+        if (method === "PUT") saves.push(body.profile);
+        return false;
+      },
+    });
+    await page.goto("./#/agents/receptionist");
+    const section = page.locator('[data-tool="c0"]');
+    await section.locator('input[type="password"]').fill(key);
+    await section.getByRole("button", { name: "Test connection" }).click();
+    await expect(section.getByText(/Search succeeded/)).toBeVisible();
+
+    const opened = mock.profiles.receptionist;
+    const requiresConfirmation = change === "origin" || change === "space" || change === "key revision";
+    const updated = {
+      ...binding,
+      enabled: change !== "disable",
+      instructions: change === "key revision" ? binding.instructions :
+        change === "clear instructions" ? undefined : "Updated scope",
+      config: {
+        url: change === "origin" ? "https://other.example.com" : config.url,
+        space_id: change === "space" ? "7867f0ed-321a-47ae-8b6a-9c2cfea64132" : config.space_id,
+      },
+    };
+    mock.profiles.receptionist = {
+      ...opened, revision: 2,
+      c0_key_revision: change === "key revision" ? "second" : opened.c0_key_revision,
+      draft: { ...opened.draft, tool_bindings: [...opened.draft.tool_bindings.slice(0, -1), updated] },
+    };
+
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    const dialog = page.getByRole("dialog").filter({ hasText: "Agent changed elsewhere" });
+    if (requiresConfirmation) {
+      await expect(dialog.getByRole("button", { name: "Save my changes" })).toBeVisible();
+      expect(saves).toHaveLength(1);
+      expect(mock.profiles.receptionist.draft.tool_bindings[4]).toEqual(updated);
+      await dialog.getByRole("button", { name: "Save my changes" }).click();
+    }
+    await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    expect(saves).toHaveLength(2);
+    expect(saves[1].c0_api_key).toBe(key);
+    expect(mock.profiles.receptionist.draft.tool_bindings[4]).toEqual({ ...updated, config });
+  });
+}
+
+
+for (const local of ["attended transfer", "C0 Search"]) {
+  test("merges a v8 draft adding " + local + " with the other tool", async ({ page }) => {
+    const config = { url: "https://c0.example.com", space_id: "b9455864-cc34-406b-9d0e-e6efa03d5b44" };
+    const c0 = { tool_id: "c0.search", enabled: true, tool_version: 1, config };
+    const attended = { mode: "attended", phone: true, chat: false, assistant_id: "assistant" };
+    const direct = { mode: "direct", phone: false, chat: false, assistant_id: null };
+    const mock = await mockApi(page, {
+      assistants: [{ agent_id: "assistant", name: "Private assistant", workflow_version: 1 }],
+      profiles: { receptionist: ready() },
+      intercept: async (route, method, path) => {
+        if (path !== "/c0/test") return false;
+        await route.fulfill({ json: { ok: true, spaces: [{ id: config.space_id, name: "Documentation" }] } });
+        return true;
+      },
+    });
+    await page.goto("./#/agents/receptionist");
+    const opened = mock.profiles.receptionist;
+    const draft = { ...opened.draft, role: "public", chat_model: null };
+    if (local === "attended transfer") {
+      if (!(await toggle(page, "Transfer calls").isChecked())) await flip(page, "Transfer calls");
+      await page.getByRole("radio", { name: /Consult before connecting/ }).check();
+      Object.assign(draft, { contract_version: 10, consultation: direct,
+                             tool_bindings: [...opened.draft.tool_bindings, c0] });
+    } else {
+      await flip(page, "C0 Search");
+      const section = page.locator('[data-tool="c0"]');
+      await section.getByLabel("C0 URL").fill(config.url);
+      await section.locator('input[type="password"]').fill("c0k_" + "X".repeat(43));
+      await section.getByRole("button", { name: "Test connection" }).click();
+      await expect(section.getByText(/Search succeeded/)).toBeVisible();
+      Object.assign(draft, { contract_version: 9, consultation: attended,
+        tool_bindings: opened.draft.tool_bindings.map((binding: { tool_id: string }) =>
+          binding.tool_id === "pbx.transfer" ? { ...binding, enabled: true, tool_version: 3 } : binding),
+      });
+    }
+    mock.profiles.receptionist = { ...opened, draft, revision: 2 };
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await page.getByRole("button", { name: "Save my changes" }).click();
+    await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+    expect(mock.profiles.receptionist.draft).toMatchObject({
+      contract_version: 10,
+      role: "public",
+      consultation: attended,
+    });
+    const bindings = mock.profiles.receptionist.draft.tool_bindings;
+    expect(bindings).toHaveLength(5);
+    expect(bindings.find((binding: { tool_id: string }) => binding.tool_id === "pbx.transfer"))
+      .toMatchObject({ enabled: true, tool_version: 3 });
+    expect(bindings.find((binding: { tool_id: string }) => binding.tool_id === "c0.search")).toEqual(c0);
+  });
+}
