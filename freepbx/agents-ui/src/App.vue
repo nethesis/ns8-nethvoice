@@ -23,6 +23,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { access, auth, signIn, signOut } from "./api";
 import { useUi } from "./stores/ui";
+import { useMonitoringList } from "./stores/monitoringList";
 import { DEFAULT_BRANDING, loadWizardBranding } from "./branding";
 import { i18n } from "./i18n";
 import { WIZARD_LANGUAGE_KEY, wizardLanguage } from "./language";
@@ -33,6 +34,7 @@ import lightLogo from "./assets/logo_light.svg";
 const { t, locale } = useI18n();
 const route = useRoute();
 const ui = useUi();
+const monitoringList = useMonitoringList();
 const mobileMenu = ref(false);
 const branding = ref({ ...DEFAULT_BRANDING });
 const customLogo = computed(
@@ -118,6 +120,10 @@ watch(
 // be opened while the router resolves the address of the page.
 useRouter().afterEach((to, from) => {
   if (from.matched.length && to.path !== from.path) mobileMenu.value = false;
+  // Only the way back from a call restores the Monitoring list. The views are
+  // not mounted while the session is expired, so they cannot check it.
+  if (to.path !== "/activity" && !to.path.startsWith("/activity/"))
+    monitoringList.saved = undefined;
 });
 watch(
   () => route.path,
