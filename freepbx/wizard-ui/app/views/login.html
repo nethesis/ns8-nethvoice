@@ -143,6 +143,7 @@
         ng-src="{{loginBackgroundUrl()}}"
         alt=""
         class="wizard-login-stage-background"
+        onerror="this.onerror = null; this.src = 'images/login.svg';"
       />
       <img
         ng-src="{{loginLogoUrl()}}"

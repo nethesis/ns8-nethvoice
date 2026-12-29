@@ -730,3 +730,41 @@ func TestAuthorizatorLogsRouteTemplateWithoutBody(t *testing.T) {
 	// the body is still readable downstream
 	assert.Equal(t, payload, handlerBody)
 }
+
+func TestAuthorizatorRecordsIntegrationTokenUse(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	configuration.Config.Secret_jwt = "test-secret"
+	jwtMiddleware = nil
+
+	router := gin.New()
+	router.GET("/user/me", InstanceJWT().MiddlewareFunc(), func(c *gin.Context) {
+		c.Status(200)
+	})
+
+	store.UserSessionInit()
+	store.UserSessions["usage"] = &models.UserSession{Username: "usage"}
+	login, err := generateTestJWT("usage")
+	assert.NoError(t, err)
+	integration, err := generateTestJWTWithClaims("usage", map[string]any{"aud": "nethlink"})
+	assert.NoError(t, err)
+	store.UserSessions["usage"].JWTTokens = []string{login, integration}
+
+	send := func(token string) {
+		req, _ := http.NewRequest("GET", "/user/me", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		assert.Equal(t, 200, w.Code)
+	}
+
+	send(login)
+	session, _ := store.GetSession("usage")
+	assert.Empty(t, session.IntegrationLastUsed)
+
+	before := time.Now().UTC().Unix()
+	send(integration)
+	session, _ = store.GetSession("usage")
+	assert.Len(t, session.IntegrationLastUsed, 1)
+	assert.GreaterOrEqual(t, session.IntegrationLastUsed["nethlink"], before)
+	assert.LessOrEqual(t, session.IntegrationLastUsed["nethlink"], time.Now().UTC().Unix())
+}

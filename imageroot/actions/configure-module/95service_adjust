@@ -12,4 +12,7 @@ WIZARD_STEP=${WIZARD_STEP:-0}
 if [[ $WIZARD_STEP -ge 10 ]]; then
     echo "Starting nethcti-server and nethcti-middleware" >> /dev/stderr
     /usr/bin/systemctl --user restart nethcti-server.service nethcti-middleware.service
+else
+    echo "Starting nethcti-middleware" >> /dev/stderr
+    /usr/bin/systemctl --user restart nethcti-middleware.service
 fi

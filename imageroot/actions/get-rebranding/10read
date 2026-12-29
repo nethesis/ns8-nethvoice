@@ -19,7 +19,6 @@ rebranding_active = rebranding.is_active(rdb.hgetall('cluster/subscription'))
 config = {
     'rebranding_active': rebranding_active,
     'rebranding_brand_name': os.getenv('NETHCTI_UI_PRODUCT_NAME', os.getenv('BRAND_NAME', 'NethVoice CTI')),
-    'rebranding_login_people': os.getenv('LOGIN_PEOPLE', ''),
     'rebranding_navbar_logo_url': os.getenv('NAVBAR_LOGO_URL', ''),
     'rebranding_navbar_logo_dark_url': os.getenv('NAVBAR_LOGO_DARK_URL', ''),
     'rebranding_login_logo_url': os.getenv('LOGIN_LOGO_URL', ''),
@@ -28,6 +27,7 @@ config = {
     'rebranding_login_background_url': os.getenv('LOGIN_BACKGROUND_URL', ''),
     'rebranding_wizard_brand_name': os.getenv('WIZARD_BRAND_NAME', os.getenv('BRAND_NAME', 'NethVoice')),
     'rebranding_wizard_login_logo_url': os.getenv('WIZARD_LOGIN_LOGO_URL', os.getenv('LOGIN_LOGO_URL', '')),
+    'rebranding_wizard_logo_light_url': os.getenv('WIZARD_LOGO_LIGHT_URL', ''),
     'rebranding_wizard_favicon_url': os.getenv('WIZARD_FAVICON_URL', os.getenv('FAVICON_URL', '')),
     'rebranding_wizard_login_background_url': os.getenv('WIZARD_LOGIN_BACKGROUND_URL', os.getenv('LOGIN_BACKGROUND_URL', '')),
     'rebranding_freepbx_admin_logo_url': os.getenv('FREEPBX_ADMIN_LOGO_URL', os.getenv('WIZARD_LOGIN_LOGO_URL', os.getenv('LOGIN_LOGO_URL', ''))),

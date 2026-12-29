@@ -11,6 +11,8 @@ import sys
 import os
 
 import agent
+import nethvoice_admin_user
+import nethvoice_user_domain
 
 config = {
     'nethvoice_host': os.getenv('NETHVOICE_HOST', ''),
@@ -18,6 +20,17 @@ config = {
     'lets_encrypt': (agent.get_route(os.environ['MODULE_ID'] + '-wizard') or {}).get('lets_encrypt', False),
     'timezone': os.getenv('TIMEZONE', 'UTC'),
     'user_domain': os.getenv('USER_DOMAIN', ''),
+    # domains of the other NethVoice instances: one domain, one instance
+    'user_domains_in_use': nethvoice_user_domain.in_use(os.environ['MODULE_ID']),
+    # NethVoice administrator, empty until chosen (see configure-module)
+    'admin_user': os.getenv('NETHVOICE_ADMIN_USER', ''),
+    # the running FreePBX has the configured administrator: false while its
+    # restart is pending (or when it is not running); a slow or failing
+    # podman never delays this action for more than a few seconds
+    'admin_user_applied': nethvoice_admin_user.applied_administrator() == os.getenv('NETHVOICE_ADMIN_USER', ''),
+    # tells a stopped FreePBX (admin_user_applied false, nothing will apply
+    # it) from a pending restart
+    'freepbx_running': nethvoice_admin_user.freepbx_running(),
     'reports_international_prefix': os.getenv('REPORTS_INTERNATIONAL_PREFIX', ''),
     'subscription_systemid': os.getenv('SUBSCRIPTION_SYSTEMID', ''),
     # built-in alerts, see the set-alerts action

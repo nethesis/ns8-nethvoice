@@ -1,0 +1,23 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Set the NethVoice administrator",
+    "$id": "http://nethserver.org/json-schema/task/input/nethvoice/set-admin-user",
+    "description": "Choose the NethVoice administrator: a user of the configured user domain, superadmin of the administration interface at /pbx. It can be changed, not removed. The previous administrator is revoked at once; FreePBX restarts to apply a change as soon as there are no active calls",
+    "examples": [
+        {
+            "admin_user": "mario.rossi"
+        }
+    ],
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+        "admin_user"
+    ],
+    "properties": {
+        "admin_user": {
+            "description": "Username of a user of the configured user domain",
+            "type": "string",
+            "minLength": 1
+        }
+    }
+}

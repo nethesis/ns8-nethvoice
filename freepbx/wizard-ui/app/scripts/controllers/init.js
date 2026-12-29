@@ -68,6 +68,14 @@ angular.module('nethvoiceWizardUiApp')
       $scope.login.isLogged = false;
     };
 
+    // The new interface exists only once the NethVoice administrator is set
+    // (customConfig.NEW_INTERFACE_ENABLED, written by the container entrypoint)
+    $scope.showNewInterfaceLink = function () {
+      var credentials = LoginService.getCredentials();
+      var user = credentials && typeof credentials.user === 'string' ? credentials.user : '';
+      return user !== '' && typeof customConfig !== 'undefined' && customConfig.NEW_INTERFACE_ENABLED === true;
+    };
+
     $scope.copyUrl = function () {
       $scope.copiedUrl = true
       setTimeout(function () {

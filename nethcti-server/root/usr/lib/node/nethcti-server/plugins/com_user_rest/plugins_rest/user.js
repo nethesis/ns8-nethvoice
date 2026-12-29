@@ -1556,7 +1556,7 @@ function presenceSet(req, res, next) {
 
     } else if (!compAuthorization.authorizeCfUser(username) &&
       (
-        status === compUser.USER_PRESENCE_STATUS.call_forward ||
+        status === compUser.USER_PRESENCE_STATUS.callforward ||
         status === compUser.USER_PRESENCE_STATUS.voicemail ||
         status === compUser.USER_PRESENCE_STATUS.cellphone
       )) {

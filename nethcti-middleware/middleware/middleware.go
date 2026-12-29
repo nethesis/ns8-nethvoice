@@ -191,6 +191,7 @@ func InitJWT() *jwt.GinJWTMiddleware {
 			}
 
 			logs.Log("[INFO][AUTH] authorization success for user " + claims["id"].(string) + ". " + reqMethod + " " + reqURI)
+			store.RecordIntegrationUse(username, claims)
 
 			return true
 		},

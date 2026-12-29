@@ -3987,3 +3987,36 @@ a.black:active {
   margin-top: 2px;
   margin-bottom: 0;
 }
+
+.navbar-pf-alt .navbar-iconic > li.new-interface-item {
+  display: flex;
+  align-items: center;
+  height: 58px;
+  margin-right: 12px;
+}
+
+.navbar-pf-alt .navbar-iconic > li.new-interface-item > a.new-interface-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  font-size: 12px;
+  line-height: 20px;
+  color: #fff;
+  background-color: #047857;
+  background-image: none;
+  border-color: #047857;
+}
+
+.navbar-pf-alt .navbar-iconic > li.new-interface-item > a.new-interface-btn:hover,
+.navbar-pf-alt .navbar-iconic > li.new-interface-item > a.new-interface-btn:focus,
+.navbar-pf-alt .navbar-iconic > li.new-interface-item > a.new-interface-btn:active {
+  color: #fff;
+  background-color: #10b981;
+  border-color: #047857;
+  text-decoration: none;
+}
+
+.navbar-pf-alt .navbar-iconic > li.new-interface-item > a.new-interface-btn .fa {
+  font-size: 12px;
+}

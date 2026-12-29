@@ -24,9 +24,10 @@ import (
 
 // PersistedSession represents minimal session data needed for persistence
 type PersistedSession struct {
-	Username     string   `json:"username"`
-	JWTTokens    []string `json:"jwt_tokens"`
-	NethCTIToken string   `json:"nethcti_token"`
+	Username            string           `json:"username"`
+	JWTTokens           []string         `json:"jwt_tokens"`
+	NethCTIToken        string           `json:"nethcti_token"`
+	IntegrationLastUsed map[string]int64 `json:"integration_last_used,omitempty"`
 }
 
 var (
@@ -54,9 +55,10 @@ func SaveSessions() error {
 	sessions := make([]PersistedSession, 0, len(snapshot))
 	for username, session := range snapshot {
 		sessions = append(sessions, PersistedSession{
-			Username:     username,
-			JWTTokens:    session.JWTTokens,
-			NethCTIToken: session.NethCTIToken,
+			Username:            username,
+			JWTTokens:           session.JWTTokens,
+			NethCTIToken:        session.NethCTIToken,
+			IntegrationLastUsed: session.IntegrationLastUsed,
 		})
 	}
 
@@ -125,10 +127,11 @@ func LoadSessions() error {
 		for _, ps := range sessions {
 			// Recreate UserSession
 			userSessions[ps.Username] = &models.UserSession{
-				Username:     ps.Username,
-				JWTTokens:    ps.JWTTokens,
-				NethCTIToken: ps.NethCTIToken,
-				OTP_Verified: false, // Will be validated from JWT claims
+				Username:            ps.Username,
+				JWTTokens:           ps.JWTTokens,
+				NethCTIToken:        ps.NethCTIToken,
+				OTP_Verified:        false, // Will be validated from JWT claims
+				IntegrationLastUsed: ps.IntegrationLastUsed,
 			}
 			loadedCount++
 		}

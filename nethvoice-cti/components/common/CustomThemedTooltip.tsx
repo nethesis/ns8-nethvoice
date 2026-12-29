@@ -1,7 +1,7 @@
 import React, { CSSProperties, FC } from 'react'
 import { useSelector } from 'react-redux'
 import { RootState } from '../../store'
-import { PositionStrategy, Tooltip } from 'react-tooltip'
+import { ITooltip, PositionStrategy, Tooltip } from 'react-tooltip'
 
 interface CustomThemedTooltipProps {
   id: string
@@ -13,6 +13,7 @@ interface CustomThemedTooltipProps {
   clickableText?: string
   onClickableClick?: () => void
   positionStrategy?: PositionStrategy
+  openEvents?: ITooltip['openEvents']
 }
 
 export const CustomThemedTooltip: FC<CustomThemedTooltipProps> = ({
@@ -25,6 +26,7 @@ export const CustomThemedTooltip: FC<CustomThemedTooltipProps> = ({
   clickableText,
   onClickableClick,
   positionStrategy,
+  openEvents,
 }) => {
   const { theme } = useSelector((state: RootState) => state.darkTheme)
 
@@ -113,6 +115,7 @@ export const CustomThemedTooltip: FC<CustomThemedTooltipProps> = ({
       noArrow={noArrow}
       offset={offset}
       positionStrategy={positionStrategy}
+      openEvents={openEvents}
       clickable
       render={({ content }) => renderContent(content || '')}
     />

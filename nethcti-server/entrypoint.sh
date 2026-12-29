@@ -480,5 +480,17 @@ cat > $FILE <<EOF
 }
 EOF
 
+CUSTOMER_CARD_DIR=/var/lib/nethserver/nethcti/templates/customer_card
+CUSTOMER_CARD_DEFAULTS=/usr/share/nethcti/customer_card
+for template in table.ejs statistics.ejs; do
+    current=$(sha256sum "${CUSTOMER_CARD_DIR}/${template}" 2>/dev/null | cut -d' ' -f1)
+    case "${template}:${current}" in
+        table.ejs:60ff12c7c2dbda1dd81f4f851c74cf00d43f823baa6100db4539aa719a14d7a9|\
+        statistics.ejs:6e007ad25bb7731418dbb87674bee8e900cb5c97a245a28477dfe59b3115be60)
+            cp "${CUSTOMER_CARD_DEFAULTS}/${template}" "${CUSTOMER_CARD_DIR}/${template}"
+            ;;
+    esac
+done
+
 # Execute given CMD
 exec "$@"

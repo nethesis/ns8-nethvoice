@@ -1,0 +1,57 @@
+{
+  "about": [
+    "Request-level checks of the REST API v2 routes of the phones section; same format as the rest entries of scenarios.json."
+  ],
+  "rest": [
+    {
+      "name": "an administrator of the users section cannot add a phone to the inventory through v2",
+      "as": "userer",
+      "method": "POST",
+      "path": "/v2/phones",
+      "body": {
+        "mac": "00-15-65-0A-0B-0C",
+        "model": "yealink-T46"
+      },
+      "expect": 403
+    },
+    {
+      "name": "an administrator of the users section assigns a phone through v2",
+      "as": "userer",
+      "method": "PUT",
+      "path": "/v2/phones/00-15-65-0A-0B-0C/assignment",
+      "body": {
+        "main_extension": "201",
+        "encrypted": false
+      },
+      "expect": 200
+    },
+    {
+      "name": "a read-only phones section cannot assign a phone through v2 without the users section",
+      "as": "readphoner",
+      "method": "PUT",
+      "path": "/v2/phones/00-15-65-0A-0B-0C/assignment",
+      "body": {
+        "main_extension": "201",
+        "encrypted": false
+      },
+      "expect": 403
+    },
+    {
+      "name": "a read-only phones section cannot change the phone web password through v2",
+      "as": "usersreadphones",
+      "method": "PUT",
+      "path": "/v2/phones/admin-password",
+      "body": {
+        "password": "Invented-1"
+      },
+      "expect": 403
+    },
+    {
+      "name": "a write key cannot delete a phone through v2",
+      "as": "bosswritekey",
+      "method": "DELETE",
+      "path": "/v2/phones/00-15-65-0A-0B-0C",
+      "expect": 403
+    }
+  ]
+}

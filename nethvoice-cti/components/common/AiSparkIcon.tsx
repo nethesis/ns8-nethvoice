@@ -3,33 +3,42 @@
 
 import { FC } from 'react'
 import classNames from 'classnames'
+import { IconDefinition } from '@fortawesome/fontawesome-svg-core'
+
+// AI spark in one color, as a Font Awesome icon: same size and color of the
+// other icons where they sit together, such as in menus
+export const faAiSpark = {
+  prefix: 'fas',
+  iconName: 'ai-spark',
+  icon: [
+    16,
+    16,
+    [],
+    '',
+    'M2.66667 1.33333C3 1.33333 3.66667 3 3.66667 3C3.66667 3 5.33333 3.66667 5.33333 4C5.33333 4.33333 3.66667 5 3.66667 5C3.66667 5 3 6.66667 2.66667 6.66667C2.33333 6.66667 1.66667 5 1.66667 5C1.66667 5 0 4.33333 0 4C0 3.66667 1.66667 3 1.66667 3C1.66667 3 2.33333 1.33333 2.66667 1.33333ZM10 2C10.7333 2 12.2667 5.73333 12.2667 5.73333C12.2667 5.73333 16 7.26667 16 8C16 8.73333 12.2667 10.2667 12.2667 10.2667C12.2667 10.2667 10.7333 14 10 14C9.26667 14 7.73333 10.2667 7.73333 10.2667C7.73333 10.2667 4 8.73333 4 8C4 7.26667 7.73333 5.73333 7.73333 5.73333C7.73333 5.73333 9.26667 2 10 2ZM4.06667 11.9333C4.06667 11.9333 3.6 10.6667 3.33333 10.6667C3.06667 10.6667 2.6 11.9333 2.6 11.9333C2.6 11.9333 1.33333 12.4 1.33333 12.6667C1.33333 12.9333 2.6 13.4 2.6 13.4C2.6 13.4 3.06667 14.6667 3.33333 14.6667C3.6 14.6667 4.06667 13.4 4.06667 13.4C4.06667 13.4 5.33333 12.9333 5.33333 12.6667C5.33333 12.4 4.06667 11.9333 4.06667 11.9333Z',
+  ],
+} as unknown as IconDefinition
 
 interface AiSparkIconProps {
   className?: string
   animate?: boolean
 }
 
-const AI_SPARK_SVG_PATH =
-  'M327.5 85.2c-4.5 1.7-7.5 6-7.5 10.8s3 9.1 7.5 10.8L384 128l21.2 56.5c1.7 4.5 6 7.5 10.8 7.5s9.1-3 10.8-7.5L448 128l56.5-21.2c4.5-1.7 7.5-6 7.5-10.8s-3-9.1-7.5-10.8L448 64 426.8 7.5C425.1 3 420.8 0 416 0s-9.1 3-10.8 7.5L384 64 327.5 85.2zM205.1 73.3c-2.6-5.7-8.3-9.3-14.5-9.3s-11.9 3.6-14.5 9.3L123.3 187.3 9.3 240C3.6 242.6 0 248.3 0 254.6s3.6 11.9 9.3 14.5l114.1 52.7L176 435.8c2.6 5.7 8.3 9.3 14.5 9.3s11.9-3.6 14.5-9.3l52.7-114.1 114.1-52.7c5.7-2.6 9.3-8.3 9.3-14.5s-3.6-11.9-9.3-14.5L257.8 187.4 205.1 73.3zM383.6 324.7c-1.7-3.8-5.5-6.3-9.6-6.3s-7.9 2.4-9.6 6.3L341.9 364l-39.4 22.5c-3.8 1.7-6.3 5.5-6.3 9.6s2.4 7.9 6.3 9.6L341.9 428l22.5 39.4c1.7 3.8 5.5 6.3 9.6 6.3s7.9-2.4 9.6-6.3L406 428l39.4-22.5c3.8-1.7 6.3-5.5 6.3-9.6s-2.4-7.9-6.3-9.6L406 364 383.6 324.7z'
-
-export const AiSparkIcon: FC<AiSparkIconProps> = ({ className = 'w-4 h-4', animate = false }) => {
-  const svgDataUrl = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath d='${AI_SPARK_SVG_PATH}'/%3E%3C/svg%3E")`
-
-  return (
-    <div
-      className={classNames(className, { 'animate-pulse': animate })}
-      style={{
-        background: 'linear-gradient(90deg, #4F46E5 0%, #DB2777 100%)',
-        WebkitMask: svgDataUrl,
-        mask: svgDataUrl,
-        WebkitMaskSize: 'contain',
-        maskSize: 'contain',
-        WebkitMaskRepeat: 'no-repeat',
-        maskRepeat: 'no-repeat',
-        WebkitMaskPosition: 'center',
-        maskPosition: 'center',
-        transform: 'scaleX(-1)',
-      }}
+// AI spark of the Nebula Design System, with its light and dark gradients
+export const AiSparkIcon: FC<AiSparkIconProps> = ({ className = 'w-4 h-4', animate = false }) => (
+  <span
+    className={classNames('inline-flex shrink-0', className, { 'animate-pulse': animate })}
+    aria-hidden='true'
+  >
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    <img src='/ai_spark.svg' alt='' width={16} height={16} className='h-full w-full dark:hidden' />
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    <img
+      src='/ai_spark_dark.svg'
+      alt=''
+      width={16}
+      height={16}
+      className='hidden h-full w-full dark:block'
     />
-  )
-}
+  </span>
+)

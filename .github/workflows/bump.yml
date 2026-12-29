@@ -9,18 +9,34 @@ on:
       - master
     paths:
       - freepbx/var/www/html/freepbx/rest/openapi.yaml
+      - freepbx/var/www/html/freepbx/rest/api-v2/openapi.yaml
+      - freepbx/var/www/html/freepbx/rest/api-v2/openapi/**
+      - .github/workflows/bump.yml
   pull_request:
     branches:
       - main
       - master
     paths:
       - freepbx/var/www/html/freepbx/rest/openapi.yaml
+      - freepbx/var/www/html/freepbx/rest/api-v2/openapi.yaml
+      - freepbx/var/www/html/freepbx/rest/api-v2/openapi/**
+      - .github/workflows/bump.yml
   workflow_dispatch:
 jobs:
   deploy-doc:
-    if: ${{ github.event_name == 'push' }}
-    name: Deploy API documentation on Bump.sh
+    if: ${{ github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main", "refs/heads/master"]'), github.ref) }}
+    name: Deploy API ${{ matrix.version }} documentation on Bump.sh
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: v2
+            file: freepbx/var/www/html/freepbx/rest/api-v2/openapi.yaml
+          - version: v1
+            file: freepbx/var/www/html/freepbx/rest/openapi.yaml
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -28,12 +44,24 @@ jobs:
         uses: bump-sh/github-action@v1
         with:
           doc: wizard
+          branch: ${{ matrix.version }}
           token: ${{ secrets.BUMP_SH_TOKEN }}
-          file: freepbx/var/www/html/freepbx/rest/openapi.yaml
+          file: ${{ matrix.file }}
   api-diff:
     if: ${{ github.event_name == 'pull_request' }}
-    name: Check API diff on Bump.sh
+    name: Check API ${{ matrix.version }} diff on Bump.sh
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: v2
+            file: freepbx/var/www/html/freepbx/rest/api-v2/openapi.yaml
+          - version: v1
+            file: freepbx/var/www/html/freepbx/rest/openapi.yaml
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -41,9 +69,9 @@ jobs:
         uses: bump-sh/github-action@v1
         with:
           doc: wizard
+          branch: ${{ matrix.version }}
           token: ${{ secrets.BUMP_SH_TOKEN }}
-          file: freepbx/var/www/html/freepbx/rest/openapi.yaml
+          file: ${{ matrix.file }}
           command: diff
         env:
           GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
-

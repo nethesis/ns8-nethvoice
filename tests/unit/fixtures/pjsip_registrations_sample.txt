@@ -1,0 +1,12 @@
+
+ <Registration/ServerURI..............................>  <Auth....................>  <Status.......>
+==========================================================================================
+
+ NvTestSend/sip:192.0.2.10:5060                          NvTestSend                  Rejected         (exp. 25s ago)
+ NvTestProxy/sip:192.0.2.12:5060                         NvTestProxy                 Registered       (exp. 105s)
+ Example Trunk/sip:sip.example.org:5060                  Example Trunk               Registered       (exp. 3542s)
+ NvTestIdle/sip:192.0.2.13                               n/a                         Unregistered     (exp. 0s)
+ NvTestOther/sip:192.0.2.14                              NvTestOther                 Stopped          (exp. 0s)
+
+Objects found: 5
+

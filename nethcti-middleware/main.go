@@ -8,6 +8,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"net/http"
 	"regexp"
 	"strings"
 
@@ -141,7 +142,8 @@ func createRouter() *gin.Engine {
 	)
 
 	// Add default compression
-	router.Use(gzip.Gzip(gzip.DefaultCompression))
+	// The generated speech is MP3, already compressed
+	router.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{"/tts/generate"})))
 
 	// Cors configuration only in debug mode GIN_MODE=debug
 	if gin.Mode() == gin.DebugMode {
@@ -199,6 +201,10 @@ func createRouter() *gin.Engine {
 		api.HEAD("/summary/:uniqueid", middleware.RequireCapabilities("nethvoice_cti.satellite_stt"), methods.CheckSummaryByUniqueID)
 		api.PUT("/summary/:uniqueid", middleware.RequireCapabilities("nethvoice_cti.satellite_stt"), methods.UpdateSummaryByUniqueID)
 		api.POST("/summary/watch", middleware.RequireCapabilities("nethvoice_cti.satellite_stt"), methods.WatchCallSummary)
+
+		// Text to speech: needs the CTI too, which keeps its permissions when disabled
+		api.GET("/tts/voices", middleware.RequireCapabilities("nethvoice_cti"), middleware.RequireCapabilities("nethvoice_cti.text_to_speech"), methods.GetTTSVoices)
+		api.POST("/tts/generate", middleware.BodyLimit(64<<10), middleware.RequireCapabilities("nethvoice_cti"), middleware.RequireCapabilities("nethvoice_cti.text_to_speech"), methods.GenerateTTS)
 
 		// 2FA
 		api.POST("/2fa/disable", methods.Disable2FA)
@@ -309,6 +315,12 @@ func createRouter() *gin.Engine {
 		} else if isFreePBXAdmin && isFreePBXAPI {
 			// Handle FreePBX API call - add authorization_user header and forward directly
 			c.Request.Header.Set("Authorization-User", "admin")
+			methods.ProxyV1Request(c, path)
+		} else if isFreePBXAPI && methods.IsDomainAdminFreePBXRequest(c) {
+			if status := methods.AuthorizeDomainAdminFreePBXRequest(c, path); status != http.StatusOK {
+				c.JSON(status, gin.H{"code": status, "message": http.StatusText(status)})
+				return
+			}
 			methods.ProxyV1Request(c, path)
 		} else {
 			// Apply JWT middleware for regular APIs

@@ -28,6 +28,7 @@ export interface ButtonProps extends Omit<ComponentPropsWithRef<'button'>, 'colo
     | 'danger'
     | 'dashboard'
     | 'whiteDanger'
+    | 'ai'
     | 'call'
     | 'primaryPhoneIsland'
   fullWidth?: boolean

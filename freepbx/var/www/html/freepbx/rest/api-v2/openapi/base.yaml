@@ -1,0 +1,294 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+openapi: 3.0.3
+info:
+  title: NethVoice REST API v2 (administration UI)
+  license:
+    name: GPL-3.0
+    url: https://www.gnu.org/licenses/gpl-3.0.html
+  contact:
+    name: Nethesis
+    url: https://www.nethesis.it
+  version: 2.0.0
+  description: |
+    REST API v2 of NethVoice, served at `/freepbx/rest/v2`: the API of the new NethVoice administration UI (`/nethvoice/`) and the API to use for new integrations. Version 1 (`/freepbx/rest`, version `v1` of this documentation) is the API of the previous wizard and stays unchanged while the previous wizard exists. Both versions run in the same application on the same data. The rules every route follows are in [CONVENTIONS.md](https://github.com/nethesis/ns8-nethvoice/blob/main/freepbx/var/www/html/freepbx/rest/api-v2/CONVENTIONS.md).
+
+    ## Resources
+    Paths are plural nouns in lowercase with words separated by `-` (`/inbound-routes`, `/main-extensions/{extension}`), with sub-resources for what belongs to a parent (`/users/{username}/mobile`). Methods have their HTTP meaning: `GET` reads, `POST` creates (201) or starts a job (202), `PUT` replaces, `PATCH` changes some fields, `DELETE` removes. A verb appears only as the last segment of an action that is not a change of a resource (`POST /db-connections/test`). Lists filter with query parameters; unknown parameters and unknown body fields are validation errors.
+
+    ## Authentication
+    Same as version 1: the `User` and `Secretkey` headers of a session, or a personal API key in `Authorization: Bearer nvk_<public>.<secret>`. A `read` key reaches only `GET` and the `POST` routes that only read, a `write` key everything but `DELETE`. Session-only routes (the signed-in account, the administrators, the administrator phone, the voice agents, the FreePBX session) refuse every API key. Every route is reserved to the administrators of the user domain: local FreePBX accounts, such as the `admin` account of the previous wizard, get 403 `Forbidden: invalid user`. The administrators are the NethVoice administrator (`NETHVOICE_ADMIN_USER`, the only superadmin) and the users the administrator grants access to; without `NETHVOICE_ADMIN_USER` every route answers 404 `not_enabled`. A session that has to enroll two-factor authentication reaches only `GET /me`, `GET /me/two-factor`, `POST /me/two-factor/setup`, `PUT /me/two-factor` and `DELETE /sessions/current`; every other route answers 403 `two_factor_setup_required`. A session becomes such at its next request when two-factor authentication is required from its user and the session was not opened or confirmed with a code; the API keys of that user answer 401 until the setup is completed, and resetting the two-factor authentication of a user revokes all its API keys.
+
+    ## Responses
+    The conventions follow My Nethesis. Every answer, success or error, is a JSON envelope `{ "code": <HTTP status>, "message": "<short text>", "data": <payload or null> }`, with the payload under a named key (`data.users`, `data.trunk`). Field names are `snake_case`, absent values are `null`. Paginated lists answer `data.pagination` `{ page, page_size, total_count, total_pages, has_next, has_prev }`. Errors put `{ "type": "<machine reason>", "errors": [ { "key", "message", "value" } ], "details": ... }` in `data`:
+    - 400 `validation_error`, message `validation failed`: one entry of `errors` per invalid field (dotted keys for nested fields), whose `message` is a stable code such as `required`, `invalid_format`, `too_long`, `out_of_range`, `already_exists` (a name or a number in use), `not_found`, `unknown_field`. `errors` is never empty; a sentence of the PBX that explains the error is in `details.message`.
+    - 400 `bad_request`: a request that cannot be read (a body that is not a JSON object, an invalid path parameter).
+    - 401 `unauthorized` (missing or wrong credentials) or `session_expired`.
+    - 403 `forbidden`: the administrator lacks the permission (missing section, read-only section, API key, reserved route, local account).
+    - 404 not found, 409 conflict with the state of the PBX (a business rule such as `users_limit` or `managed_by_agents`, a job already running), 413 `payload_too_large`, 423 locked, 429 `too_many_requests` with `Retry-After`, 500 unexpected error, 502/503 a service of the PBX failed or is unreachable.
+
+    ## Permissions
+    Each route belongs to a section of the administration menu (`dashboard`, `users`, `trunks`, `routes`, `phones`, `agents`, `integrations`), to every administrator (`lookup`) or to the superadmin. An administrator holds each section with write or read-only access: a read-only section reaches `GET` and the routes that only read. Routes that are not declared answer 403 to everyone, the superadmin included.
+
+    ## Secrets
+    Answers never contain stored secrets: no SIP secrets, PINs, passwords, provider keys or tokens. A flag such as `has_password` tells when one is set. The only exceptions, documented on their routes, are values created for the caller in that same answer: the authenticator key of `POST /me/two-factor/setup`, the token of a new API key (shown once) and the SIP secret of the caller's administrator phone session.
+servers:
+- url: https://{host}/freepbx/rest/v2
+  description: NethVoice REST API v2
+  variables:
+    host:
+      default: voice.nethserver.org
+      description: Your NethVoice server hostname
+security:
+- FreePBXAuth: []
+  FreePBXSecretKey: []
+- ApiKeyBearer: []
+tags: []
+paths: {}
+components:
+  securitySchemes:
+    FreePBXAuth:
+      type: apiKey
+      in: header
+      name: User
+      description: Administrator username of the session.
+    FreePBXSecretKey:
+      type: apiKey
+      in: header
+      name: Secretkey
+      description: 'Session key: SHA1 of (user + SHA1(password) + shared secret), or the key returned
+        by POST /freepbx/rest/signin.'
+    ApiKeyBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: nvk
+      description: 'Personal API key of an administrator: `Authorization: Bearer nvk_<public>.<secret>`.'
+  schemas:
+    ValidationError:
+      type: object
+      required:
+      - key
+      - message
+      properties:
+        key:
+          type: string
+          description: Name of the invalid field.
+        message:
+          type: string
+          description: 'Stable code of the problem: required, invalid_format, too_long, out_of_range, already_exists,
+            not_found, unknown_field, forbidden or a code of the route.'
+        value:
+          type: string
+          description: Rejected value, never for secrets.
+    ErrorData:
+      type: object
+      required:
+      - type
+      properties:
+        type:
+          type: string
+          description: 'Machine reason: validation_error, bad_request, unauthorized, session_expired, forbidden,
+            not_found, conflict, payload_too_large, locked, too_many_requests, internal_error, bad_gateway,
+            service_unavailable or a code of the route.'
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationError'
+        details:
+          description: 'Additional details: `message` holds the sentence of the PBX that explains a validation
+            error, other keys are documented by the route.'
+    ErrorEnvelope:
+      type: object
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: integer
+          description: HTTP status.
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ErrorData'
+  responses:
+    BadRequest:
+      description: 'The request cannot be read: `data.type` is `bad_request` (a body that is not a JSON object, an invalid path parameter).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            InvalidBody:
+              summary: the body is not a JSON object
+              value:
+                code: 400
+                message: invalid request body
+                data:
+                  type: bad_request
+            InvalidId:
+              summary: the identifier in the path is not valid
+              value:
+                code: 400
+                message: invalid id
+                data:
+                  type: bad_request
+    Unauthorized:
+      description: 'Missing, wrong or expired credentials: `data.type` is `unauthorized` or `session_expired`. A local FreePBX account gets 403 `Forbidden: invalid user` instead.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MissingCredentials:
+              summary: no User and Secretkey headers and no API key
+              value:
+                code: 401
+                message: credentials required
+                data:
+                  type: unauthorized
+            WrongCredentials:
+              summary: the session key does not match
+              value:
+                code: 401
+                message: invalid credentials
+                data:
+                  type: unauthorized
+            InvalidApiKey:
+              summary: the API key is unknown, revoked or expired
+              value:
+                code: 401
+                message: invalid api key
+                data:
+                  type: unauthorized
+            SessionExpired:
+              summary: the session key is older than its lifetime
+              value:
+                code: 401
+                message: session expired
+                data:
+                  type: session_expired
+    Forbidden:
+      description: The administrator lacks the section of the route, the section is read-only, the route refuses API keys, or the route is reserved.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MissingPermission:
+              summary: the administrator lacks the section or holds it read-only
+              value:
+                code: 403
+                message: 'Forbidden: missing permission'
+                data:
+                  type: forbidden
+            LocalAccount:
+              summary: a local FreePBX account, such as the admin of the previous wizard
+              value:
+                code: 403
+                message: 'Forbidden: invalid user'
+                data:
+                  type: forbidden
+            TwoFactorSetupRequired:
+              summary: the session must enable two-factor authentication first
+              value:
+                code: 403
+                message: Set up two-factor authentication to continue
+                data:
+                  type: two_factor_setup_required
+    NotFound:
+      description: The resource does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    PayloadTooLarge:
+      description: 'The request body is too large: `data.type` is `payload_too_large`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            PayloadTooLarge:
+              summary: the body exceeds the limit of the route
+              value:
+                code: 413
+                message: payload too large
+                data:
+                  type: payload_too_large
+    TooManyRequests:
+      description: 'Too many attempts: `data.type` is `too_many_requests`; retry after the seconds of the `Retry-After` header.'
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            TooManyRequests:
+              summary: the limit of attempts was reached
+              value:
+                code: 429
+                message: too many requests
+                data:
+                  type: too_many_requests
+    ValidationFailed:
+      description: 'Invalid fields: `data.type` is `validation_error`, `message` is `validation failed` and `data.errors` lists every invalid field with a stable code. The routes document their codes. A request that cannot be read answers `bad_request` with the same status (see `BadRequest`).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownField:
+              summary: a field the route does not accept
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: colour
+                    message: unknown_field
+            Required:
+              summary: a required field is missing
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: name
+                    message: required
+            InvalidRequestBody:
+              summary: the body is not a JSON object (bad_request)
+              value:
+                code: 400
+                message: invalid request body
+                data:
+                  type: bad_request
+    Locked:
+      description: Another change is in progress, retry later.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ServerError:
+      description: Unexpected error, logged on the server.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    BadGateway:
+      description: A service the PBX depends on answered with an error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ServiceUnavailable:
+      description: A service the PBX depends on is not reachable.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'

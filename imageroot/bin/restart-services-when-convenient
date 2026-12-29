@@ -10,6 +10,15 @@ if [[ "${1:-}" == "--wait-only" ]]; then
     shift
 fi
 
+# --wait-calls: wait as a restart does (a failed check counts as no calls,
+# the wait ends anyway after the timeout) and return without restarting: the
+# caller decides whether the restart is still needed
+WAIT_CALLS=false
+if [[ "${1:-}" == "--wait-calls" ]]; then
+    WAIT_CALLS=true
+    shift
+fi
+
 operation=try-restart
 if [[ ${1:-} == --stop ]]; then
     operation=stop
@@ -37,6 +46,10 @@ for SECONDS in $(seq 1 $TIMEOUT); do
     # Sleep for 1 second before checking again
     sleep 1
 done
+
+if $WAIT_CALLS; then
+    exit 0
+fi
 
 if $WAIT_ONLY; then
     if [[ $CALLS -ne 0 ]]; then

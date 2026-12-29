@@ -78,16 +78,18 @@ if 'NETHVOICE_USER_PORTAL_PASSWORD' in passwords:
 
 agent.unset_env('NETHVOICE_USER_PORTAL_USERNAME')
 agent.unset_env('NETHVOICE_USER_PORTAL_PASSWORD')
+# left by development builds: administrator permissions no longer use domain groups
+agent.unset_env('NETHVOICE_ADMIN_GROUP_PREFIX')
 
-# Set the brand site and docs static URLs
-agent.set_env('BRAND_SITE', 'https://www.nethesis.it/soluzioni/nethvoice')
-agent.set_env('BRAND_DOCS', 'https://docs.nethvoice.com/it/')
+if os.getenv('BRAND_SITE') is None:
+    agent.set_env('BRAND_SITE', 'https://www.nethesis.it/soluzioni/nethvoice')
+if os.getenv('BRAND_DOCS') in (None, 'https://docs.nethserver.org/projects/ns8/it/latest/nethvoice.html'):
+    agent.set_env('BRAND_DOCS', 'https://docs.nethvoice.com/it/')
 
 if os.getenv('NETHCTI_UI_PRODUCT_NAME') is None:
     agent.set_env('NETHCTI_UI_PRODUCT_NAME', os.getenv('BRAND_NAME', 'NethVoice CTI'))
 
-if os.getenv('LOGIN_PEOPLE') is None:
-    agent.set_env('LOGIN_PEOPLE', 'show')
+agent.unset_env('LOGIN_PEOPLE')
 if os.getenv('NAVBAR_LOGO_URL') is None:
     agent.set_env('NAVBAR_LOGO_URL', '')
 if os.getenv('NAVBAR_LOGO_DARK_URL') is None:
@@ -165,6 +167,10 @@ if not 'SATELLITE_PGSQL_PASSWORD' in agent.read_envfile('passwords.env'):
 if not (passwordsfile.get('SATELLITE_API_TOKEN') or '').strip():
     passwordsfile['SATELLITE_API_TOKEN'] = gen_password()
 agent.write_envfile('passwords.env', passwordsfile)
+
+# Key of the second factor of the administration interface (two-factor.json).
+if not passwordsfile.get('NETHVOICE_ADMIN_TWO_FACTOR_KEY'):
+    passwordsfile['NETHVOICE_ADMIN_TWO_FACTOR_KEY'] = gen_password()
 
 # Per-instance voice-agent secrets never belong in Redis environment metadata.
 for key in ('SATELLITE_AGENT_CONFIG_KEY', 'VOICE_AGENT_RUNTIME_TOKEN',

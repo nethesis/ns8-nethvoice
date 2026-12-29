@@ -184,9 +184,10 @@ export default {
         this.setShownFirstConfigurationModalInStore(true);
       }
     },
+    // the wizard stays open on its last step (the new administration
+    // interface), it is closed by its "hide" event
     onConfigured() {
       this.setAppConfiguredInStore(true);
-      this.setShownFirstConfigurationModalInStore(false);
       this.getConfiguration();
     },
   },

@@ -468,7 +468,8 @@
               {"id": "1000", "name": "screen_sharing", "displayname": "Screen Sharing", "description": "Allow to share the desktop", "value": false},
               {"id": "2000", "name": "phone_buttons", "displayname": "Phone buttons", "description": "Allow the user to customize functions of physical phone buttons. These values correspond to the Line Keys settings shown in Devices -> Models and Configurations pages", "value": false},
               {"id": "3000", "name": "video_conference", "displayname": "Video Conference", "description": "Allow to start a video conference", "value": false},
-              {"id": "5000", "name": "satellite_stt", "displayname": "Speech-To-Text", "description": "Calls transcription using Speech-To-Text", "value": false}
+              {"id": "5000", "name": "satellite_stt", "displayname": "Speech-To-Text", "description": "Calls transcription using Speech-To-Text", "value": false},
+              {"id": "5001", "name": "text_to_speech", "displayname": "Text to Speech", "description": "Generate announcements and voicemail messages from text", "value": false}
             ]
           }
         },
@@ -600,7 +601,8 @@
               {"id": "1000", "name": "screen_sharing", "displayname": "Screen Sharing", "description": "Allow to share the desktop", "value": false},
               {"id": "2000", "name": "phone_buttons", "displayname": "Phone buttons", "description": "Allow the user to customize functions of physical phone buttons. These values correspond to the Line Keys settings shown in Devices -> Models and Configurations pages", "value": false},
               {"id": "3000", "name": "video_conference", "displayname": "Video Conference", "description": "Allow to start a video conference", "value": false},
-              {"id": "5000", "name": "satellite_stt", "displayname": "Speech-To-Text", "description": "Calls transcription using Speech-To-Text", "value": false}
+              {"id": "5000", "name": "satellite_stt", "displayname": "Speech-To-Text", "description": "Calls transcription using Speech-To-Text", "value": false},
+              {"id": "5001", "name": "text_to_speech", "displayname": "Text to Speech", "description": "Generate announcements and voicemail messages from text", "value": false}
             ]
           }
         },
@@ -738,7 +740,8 @@
               {"id": "1000", "name": "screen_sharing", "displayname": "Screen Sharing", "description": "Allow to share the desktop", "value": false},
               {"id": "2000", "name": "phone_buttons", "displayname": "Phone buttons", "description": "Allow the user to customize functions of physical phone buttons. These values correspond to the Line Keys settings shown in Devices -> Models and Configurations pages", "value": false},
               {"id": "3000", "name": "video_conference", "displayname": "Video Conference", "description": "Allow to start a video conference", "value": false},
-              {"id": "5000", "name": "satellite_stt", "displayname": "Speech-To-Text", "description": "Calls transcription using Speech-To-Text", "value": false}
+              {"id": "5000", "name": "satellite_stt", "displayname": "Speech-To-Text", "description": "Calls transcription using Speech-To-Text", "value": false},
+              {"id": "5001", "name": "text_to_speech", "displayname": "Text to Speech", "description": "Generate announcements and voicemail messages from text", "value": false}
             ]
           }
         },
@@ -870,7 +873,8 @@
               {"id": "1000", "name": "screen_sharing", "displayname": "Screen Sharing", "description": "Allow to share the desktop", "value": false},
               {"id": "2000", "name": "phone_buttons", "displayname": "Phone buttons", "description": "Allow the user to customize functions of physical phone buttons. These values correspond to the Line Keys settings shown in Devices -> Models and Configurations pages", "value": false},
               {"id": "3000", "name": "video_conference", "displayname": "Video Conference", "description": "Allow to start a video conference", "value": false},
-              {"id": "5000", "name": "satellite_stt", "displayname": "Speech-To-Text", "description": "Calls transcription using Speech-To-Text", "value": false}
+              {"id": "5000", "name": "satellite_stt", "displayname": "Speech-To-Text", "description": "Calls transcription using Speech-To-Text", "value": false},
+              {"id": "5001", "name": "text_to_speech", "displayname": "Text to Speech", "description": "Generate announcements and voicemail messages from text", "value": false}
             ]
           }
         },

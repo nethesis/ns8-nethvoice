@@ -6,6 +6,7 @@
 package store
 
 import (
+	"maps"
 	"sync"
 
 	"github.com/nethesis/nethcti-middleware/models"
@@ -21,6 +22,7 @@ var sessionsMu sync.RWMutex
 func copySession(s *models.UserSession) models.UserSession {
 	cp := *s
 	cp.JWTTokens = append([]string(nil), s.JWTTokens...)
+	cp.IntegrationLastUsed = maps.Clone(s.IntegrationLastUsed)
 	return cp
 }
 

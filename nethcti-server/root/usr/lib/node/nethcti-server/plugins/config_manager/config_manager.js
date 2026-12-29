@@ -2053,7 +2053,7 @@ function reload() {
     reset();
     config(CONFIG_FILEPATH);
     configChat(CONFIG_CHAT_FILEPATH);
-    configUser();
+    loadAllUsersSettings();
     configPhoneUrls(PHONE_URLS_FILEPATH);
     logger.log.info(IDLOG, 'emit event "' + EVT_RELOADED + '"');
     emitter.emit(EVT_RELOADED);

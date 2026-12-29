@@ -1,0 +1,44 @@
+{
+  "about": [
+    "Intent of the REST API v2 routes of the shell section (api-v2/routes/shell.php), keyed METHOD /v2/pattern; same rules as routes.json.",
+    "Every v2 route is domain_only: the REST API v2 serves only the new UI, which never accepts local accounts."
+  ],
+  "routes": {
+    "GET /v2/me": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:shell"
+      ],
+      "reason": "Returns the signed-in administrator and the sections it holds; the UI needs it to build the menu.",
+      "domain_only": true
+    },
+    "DELETE /v2/sessions/current": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:shell"
+      ],
+      "reason": "Every signed-in administrator must be able to sign out: the session key is revoked and the FreePBX session closed.",
+      "domain_only": true
+    },
+    "GET /v2/admin-phone": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:shell"
+      ],
+      "reason": "Every administrator has a test phone of its own: returns the one of the caller.",
+      "domain_only": true
+    },
+    "POST /v2/admin-phone/sessions": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:shell"
+      ],
+      "reason": "Starts the session of the test phone of the signed-in administrator (each administrator has its own) and returns its WebRTC credentials.",
+      "domain_only": true
+    }
+  }
+}

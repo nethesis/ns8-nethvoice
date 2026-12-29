@@ -6,10 +6,11 @@
 package models
 
 type UserSession struct {
-	Username     string
-	JWTTokens    []string
-	NethCTIToken string
-	OTP_Verified bool
+	Username            string
+	JWTTokens           []string
+	NethCTIToken        string
+	OTP_Verified        bool
+	IntegrationLastUsed map[string]int64
 }
 
 type OTPJson struct {

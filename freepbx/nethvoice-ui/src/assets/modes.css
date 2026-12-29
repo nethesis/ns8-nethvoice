@@ -1,0 +1,21 @@
+/*
+  Copyright (C) 2026 Nethesis S.r.l.
+  SPDX-License-Identifier: GPL-3.0-or-later
+*/
+
+/* Dark theme and compact density, shared by the stylesheet of the app (main.css) and the critical
+   CSS of the page skeleton in index.html (skeleton.css) */
+
+/* dark theme */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  /*
+    Compact density, toggled by the user from the top bar (e.g. for small screens with OS scaling).
+    Spacing utilities all derive from --spacing, so this tightens the whole UI while font sizes
+    stay the same
+  */
+  html.compact {
+    --spacing: 0.2rem;
+  }
+}

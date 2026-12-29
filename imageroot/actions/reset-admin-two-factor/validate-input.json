@@ -1,0 +1,11 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Reset the two-factor authentication of the NethVoice administrator",
+    "$id": "http://nethserver.org/json-schema/task/input/nethvoice/reset-admin-two-factor",
+    "description": "Disable the two-factor authentication of the NethVoice administrator and end its sessions and API keys: at the next sign-in the administrator sets it up again",
+    "examples": [
+        {}
+    ],
+    "type": "object",
+    "additionalProperties": false
+}

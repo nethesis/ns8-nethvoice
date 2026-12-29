@@ -370,6 +370,73 @@ components:
               - $ref: '#/components/schemas/SummaryListItem'
               - $ref: '#/components/schemas/SummaryListNotFoundItem'
 
+    TTSVoicesResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          example: 200
+        message:
+          type: string
+          example: tts voices
+        data:
+          type: object
+          properties:
+            available:
+              type: boolean
+              description: Satellite runs with a Deepgram API key
+            max_text_length:
+              type: integer
+              example: 1000
+            voices:
+              type: object
+              description: Voices grouped by language code
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+              example:
+                it: [aura-2-cesare-it, aura-2-cinzia-it]
+            usage:
+              type: object
+              nullable: true
+              properties:
+                month:
+                  type: string
+                  example: '2026-12'
+                remaining_characters:
+                  type: integer
+                  nullable: true
+                  description: Characters the user can still generate this month, null without limits
+                limit_scope:
+                  type: string
+                  enum: ['', user, pbx]
+                  description: The nearest limit
+    TTSGenerateRequest:
+      type: object
+      required: [text, voice]
+      properties:
+        text:
+          type: string
+          maxLength: 1000
+          description: Counted in characters after trimming the spaces
+        voice:
+          type: string
+          example: aura-2-cinzia-it
+    TTSLimitResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          example: 429
+        message:
+          type: string
+        data:
+          type: object
+          properties:
+            limit_scope:
+              type: string
+              enum: [user, pbx]
     TranscriptionResponse:
       type: object
       properties:
@@ -2138,6 +2205,103 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /tts/voices:
+    get:
+      summary: Get the text to speech voices and the usage of the month
+      operationId: getTTSVoices
+      tags:
+        - Text to speech
+      security:
+        - bearerAuth: []
+      description: Requires the nethvoice_cti.text_to_speech permission.
+      responses:
+        '200':
+          description: Voices and usage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TTSVoicesResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /tts/generate:
+    post:
+      summary: Generate speech from a text
+      operationId: generateTTS
+      tags:
+        - Text to speech
+      security:
+        - bearerAuth: []
+      description: >-
+        Requires the nethvoice_cti.text_to_speech permission. The characters of
+        the text count towards the monthly limits of the user and of the PBX.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TTSGenerateRequest'
+      responses:
+        '200':
+          description: Generated speech
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid text or voice
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Request too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Monthly limit of the user or of the PBX reached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TTSLimitResponse'
+        '502':
+          description: Speech generation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Text to speech not available
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /user/nethlink:
     post:
       summary: Record a NethLink heartbeat (last-seen)
@@ -2212,6 +2376,8 @@ tags:
     description: Endpoint resolution helpers
   - name: Voicemail
     description: Voicemail retrieval and legacy proxy behavior
+  - name: Text to speech
+    description: Speech generation with Deepgram, within the monthly limits of characters
   - name: Administration
     description: Administrative operations requiring super admin authentication
   - name: NethLink

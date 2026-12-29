@@ -240,8 +240,6 @@ export const NotManagedCalls: FC<NotManagedCallsProps> = ({ className }): JSX.El
     {
       header: t('Queues.Time'),
       cell: (call: any) => <CallsDate call={call} isInQueue={true} />,
-      className:
-        'py-3.5 pl-4 pr-3 text-left text-sm font-semibold sm:pl-6 text-gray-700 dark:text-gray-200',
     },
     {
       header: t('Queues.Queue'),
@@ -251,7 +249,6 @@ export const NotManagedCalls: FC<NotManagedCallsProps> = ({ className }): JSX.El
           <div className='text-gray-500 dark:text-gray-500'>{call.queueId}</div>
         </div>
       ),
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-200',
     },
     {
       header: t('Queues.Name'),
@@ -272,12 +269,10 @@ export const NotManagedCalls: FC<NotManagedCallsProps> = ({ className }): JSX.El
           </div>
         </>
       ),
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-200',
     },
     {
       header: t('Queues.Company'),
       cell: (call: any) => call.company || '-',
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-200',
     },
     {
       header: t('Queues.Outcome'),
@@ -287,7 +282,6 @@ export const NotManagedCalls: FC<NotManagedCallsProps> = ({ className }): JSX.El
           <span>{t(`Queues.outcome_${call.event}`)}</span>
         </div>
       ),
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-200',
     },
     {
       header: '',
@@ -301,7 +295,6 @@ export const NotManagedCalls: FC<NotManagedCallsProps> = ({ className }): JSX.El
           />
         </div>
       ),
-      className: 'relative py-3.5 pl-3 pr-4 sm:pr-6',
     },
   ]
 

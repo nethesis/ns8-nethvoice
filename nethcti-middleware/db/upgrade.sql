@@ -38,3 +38,17 @@ ALTER TABLE user_nethlink
 	ADD COLUMN IF NOT EXISTS os_type varchar(32) DEFAULT NULL,
 	ADD COLUMN IF NOT EXISTS os_release varchar(128) DEFAULT NULL,
 	ADD COLUMN IF NOT EXISTS arch varchar(32) DEFAULT NULL;
+
+CREATE TABLE IF NOT EXISTS ai_limits (
+	feature varchar(32) NOT NULL PRIMARY KEY,
+	monthly_limit int unsigned DEFAULT NULL,
+	user_monthly_limit int unsigned DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ai_usage (
+	feature varchar(32) NOT NULL,
+	month char(7) NOT NULL,
+	username varchar(255) NOT NULL,
+	amount bigint unsigned NOT NULL DEFAULT 0,
+	PRIMARY KEY (feature, month, username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

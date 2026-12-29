@@ -1,0 +1,638 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+tags:
+- name: Phones
+  description: 'Phones section: inventory of the physical phones, their assignment to users, encryption, reconfiguration, remote provisioning and web administrator password. Models and settings are served by Tancredi.'
+paths:
+  /phones:
+    post:
+      summary: Add a phone to the inventory
+      operationId: addPhone
+      tags:
+      - Phones
+      description: 'The vendor is read from the MAC address. A phone already in the inventory and not assigned is replaced, as in v1. data.type phone_assigned (409) when the phone is assigned to a user. Field codes: mac required, invalid_format, not_unicast; model required, too_long, invalid_format.'
+      responses:
+        '201':
+          description: Phone added
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      mac:
+                        type: string
+                        description: MAC address as AA-BB-CC-DD-EE-FF.
+                    required:
+                    - mac
+        '400':
+          $ref: '#/components/responses/V2PhonesAddInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/V2PhonesAssignedConflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mac:
+                  type: string
+                model:
+                  type: string
+                  maxLength: 100
+                  description: Model name of Tancredi.
+              required:
+              - mac
+              - model
+  /phones/admin-password:
+    put:
+      summary: Set the web administrator password of every provisioned phone
+      operationId: setPhonesAdminPassword
+      tags:
+      - Phones
+      description: 'The password is stored for the phones with a MAC address and is never returned. Field codes: password required, too_long, invalid_format.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: &id001
+                    type: object
+                    nullable: true
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/V2PhonesAdminPasswordInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                  format: password
+                  maxLength: 255
+              required:
+              - password
+  /phones/{mac}:
+    patch:
+      summary: Change the model or the encryption of a phone
+      operationId: updatePhone
+      tags:
+      - Phones
+      description: At least one field. A null model clears it. data.type phone_not_found (404); phone_not_assigned (409) when the encryption of a phone without extension is changed.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id001
+        '400':
+          $ref: '#/components/responses/V2PhonesUpdateInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/V2PhonesNotAssignedConflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - &id002
+        name: mac
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9A-Fa-f]{2}([-:]?)[0-9A-Fa-f]{2}(\1[0-9A-Fa-f]{2}){4}$
+        description: 'MAC address of the phone, with - or : or no separators, case insensitive.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                model:
+                  type: string
+                  nullable: true
+                  maxLength: 100
+                encrypted:
+                  type: boolean
+                  description: SRTP on the extensions of the phone.
+    delete:
+      summary: Remove a phone from the inventory with its extension
+      operationId: deletePhone
+      tags:
+      - Phones
+      description: Removing a phone that is not in the inventory answers 200 (message phone not found), so that the UI can also remove it from Tancredi. data.type extension_not_released (500) when the phone left the inventory but its extension could not be deleted.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id001
+        '400':
+          $ref: '#/components/responses/V2PhonesMacInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - *id002
+  /phones/{mac}/assignment:
+    put:
+      summary: Assign a phone to the main extension of a user
+      operationId: assignPhone
+      tags:
+      - Phones
+      description: 'Creates the extension of the phone with the default web credentials of the phones and the requested encryption, then releases the extension of the previous user. Assigning the same user again only sets the encryption. data.type phone_not_found (404), phone_defaults_unavailable (503) when Tancredi has no default web password, extension_not_released (500). Field codes: main_extension required, invalid_format, not_found; encrypted required, invalid_format.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      extension:
+                        type: string
+                        description: Extension of the phone.
+                    required:
+                    - extension
+        '400':
+          $ref: '#/components/responses/V2PhonesAssignInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+      - *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                main_extension:
+                  type: string
+                  pattern: ^[0-9]+$
+                encrypted:
+                  type: boolean
+              required:
+              - main_extension
+              - encrypted
+    delete:
+      summary: Release a phone from its user
+      operationId: unassignPhone
+      tags:
+      - Phones
+      description: Deletes the extensions of the phone and keeps it in the inventory; a phone without extension answers 200 (message phone not assigned). data.type phone_not_found (404), extension_not_released (500).
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id001
+        '400':
+          $ref: '#/components/responses/V2PhonesMacInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - *id002
+  /phones/{mac}/reconfigure:
+    post:
+      summary: Send the reload notify to a phone
+      operationId: reconfigurePhone
+      tags:
+      - Phones
+      description: Asks Asterisk to send the generic reload notify to the extensions of the phone. Body empty or {}. data.type phone_not_found (404), phone_not_assigned (409); 502 when Asterisk refuses.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id001
+        '400':
+          $ref: '#/components/responses/V2PhonesNoBodyInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/V2PhonesNotAssignedConflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+      parameters:
+      - *id002
+  /phones/{mac}/remote-provisioning:
+    put:
+      summary: Register a phone to the redirect service of its vendor
+      operationId: registerPhoneRemoteProvisioning
+      tags:
+      - Phones
+      description: Sends the first access URL that Tancredi has for the phone to the redirect service; no caller chooses the URL (body empty or {}). data.type phone_not_found (404), provisioning_url_missing (409); 400 field mac vendor_not_supported; 502 when the service refuses; 503 when Tancredi is not reachable.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id001
+        '400':
+          $ref: '#/components/responses/V2PhonesRemoteProvisioningInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/V2PhonesProvisioningUrlConflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+      - *id002
+components:
+  responses:
+    V2PhonesAddInvalid:
+      description: 'Invalid phone. `data.type` `validation_error` with `data.errors[]` codes: `mac`: `required`, `invalid_format`, `not_unicast` (a multicast address); `model`: `required`, `too_long`, `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MacRequired:
+              summary: the MAC address is missing
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: mac
+                    message: required
+            MacInvalid:
+              summary: not a MAC address
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: mac
+                    message: invalid_format
+                    value: 00:11:22
+            MacNotUnicast:
+              summary: a multicast MAC address
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: mac
+                    message: not_unicast
+                    value: 01:00:5E:00:00:01
+            ModelTooLong:
+              summary: the model is too long
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: model
+                    message: too_long
+            InvalidBody: &id003
+              summary: the body is not a JSON object
+              value:
+                code: 400
+                message: invalid request body
+                data:
+                  type: bad_request
+    V2PhonesAssignedConflict:
+      description: 'The phone is assigned to a user: `data.type` `phone_assigned`. Remove the assignment first.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            PhoneAssigned:
+              summary: the phone is assigned to a user
+              value:
+                code: 409
+                message: the phone is assigned to a user
+                data:
+                  type: phone_assigned
+    V2PhonesAdminPasswordInvalid:
+      description: 'Invalid password. `data.type` `validation_error` with `data.errors[]` codes: `password`: `required`, `too_long`, `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            PasswordRequired:
+              summary: the password is missing or empty
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: password
+                    message: required
+            PasswordTooLong:
+              summary: the password is too long
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: password
+                    message: too_long
+            PasswordInvalid:
+              summary: the password holds characters the phones cannot store
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: password
+                    message: invalid_format
+            InvalidBody: *id003
+    V2PhonesUpdateInvalid:
+      description: 'Invalid change. `data.type` `validation_error` with `data.errors[]` codes: `model`: `required` (empty body), `too_long`, `invalid_format`; `encrypted`: `invalid_format`; any other field: `unknown_field`. An invalid MAC address in the path or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            NothingToChange:
+              summary: the body has no field
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: model
+                    message: required
+            EncryptedInvalid:
+              summary: encrypted is not a boolean
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: encrypted
+                    message: invalid_format
+            InvalidMac: &id004
+              summary: the MAC address in the path is not valid
+              value:
+                code: 400
+                message: invalid mac
+                data:
+                  type: bad_request
+            InvalidBody: *id003
+    V2PhonesNotAssignedConflict:
+      description: 'The phone has no extension: `data.type` `phone_not_assigned`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            PhoneNotAssigned:
+              summary: the phone is not assigned to a user
+              value:
+                code: 409
+                message: the phone is not assigned to a user
+                data:
+                  type: phone_not_assigned
+    V2PhonesMacInvalid:
+      description: 'The MAC address in the path is not valid: `data.type` `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            InvalidMac: *id004
+    V2PhonesAssignInvalid:
+      description: 'Invalid assignment. `data.type` `validation_error` with `data.errors[]` codes: `main_extension`: `required`, `invalid_format`, `not_found` (not a main extension); `encrypted`: `required`, `invalid_format`; any other field: `unknown_field`. An invalid MAC address in the path or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MainExtensionNotFound:
+              summary: the number is not a main extension
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: main_extension
+                    message: not_found
+                    value: '299'
+            EncryptedRequired:
+              summary: the encryption is missing
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: encrypted
+                    message: required
+            InvalidMac: *id004
+            InvalidBody: *id003
+    V2PhonesNoBodyInvalid:
+      description: 'The route takes an empty body or `{}`: any field is `unknown_field`. An invalid MAC address in the path or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownField:
+              summary: the route takes no body fields
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: url
+                    message: unknown_field
+            InvalidMac: *id004
+            InvalidBody: *id003
+    V2PhonesRemoteProvisioningInvalid:
+      description: 'The phone cannot be registered. `data.type` `validation_error` with `data.errors[]` codes: `mac`: `vendor_not_supported` (the redirect service does not handle the vendor of the phone); any body field: `unknown_field`. An invalid MAC address in the path or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            VendorNotSupported:
+              summary: the redirect service does not handle the vendor
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: mac
+                    message: vendor_not_supported
+                    value: AC:CC:8E:00:00:01
+            UnknownField:
+              summary: no caller chooses the URL
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: url
+                    message: unknown_field
+            InvalidMac: *id004
+    V2PhonesProvisioningUrlConflict:
+      description: 'Tancredi has no first access URL for the phone: `data.type` `provisioning_url_missing`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ProvisioningUrlMissing:
+              summary: the phone has no provisioning URL
+              value:
+                code: 409
+                message: the phone has no provisioning URL
+                data:
+                  type: provisioning_url_missing

@@ -1,0 +1,91 @@
+<!--
+  Copyright (C) 2026 Nethesis S.r.l.
+  SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+<!doctype html>
+<html lang="">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="/pbx/favicon.ico" sizes="32x32" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NethVoice</title>
+    <script>
+      ;(function () {
+        var root = document.documentElement
+        var preferences = {}
+        var session = false
+        try {
+          session = 'secretkey' in localStorage
+          var user = localStorage.getItem('lastUser')
+          if (user) {
+            preferences = JSON.parse(localStorage.getItem('preferences-' + user) || '{}') || {}
+          }
+        } catch (e) {}
+        var theme = preferences.theme
+        var systemDark =
+          typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches
+        if (theme === 'dark' || (theme !== 'light' && systemDark)) {
+          root.classList.add('dark')
+        }
+        if (preferences.density === 'compact') {
+          root.classList.add('compact')
+        }
+        if (session) {
+          root.setAttribute('data-boot', 'shell')
+        }
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="app">
+      <!-- the loading state of src/App.vue, with its CSS inlined: see vite.config.ts -->
+      <div class="min-h-screen bg-gray-50 dark:bg-gray-900" role="status" aria-busy="true">
+        <div class="hidden in-data-[boot=shell]:block">
+          <div class="hidden lg:fixed lg:flex lg:h-screen lg:w-72 lg:flex-col">
+            <div
+              class="flex grow flex-col gap-y-5 border-r border-gray-200 bg-white px-2 pb-4 dark:border-gray-700 dark:bg-gray-950"
+            >
+              <div class="flex h-16 shrink-0 items-center">
+                <div
+                  class="mx-3 h-7 w-28 rounded bg-gray-300 motion-safe:animate-pulse dark:bg-gray-700"
+                ></div>
+              </div>
+              <div class="flex flex-col gap-3 px-4 motion-safe:animate-pulse">
+                <div class="h-5 w-7/8 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-3/4 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-11/12 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-4/5 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-2/3 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-9/10 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-3/4 rounded bg-gray-300 dark:bg-gray-700"></div>
+              </div>
+            </div>
+          </div>
+          <div class="lg:pl-72">
+            <div
+              class="h-16 border-b border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-950"
+            ></div>
+            <div class="flex flex-col gap-8 px-4 py-10 sm:px-6 lg:px-8">
+              <div
+                class="h-6 max-w-xs rounded bg-gray-300 motion-safe:animate-pulse dark:bg-gray-700"
+              ></div>
+              <div class="flex flex-col gap-3 motion-safe:animate-pulse">
+                <div class="h-5 w-11/12 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-2/3 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-5/6 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-full rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-3/4 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-7/8 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-2/3 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-4/5 rounded bg-gray-300 dark:bg-gray-700"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="text/plain" data-auto-add-css="false"></script>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

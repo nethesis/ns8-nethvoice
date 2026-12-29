@@ -113,6 +113,7 @@ export async function getAnnouncementsFiltered(
   textFilter: string,
   pageNum: any,
   pageSize: number = PAGE_SIZE,
+  privacy: string[] = [],
 ) {
   let userUrlApi = apiUrl + '/offhour/list_announcement'
   type = 'announcement'
@@ -120,7 +121,10 @@ export async function getAnnouncementsFiltered(
   try {
     const { data, status } = await axios.get(userUrlApi)
     const allFilteredCalls = Object.values(data).filter((calls: any) => {
-      return searchStringInLines(calls, textFilter, type)
+      return (
+        searchStringInLines(calls, textFilter, type) &&
+        (!privacy.length || privacy.includes(calls?.privacy))
+      )
     })
     data.count = allFilteredCalls?.length
     data.totalPages = Math.ceil(allFilteredCalls?.length / pageSize)
@@ -281,6 +285,14 @@ export const openCreateAnnouncementDrawer = () => {
     isShown: true,
     contentType: 'showTelephoneAnnouncement',
     config: { isEdit: false },
+  })
+}
+
+export const openCreateTtsAnnouncementDrawer = () => {
+  store.dispatch.sideDrawer.update({
+    isShown: true,
+    contentType: 'showTelephoneAnnouncement',
+    config: { isEdit: false, isTts: true },
   })
 }
 

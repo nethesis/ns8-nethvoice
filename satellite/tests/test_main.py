@@ -165,30 +165,34 @@ def free_port():
         return listener.getsockname()[1]
 
 
-@pytest.mark.parametrize('voice,call,voicemail', [
-    (False, None, None), (False, 'False', 'False'), (True, 'False', 'False'),
-    (True, 'True', 'False'), (True, 'False', 'True'), (True, 'True', 'True'),
+@pytest.mark.parametrize('voice,call,voicemail,key', [
+    (False, None, None, True), (False, 'False', 'False', False), (False, 'False', 'False', True),
+    (True, 'False', 'False', False), (True, 'True', 'False', True), (True, 'False', 'True', True),
+    (True, 'True', 'True', True),
 ])
 @pytest.mark.parametrize('stop_signal', [signal.SIGTERM, signal.SIGINT])
-def test_single_process_endpoints_and_shutdown(tmp_path, voice, call, voicemail, stop_signal):
+def test_single_process_endpoints_and_shutdown(tmp_path, voice, call, voicemail, key, stop_signal):
     agent_port, api_port = free_port(), free_port()
     while api_port == agent_port:
         api_port = free_port()
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(('PGVECTOR_', 'VOICE_AGENT_', 'SATELLITE_'))
-           and key not in ('GOOGLE_APPLICATION_CREDENTIALS', 'OPENAI_API_KEY')}
+           and key not in ('GOOGLE_APPLICATION_CREDENTIALS', 'OPENAI_API_KEY', 'DEEPGRAM_API_KEY')}
     env.update(VOICE_AGENT_HTTP_PORT=str(agent_port), VOICE_AGENT_HTTP_HOST='127.0.0.1',
                HTTP_HOST='127.0.0.1', HTTP_PORT=str(api_port), API_TOKEN='synthetic-api',
                ASTERISK_URL='http://127.0.0.1:1', ARI_USERNAME='synthetic-ari',
-               ARI_APP='satellite', DEEPGRAM_API_KEY='synthetic-deepgram', MQTT_URL='mqtt://127.0.0.1:1',
+               ARI_APP='satellite', MQTT_URL='mqtt://127.0.0.1:1',
                RTP_HOST='127.0.0.1', RTP_PORT='0', LOG_LEVEL='WARNING')
+    if key:
+        env.update(DEEPGRAM_API_KEY='synthetic-deepgram')
     if voice:
         env.update(VOICE_AGENT_ENABLED='true', VOICE_AGENT_RUNTIME_TOKEN='synthetic-token',
                    SATELLITE_ARI_PASSWORD='synthetic-ari')
     if call is not None:
         env.update(SATELLITE_CALL_TRANSCRIPTION_ENABLED=call,
                    SATELLITE_VOICEMAIL_TRANSCRIPTION_ENABLED=voicemail)
-    enabled = (call is None and voicemail is None) or 'True' in (call, voicemail)
+    # Text to speech serves the API without transcription.
+    enabled = (call is None and voicemail is None) or 'True' in (call, voicemail) or key
     process = subprocess.Popen([sys.executable, str(Path(main.__file__))], cwd=tmp_path,
                                env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:

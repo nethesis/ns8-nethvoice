@@ -19,6 +19,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { t } from 'i18next'
 
 import { Button } from '../common'
+import { getQrCodeLogo } from '../../lib/loginAppearance'
 
 interface QRCodeTypes {
   data: string
@@ -32,7 +33,7 @@ export default function QRCode({ data, showDownloadButton = true, customOptions 
     height: 300,
     type: 'svg' as DrawType,
     data: data,
-    image: '/navbar_logo.svg',
+    image: getQrCodeLogo(typeof window !== 'undefined' ? (window as any).CONFIG : undefined),
     margin: 2,
     qrOptions: {
       typeNumber: 0 as TypeNumber,

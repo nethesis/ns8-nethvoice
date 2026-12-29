@@ -357,7 +357,7 @@ export const LinesView: FC<LinesViewProps> = ({ className }): JSX.Element => {
   const columns = [
     {
       header: (
-        <div className='relative w-full flex justify-center items-center py-3.5'>
+        <div className='relative w-full flex justify-center items-center'>
           <input
             type='checkbox'
             className='h-4 w-4 rounded border-gray-300 text-primary dark:text-primaryDark focus:ring-primary dark:focus:ring-primaryDark'
@@ -406,8 +406,7 @@ export const LinesView: FC<LinesViewProps> = ({ className }): JSX.Element => {
           {line.description ? line.description : '-'}
         </div>
       ),
-      className:
-        'py-3.5 pl-4 pr-3 text-left text-sm font-semibold sm:pl-6 text-gray-700 dark:text-gray-200 min-w-[12rem]',
+      className: 'min-w-[calc(12rem*var(--density))]',
     },
     {
       header: t('Lines.Line number'),
@@ -416,7 +415,6 @@ export const LinesView: FC<LinesViewProps> = ({ className }): JSX.Element => {
           {line.calledIdNum ? line.calledIdNum : '-'}
         </div>
       ),
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-200',
     },
     {
       header: t('Lines.Caller number'),
@@ -425,7 +423,6 @@ export const LinesView: FC<LinesViewProps> = ({ className }): JSX.Element => {
           {line.callerIdNum ? line.callerIdNum : '-'}
         </div>
       ),
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-200',
     },
     {
       header: t('Lines.Custom configuration'),
@@ -434,7 +431,6 @@ export const LinesView: FC<LinesViewProps> = ({ className }): JSX.Element => {
           {getConfiguration(line)}
         </div>
       ),
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-200',
     },
     {
       header: t('Lines.Configuration status'),
@@ -447,7 +443,6 @@ export const LinesView: FC<LinesViewProps> = ({ className }): JSX.Element => {
           </Badge>
         </div>
       ),
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-200',
     },
     {
       header: '',
@@ -460,7 +455,6 @@ export const LinesView: FC<LinesViewProps> = ({ className }): JSX.Element => {
           />
         </div>
       ),
-      className: 'relative py-3.5 pl-3 pr-4 sm:pr-3',
     },
   ]
 
@@ -505,7 +499,7 @@ export const LinesView: FC<LinesViewProps> = ({ className }): JSX.Element => {
                     `${line.calledIdNum}_${line.callerIdNum || ''}_${line.description || ''}`
                   }
                   scrollable={true}
-                  trClassName='h-[84px]'
+                  trClassName='h-[calc(84px*var(--density))]'
                   theadClassName='sticky top-0 bg-gray-100 dark:bg-gray-800 z-[1]'
                   tbodyClassName='text-sm divide-y divide-gray-200 bg-white dark:bg-gray-950 text-gray-700 dark:divide-gray-700 dark:text-gray-200'
                   footer={

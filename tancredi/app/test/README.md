@@ -80,6 +80,8 @@ Apache-specific behavior.
   plus template override precedence
 - `55_template_operand_safety.bats` — provisioning rendering safety across
   vendor families when optional operands are blank
+- `63_xml_labels.bats` — display names and key labels escaped in the XML
+  templates, normal names unchanged
 
 ## Troubleshooting
 

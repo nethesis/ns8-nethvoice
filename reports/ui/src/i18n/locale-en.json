@@ -160,14 +160,26 @@
       "recall": "Recall"
     },
     "login": {
-      "invalid_credentials": "Invalid credentials",
-      "invalid_user_pass_try": "Incorrect username or password",
-      "session_expired": "Your session has expired",
-      "login_again": "Please login again",
-      "user": "User",
+      "product_label": "Report",
+      "brand_logo": "{brand} logo",
+      "username": "Username",
       "password": "Password",
-      "enterprise_version_title": "Feature disabled",
-      "enterprise_version_message": "Reports available only on Enterprise version"
+      "show_password": "Show password",
+      "hide_password": "Hide password",
+      "remember_username": "Remember username",
+      "sign_in": "Sign in",
+      "invalid_credentials": "Cannot sign in",
+      "invalid_credentials_description": "Username or password is not correct.",
+      "network": "Cannot sign in",
+      "network_description": "Check the connection to the server and try again.",
+      "generic": "Cannot sign in",
+      "generic_description": "The server did not answer as expected. Try again in a moment.",
+      "too_many_attempts": "Too many failed attempts",
+      "too_many_attempts_description": "Wait a few minutes and try again.",
+      "session_expired": "Session expired",
+      "session_expired_description": "Sign in again to continue.",
+      "enterprise_version": "Cannot sign in",
+      "enterprise_version_description": "Reports are available only with NethVoice Enterprise."
     },
     "caption": {
       "recallTime": "Recall time",

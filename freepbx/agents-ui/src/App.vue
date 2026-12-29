@@ -23,7 +23,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { access, auth, signIn, signOut } from "./api";
 import { useUi } from "./stores/ui";
-import { DEFAULT_BRANDING, loadWizardBranding } from "./branding";
+import { DEFAULT_BRANDING, brandLogo, loadWizardBranding } from "./branding";
 import { i18n } from "./i18n";
 import { WIZARD_LANGUAGE_KEY, wizardLanguage } from "./language";
 import { menuIcon } from "./menuIcon";
@@ -35,12 +35,15 @@ const route = useRoute();
 const ui = useUi();
 const mobileMenu = ref(false);
 const branding = ref({ ...DEFAULT_BRANDING });
-const customLogo = computed(
-  () => branding.value.logoUrl !== DEFAULT_BRANDING.logoUrl,
-);
-const logoSrc = computed(() =>
-  customLogo.value || ui.dark ? branding.value.logoUrl : lightLogo,
-);
+const logo = computed(() => brandLogo(branding.value, ui.dark, lightLogo));
+function logoFailed() {
+  if (
+    branding.value.logoLightUrl &&
+    logo.value.src === branding.value.logoLightUrl
+  )
+    branding.value.logoLightUrl = "";
+  else branding.value.logoUrl = DEFAULT_BRANDING.logoUrl;
+}
 const items = [
   { name: "agents", on: "AISpark", off: "AISparkLight" },
   { name: "activity", on: "ChartLine", off: "ChartLineLight" },
@@ -147,15 +150,13 @@ watch(
       <div class="flex items-start justify-between gap-2">
         <div class="flex flex-col items-start justify-center px-6 py-2">
           <img
-            :src="logoSrc"
+            :src="logo.src"
             :alt="branding.name"
             :class="[
               'h-6.5 w-auto max-w-50 object-contain object-left',
-              customLogo
-                ? 'rounded bg-neutral-900 px-2 py-1 dark:bg-transparent dark:px-0 dark:py-0'
-                : '',
+              logo.backdrop ? 'rounded bg-neutral-900 px-2 py-1' : '',
             ]"
-            @error="branding.logoUrl = DEFAULT_BRANDING.logoUrl"
+            @error="logoFailed"
           />
           <span class="text-accent text-base leading-6 whitespace-nowrap">{{
             t("agents")

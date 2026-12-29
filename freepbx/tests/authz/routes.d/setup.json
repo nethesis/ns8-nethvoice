@@ -1,0 +1,41 @@
+{
+  "about": [
+    "Intent of the REST API v2 routes of the setup section (api-v2/routes/setup.php), keyed METHOD /v2/pattern; same rules as routes.json.",
+    "Every v2 route is domain_only: the REST API v2 serves only the new UI, which never accepts local accounts. The setup state is the row of the previous wizard: both interfaces read and write it."
+  ],
+  "routes": {
+    "GET /v2/setup": {
+      "intent": "lookup",
+      "callers": [
+        "ui:shell",
+        "ui:setup"
+      ],
+      "reason": "Every administrator needs to know whether the first configuration is still in progress to be routed to the right page.",
+      "domain_only": true
+    },
+    "PUT /v2/setup": {
+      "intent": "superadmin",
+      "callers": [
+        "ui:setup"
+      ],
+      "reason": "Moves the first configuration to another step without restarting anything.",
+      "domain_only": true
+    },
+    "PUT /v2/setup/country": {
+      "intent": "superadmin",
+      "callers": [
+        "ui:setup"
+      ],
+      "reason": "Saves the PBX country chosen in the first configuration, used for the default outbound routes.",
+      "domain_only": true
+    },
+    "POST /v2/setup/complete": {
+      "intent": "superadmin",
+      "callers": [
+        "ui:setup"
+      ],
+      "reason": "Completes the first configuration and restarts Asterisk and the CTI services.",
+      "domain_only": true
+    }
+  }
+}

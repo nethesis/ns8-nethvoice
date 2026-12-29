@@ -41,7 +41,6 @@ The module environment carries the configured log levels
     Environment should contain    REPORTS_GIN_MODE=release
 
 The containers receive their log level
-    # nethcti-middleware starts only after the freepbx wizard is complete
     # after an update 80restart defers satellite, so its value can be stale
     Execute Command    runagent -m ${module_id} systemctl --user restart nethcti-middleware satellite
     ...    return_stdout=False
