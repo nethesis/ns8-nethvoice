@@ -178,7 +178,7 @@ const CustomerCards: NextPage = () => {
             <div className='flex items-center text-sm text-primary dark:text-primaryDark'>
               <FontAwesomeIcon
                 icon={faPhone}
-                className='mr-2 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                className='mr-2 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
                 aria-hidden='true'
               />
               <span
@@ -202,7 +202,7 @@ const CustomerCards: NextPage = () => {
                 <select
                   id='tabs'
                   name='tabs'
-                  className='block w-full rounded-md py-2 pl-3 pr-10 text-base focus:outline-none sm:text-sm border-gray-300 focus:border-primary focus:ring-primary dark:border-gray-600 dark:focus:border-primary dark:focus:ring-primary dark:bg-gray-900'
+                  className='block w-full rounded-md py-2 pl-3 pr-10 text-base focus:outline-hidden sm:text-sm border-gray-300 focus:border-primary focus:ring-primary dark:border-gray-600 dark:focus:border-primary dark:focus:ring-primary dark:bg-gray-900'
                   value={currentTab}
                   onChange={(event) => changeTab(event.target.value)}
                 >

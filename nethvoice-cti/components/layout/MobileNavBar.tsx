@@ -37,7 +37,7 @@ export const MobileNavBar: FC<MobileNavBarProps> = ({ closeMobileMenu, show, ite
     <>
       {/* Mobile menu */}
       <Transition show={show} as={Fragment}>
-        <Dialog as='div' className='relative z-[1000] md:hidden' onClose={closeMobileMenu}>
+        <Dialog as='div' className='relative z-1000 md:hidden' onClose={closeMobileMenu}>
           <TransitionChild
             as={Fragment}
             enter='transition-opacity ease-linear duration-300'
@@ -47,7 +47,7 @@ export const MobileNavBar: FC<MobileNavBarProps> = ({ closeMobileMenu, show, ite
             leaveFrom='opacity-100'
             leaveTo='opacity-0'
           >
-            <div className='fixed inset-0 bg-opacity-75 dark:bg-opacity-75 bg-gray-600 dark:bg-gray-600' />
+            <div className='fixed inset-0 bg-gray-600/75 dark:bg-gray-600/75' />
           </TransitionChild>
 
           <div className='fixed inset-0 z-40 flex'>
@@ -85,7 +85,7 @@ export const MobileNavBar: FC<MobileNavBarProps> = ({ closeMobileMenu, show, ite
                     </button>
                   </div>
                 </TransitionChild>
-                <div className='flex flex-shrink-0 items-center px-4'>
+                <div className='flex shrink-0 items-center px-4'>
                   <NavbarLogo
                     imageClassName='h-8 max-w-[calc(3.5rem*var(--density))] w-auto cursor-pointer object-contain object-center'
                     textClassName='text-base text-white'
@@ -124,7 +124,7 @@ export const MobileNavBar: FC<MobileNavBarProps> = ({ closeMobileMenu, show, ite
                 </div>
               </DialogPanel>
             </TransitionChild>
-            <div className='w-14 flex-shrink-0' aria-hidden='true'>
+            <div className='w-14 shrink-0' aria-hidden='true'>
               {/* Dummy element to force sidebar to shrink to fit close icon */}
             </div>
           </div>

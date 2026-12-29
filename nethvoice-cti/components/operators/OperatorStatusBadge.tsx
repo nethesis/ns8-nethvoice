@@ -62,7 +62,7 @@ export const OperatorStatusBadge: FC<OperatorStatusBadgeProps> = ({
               {/* phone icon */}
               <FontAwesomeIcon
                 icon={faPhone}
-                className='mr-1.5 h-3 w-3 flex-shrink-0'
+                className='mr-1.5 h-3 w-3 shrink-0'
                 aria-hidden='true'
               />
               <span>{capitalize(operator?.mainPresence)}</span>

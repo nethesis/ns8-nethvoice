@@ -28,7 +28,7 @@ export const UserCallStatusIcon: FC<UserCallStatusIconProps> = ({ call, tooltipP
   // Missed incoming keeps the dedicated "missed call" icon, which already points
   // down-left; missed outgoing has no such icon, so it reuses the arrow in red.
   const icon: IconDefinition = isAnswered || isOutgoing ? faArrowLeft : (faMissed as IconDefinition)
-  const rotation = isOutgoing ? 'rotate-[135deg]' : isAnswered ? '-rotate-45' : ''
+  const rotation = isOutgoing ? 'rotate-135' : isAnswered ? '-rotate-45' : ''
   // A call answered elsewhere keeps its own wording and colour, so the icon alone
   // still says the call was taken — just not by this user.
   const label = t(getAnsweredTranslationKey(isOutgoing ? 'Outgoing' : 'Incoming', call.disposition)) || ''
@@ -40,7 +40,7 @@ export const UserCallStatusIcon: FC<UserCallStatusIconProps> = ({ call, tooltipP
       <FontAwesomeIcon
         icon={icon}
         className={
-          `mr-2 h-5 w-3.5 flex-shrink-0 ${rotation} ` +
+          `mr-2 h-5 w-3.5 shrink-0 ${rotation} ` +
           (isAnswered
             ? getAnsweredIconColorClass(call.disposition)
             : 'text-iconStatusBusy dark:text-iconStatusBusyDark')

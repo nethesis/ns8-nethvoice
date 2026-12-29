@@ -10,7 +10,7 @@ export const VideoSourceSkeleton: React.FC = () => {
       {[1, 2, 3].map((index) => (
         <div
           key={index}
-          className='overflow-hidden bg-elevationL3 dark:bg-elevationL3Dark rounded-3xl shadow'
+          className='overflow-hidden bg-elevationL3 dark:bg-elevationL3Dark rounded-3xl shadow-sm'
         >
           {/* Header skeleton */}
           <div className='py-3 px-4 flex justify-between items-center'>

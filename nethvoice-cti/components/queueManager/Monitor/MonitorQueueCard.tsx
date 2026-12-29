@@ -59,7 +59,7 @@ export const MonitorQueueCard: FC<MonitorQueueCardProps> = ({
   return (
     <div className='flex-1 border-b rounded-lg shadow-md border-gray-200 dark:border-gray-700 bg-cardBackgroud dark:bg-cardBackgroudDark px-5 py-4 sm:mt-1 relative'>
       <div className='flex flex-wrap items-center gap-2'>
-        <div className='flex-grow basis-32 min-w-0'>
+        <div className='grow basis-32 min-w-0'>
           <div className='flex items-center space-x-2 min-w-0'>
             <Listbox value={queue} onChange={onQueueChange}>
               {({ open }) => (
@@ -67,7 +67,7 @@ export const MonitorQueueCard: FC<MonitorQueueCardProps> = ({
                   <div className='flex items-center min-w-0'>
                     <div className='relative min-w-0'>
                       <ListboxButton
-                        className={`relative max-w-full cursor-default rounded-md py-1.5 pr-10 text-left text-gray-950 dark:text-gray-300 focus:outline-none sm:text-sm sm:leading-6 ${
+                        className={`relative max-w-full cursor-default rounded-md py-1.5 pr-10 text-left text-gray-950 dark:text-gray-300 focus:outline-hidden sm:text-sm sm:leading-6 ${
                           isFullscreen ? 'w-96' : 'w-[12rem]'
                         }  `}
                       >

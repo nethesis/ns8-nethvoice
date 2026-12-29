@@ -83,23 +83,23 @@ const OperatorList = ({ operators, hasMore, showMore, isLoading = false }: Opera
                 <div className='space-y-1'>
                   {/* name skeleton */}
                   <div className='text-center'>
-                    <div className='animate-pulse h-5 rounded bg-gray-300 dark:bg-gray-600 max-w-[calc(150px*var(--density))] mx-auto'></div>
+                    <div className='animate-pulse h-5 rounded-sm bg-gray-300 dark:bg-gray-600 max-w-[calc(150px*var(--density))] mx-auto'></div>
                   </div>
 
                   {/* extension skeleton */}
                   <div className='text-center'>
-                    <div className='animate-pulse h-5 rounded bg-gray-300 dark:bg-gray-600 max-w-[calc(80px*var(--density))] mx-auto'></div>
+                    <div className='animate-pulse h-5 rounded-sm bg-gray-300 dark:bg-gray-600 max-w-[calc(80px*var(--density))] mx-auto'></div>
                   </div>
                 </div>
 
                 {/* min-h-9 area (buttons/status) */}
                 <div className='min-h-9 flex justify-center items-center'>
-                  <div className='animate-pulse h-9 w-28 rounded bg-gray-300 dark:bg-gray-600'></div>
+                  <div className='animate-pulse h-9 w-28 rounded-sm bg-gray-300 dark:bg-gray-600'></div>
                 </div>
 
                 {/* min-h-[calc(24px*var(--density))] area (counterpart/status text) */}
                 <div className='min-h-[calc(24px*var(--density))] flex justify-center items-center'>
-                  <div className='animate-pulse h-4 w-36 rounded bg-gray-300 dark:bg-gray-600'></div>
+                  <div className='animate-pulse h-4 w-36 rounded-sm bg-gray-300 dark:bg-gray-600'></div>
                 </div>
               </div>
             </li>

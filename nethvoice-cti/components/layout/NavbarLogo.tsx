@@ -23,7 +23,7 @@ export const NavbarLogo: FC<NavbarLogoProps> = ({
 
   if (!logos || failed) {
     return (
-      <span className={classNames('block break-words text-center font-medium', textClassName)}>
+      <span className={classNames('block wrap-break-word text-center font-medium', textClassName)}>
         {brandName}
       </span>
     )

@@ -64,7 +64,7 @@ export default function ComboboxNumber({
             missingkeyError
               ? 'border-2 rounded-lg border-rose-500'
               : 'ring-gray-300 dark:ring-gray-400',
-            'w-full rounded-md border-0 bg-white dark:bg-gray-600 py-1.5 pl-3 pr-12 text-gray-900 dark:text-gray-200 shadow-sm ring-1 ring-inset focus:ring-2 focus:ring-inset focus:ring-emerald-600 sm:text-sm sm:leading-6 placeholder:dark:text-gray-200',
+            'w-full rounded-md border-0 bg-white dark:bg-gray-600 py-1.5 pl-3 pr-12 text-gray-900 dark:text-gray-200 shadow-xs ring-1 ring-inset focus:ring-2 focus:ring-inset focus:ring-emerald-600 sm:text-sm sm:leading-6 dark:placeholder:text-gray-200',
           )}
           onChange={(event) => setQuery(event?.target?.value)}
           displayValue={(number: any) => number?.toString()}
@@ -75,7 +75,7 @@ export default function ComboboxNumber({
         <ComboboxButton
           className={classNames(
             missingkeyError ? 'inset-y-2 mb-[calc(1.5rem*var(--density))]' : 'inset-y-0',
-            'absolute right-0 flex items-center rounded-r-md px-2 focus:outline-none',
+            'absolute right-0 flex items-center rounded-r-md px-2 focus:outline-hidden',
           )}
         >
           <FontAwesomeIcon
@@ -91,12 +91,12 @@ export default function ComboboxNumber({
           </div>
         )}
         {filteredNumbers.length > 0 && (
-          <ComboboxOptions className='absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white dark:bg-gray-600 py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm'>
+          <ComboboxOptions className='absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white dark:bg-gray-600 py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-hidden sm:text-sm'>
             {filteredNumbers.map((number) => (
               <ComboboxOption
                 key={number}
                 value={number}
-                className='relative cursor-default select-none py-2 pl-8 pr-4 data-[focus]:bg-primary data-[focus]:text-white data-[focus]:dark:text-gray-900 text-gray-900 dark:text-gray-200'
+                className='relative cursor-default select-none py-2 pl-8 pr-4 data-focus:bg-primary data-focus:text-white dark:data-focus:text-gray-900 text-gray-900 dark:text-gray-200'
               >
                 {({ selected }) => (
                   <>
@@ -105,7 +105,7 @@ export default function ComboboxNumber({
                     </span>
 
                     {selected && (
-                      <span className='absolute inset-y-0 left-0 flex items-center pl-1.5 data-[focus]:text-white text-emerald-600'>
+                      <span className='absolute inset-y-0 left-0 flex items-center pl-1.5 data-focus:text-white text-emerald-600'>
                         <FontAwesomeIcon
                           icon={faCheck}
                           className='h-4 w-4 mr-3 text-primary dark:text-primaryDark flex items-center tooltip-configure-key-position-information'

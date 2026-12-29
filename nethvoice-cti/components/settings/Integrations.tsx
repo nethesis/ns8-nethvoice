@@ -164,7 +164,7 @@ export const Integrations = () => {
       {/* Remove token confirmation modal */}
       <Modal show={showMondal} focus={cancelButtonRef} onClose={() => setShowMondal(false)}>
         <Modal.Content>
-          <div className='mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-red-100 sm:mx-0'>
+          <div className='mx-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-red-100 sm:mx-0'>
             <FontAwesomeIcon
               icon={faTriangleExclamation}
               className='h-5 w-5 text-red-600'

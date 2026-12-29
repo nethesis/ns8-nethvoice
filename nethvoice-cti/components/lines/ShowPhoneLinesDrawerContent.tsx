@@ -382,7 +382,7 @@ export const ShowPhoneLinesDrawerContent = forwardRef<
                   <label htmlFor='toTime' className='text-gray-700 dark:text-gray-300 mb-1'>
                     {t('Lines.Start date')}:
                   </label>
-                  <div className='relative flex-grow'>
+                  <div className='relative grow'>
                     <Datepicker
                       value={dateBeginNoHourValue}
                       onChange={changeStartTimeNoHours}
@@ -509,7 +509,7 @@ export const ShowPhoneLinesDrawerContent = forwardRef<
   //                   </label>
   //                 </div>
   //                 <button
-  //                   className='mr-4 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+  //                   className='mr-4 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
   //                   aria-hidden='true'
   //                   onClick={() => togglePanel(dateRuleInformation.id)}
   //                 >
@@ -528,7 +528,7 @@ export const ShowPhoneLinesDrawerContent = forwardRef<
   //                     <div className='flex items-center mt-2'>
   //                       <FontAwesomeIcon
   //                         icon={faVoicemail}
-  //                         className='mr-4 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+  //                         className='mr-4 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
   //                         aria-hidden='true'
   //                       />
   //                       <h4 className='text-base text-gray-700 dark:text-gray-200'>
@@ -538,7 +538,7 @@ export const ShowPhoneLinesDrawerContent = forwardRef<
   //                     <div className='flex items-center mt-1'>
   //                       <FontAwesomeIcon
   //                         icon={faCalendar}
-  //                         className='mr-4 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+  //                         className='mr-4 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
   //                         aria-hidden='true'
   //                       />
   //                       <h4 className='text-base text-gray-700 dark:text-gray-200'>
@@ -548,7 +548,7 @@ export const ShowPhoneLinesDrawerContent = forwardRef<
   //                     <div className='flex items-center mt-1'>
   //                       <FontAwesomeIcon
   //                         icon={faCalendar}
-  //                         className='mr-4 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+  //                         className='mr-4 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
   //                         aria-hidden='true'
   //                       />
   //                       <h4 className='text-base text-gray-700 dark:text-gray-200'>
@@ -871,7 +871,7 @@ export const ShowPhoneLinesDrawerContent = forwardRef<
           <div className='flex items-center'>
             <FontAwesomeIcon
               icon={faBullhorn}
-              className='mr-4 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+              className='mr-4 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
               aria-hidden='true'
             />
             <h4 className='text-base font-medium text-gray-700 dark:text-gray-200'>
@@ -886,7 +886,7 @@ export const ShowPhoneLinesDrawerContent = forwardRef<
             <select
               id='types'
               name='types'
-              className='block w-full rounded-md py-2 pl-3 pr-10 text-base focus:outline-none sm:text-sm border-gray-300 focus:border-primary focus:ring-primary dark:border-gray-600 dark:focus:border-primary dark:focus:ring-primary dark:bg-gray-900'
+              className='block w-full rounded-md py-2 pl-3 pr-10 text-base focus:outline-hidden sm:text-sm border-gray-300 focus:border-primary focus:ring-primary dark:border-gray-600 dark:focus:border-primary dark:focus:ring-primary dark:bg-gray-900'
               value={announcementSelected || ''}
               onChange={changeAnnouncementSelect}
             >
@@ -897,7 +897,7 @@ export const ShowPhoneLinesDrawerContent = forwardRef<
                 </option>
               ))}
             </select>
-            <div className='ml-4 flex-shrink-0'>
+            <div className='ml-4 shrink-0'>
               <Button
                 variant='white'
                 onClick={() => playSelectedAnnouncement(selectedAnnouncementInfo?.id)}
@@ -926,7 +926,7 @@ export const ShowPhoneLinesDrawerContent = forwardRef<
             <div className='flex items-center'>
               <FontAwesomeIcon
                 icon={faVoicemail}
-                className='mr-4 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                className='mr-4 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
                 aria-hidden='true'
               />
               <h4 className='text-base font-medium text-gray-700 dark:text-gray-200'>
@@ -943,7 +943,7 @@ export const ShowPhoneLinesDrawerContent = forwardRef<
               <select
                 id='types'
                 name='types'
-                className='block w-full rounded-md py-2 pl-3 pr-10 text-base focus:outline-none sm:text-sm border-gray-300 focus:border-primary focus:ring-primary dark:border-gray-600 dark:focus:border-primary dark:focus:ring-primary dark:bg-gray-900'
+                className='block w-full rounded-md py-2 pl-3 pr-10 text-base focus:outline-hidden sm:text-sm border-gray-300 focus:border-primary focus:ring-primary dark:border-gray-600 dark:focus:border-primary dark:focus:ring-primary dark:bg-gray-900'
                 value={announcementSelected || ''}
                 onChange={changeAnnouncementSelect}
               >
@@ -956,7 +956,7 @@ export const ShowPhoneLinesDrawerContent = forwardRef<
                   </option>
                 ))}
               </select>
-              <div className='ml-4 flex-shrink-0'>
+              <div className='ml-4 shrink-0'>
                 <Button
                   variant='white'
                   onClick={() =>
@@ -1000,7 +1000,7 @@ export const ShowPhoneLinesDrawerContent = forwardRef<
             <div className='flex items-center'>
               <FontAwesomeIcon
                 icon={faTurnDown}
-                className='mr-4 h-4 w-4 rotate-[270deg] flex-shrink-0 text-gray-400 dark:text-gray-500'
+                className='mr-4 h-4 w-4 rotate-270 shrink-0 text-gray-400 dark:text-gray-500'
                 aria-hidden='true'
               />
               <h4 className='text-base font-medium text-gray-700 dark:text-gray-200'>
@@ -1107,7 +1107,7 @@ export const ShowPhoneLinesDrawerContent = forwardRef<
                 <div className='flex items-center text-sm text-primary dark:text-primaryDark'>
                   <FontAwesomeIcon
                     icon={faPhone}
-                    className='mr-2 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                    className='mr-2 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
                     aria-hidden='true'
                   />
                   <span
@@ -1135,7 +1135,7 @@ export const ShowPhoneLinesDrawerContent = forwardRef<
                 <div className='flex items-center text-sm text-primary dark:text-primaryDark'>
                   <FontAwesomeIcon
                     icon={faPhone}
-                    className='mr-2 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                    className='mr-2 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
                     aria-hidden='true'
                   />
                   <span

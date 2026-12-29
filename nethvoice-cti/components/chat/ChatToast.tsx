@@ -69,7 +69,7 @@ export function ChatToast({
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
         onClick={open}
-        className='pointer-events-auto relative w-96 max-w-sm cursor-pointer overflow-hidden rounded-lg bg-elevationL2Invert dark:bg-elevationL2InvertDark shadow-lg ring-1 ring-black ring-opacity-5 border border-gray-200/5 dark:border-gray-700/60 p-4'
+        className='pointer-events-auto relative w-96 max-w-sm cursor-pointer overflow-hidden rounded-lg bg-elevationL2Invert dark:bg-elevationL2InvertDark shadow-lg ring-1 ring-black/5 border border-gray-200/5 dark:border-gray-700/60 p-4'
       >
         {notice && (
           <div className='flex items-start gap-4'>
@@ -102,7 +102,7 @@ export function ChatToast({
                   ? t('Chat.Messages count', { count: notice.count })
                   : notice.kind !== 'group' && t('Chat.New message')}
               </p>
-              <p className='mt-2 line-clamp-2 break-words text-sm leading-5 text-primaryNeutral dark:text-primaryNeutralDark'>
+              <p className='mt-2 line-clamp-2 wrap-break-word text-sm leading-5 text-primaryNeutral dark:text-primaryNeutralDark'>
                 {notice.attachment ? (
                   <>
                     <FontAwesomeIcon

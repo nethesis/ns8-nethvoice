@@ -424,7 +424,7 @@ export const Filter = forwardRef<HTMLButtonElement, FilterProps>(
                     />
                   </div>
 
-                  <div className='flex ml-4'>
+                  <div className='flex'>
                     <PopoverGroup className='hidden sm:flex sm:items-baseline sm:space-x-4'>
                       {/* sort by filter */}
                       <FilterPopover
@@ -460,7 +460,7 @@ export const Filter = forwardRef<HTMLButtonElement, FilterProps>(
                         selectedValue={status}
                         onChange={changeStatus}
                         idPrefix='status-'
-                        panelClassName='absolute left-0 z-10 mt-2 origin-top-left rounded-md min-w-max p-4 shadow-2xl ring-1 ring-opacity-5 focus:outline-none bg-white ring-black dark:bg-gray-900 dark:ring-gray-700'
+                        panelClassName='absolute left-0 z-10 mt-2 origin-top-left rounded-md min-w-max p-4 shadow-2xl ring-1 focus:outline-hidden bg-white ring-black/5 dark:bg-gray-900 dark:ring-gray-700'
                       />
                     </PopoverGroup>
 
@@ -549,7 +549,7 @@ export const Filter = forwardRef<HTMLButtonElement, FilterProps>(
                     />
                   </div>
 
-                  <div className='flex ml-4'>
+                  <div className='flex'>
                     <PopoverGroup className='hidden sm:flex sm:items-baseline sm:space-x-4'>
                       {/* group layout sort by filter */}
                       <FilterPopover
@@ -595,7 +595,7 @@ export const Filter = forwardRef<HTMLButtonElement, FilterProps>(
                         selectedValue={status}
                         onChange={changeStatus}
                         idPrefix='status-'
-                        panelClassName='absolute left-0 z-10 mt-2 origin-top-left rounded-md min-w-max p-4 shadow-2xl ring-1 ring-opacity-5 focus:outline-none bg-white ring-black dark:bg-gray-900 dark:ring-gray-700'
+                        panelClassName='absolute left-0 z-10 mt-2 origin-top-left rounded-md min-w-max p-4 shadow-2xl ring-1 focus:outline-hidden bg-white ring-black/5 dark:bg-gray-900 dark:ring-gray-700'
                       />
                     </PopoverGroup>
 

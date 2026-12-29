@@ -348,7 +348,7 @@ export const Setup2FA = () => {
       {/* Password Confirmation Modal - unified for all password requests */}
       <Modal show={showPasswordModal} focus={passwordInputRef} onClose={closePasswordModal}>
         <Modal.Content>
-          <div className='mx-auto flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full sm:mx-0 bg-indigo-100 dark:bg-indigo-900'>
+          <div className='mx-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full sm:mx-0 bg-indigo-100 dark:bg-indigo-900'>
             <FontAwesomeIcon
               icon={faCircleInfo}
               className='h-5 w-5 text-indigo-600 dark:text-indigo-100'
@@ -433,7 +433,7 @@ export const Setup2FA = () => {
         onClose={closeDisableConfirmModal}
       >
         <Modal.Content>
-          <div className='mx-auto flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full sm:mx-0 bg-amber-700'>
+          <div className='mx-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full sm:mx-0 bg-amber-700'>
             <FontAwesomeIcon
               icon={faTriangleExclamation}
               className='h-5 w-5 text-amber-50'

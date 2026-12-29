@@ -27,7 +27,7 @@ export const LogoutAllQueuesModal: FC<LogoutAllQueuesModalProps> = ({
   return (
     <Modal show={isShown} focus={cancelButtonRef} onClose={() => onClose()}>
       <Modal.Content>
-        <div className='mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full sm:mx-0 bg-red-100 dark:bg-red-900'>
+        <div className='mx-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full sm:mx-0 bg-red-100 dark:bg-red-900'>
           <FontAwesomeIcon
             icon={faTriangleExclamation}
             className='h-6 w-6 text-red-600 dark:text-red-200'

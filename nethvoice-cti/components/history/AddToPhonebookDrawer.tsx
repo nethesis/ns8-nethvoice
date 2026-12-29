@@ -158,7 +158,7 @@ export const AddToPhonebookDrawerContent = forwardRef<
             trailingIcon={true}
           />
         </div>
-        <div className='overflow-hidden shadow sm:rounded-md mt-3 bg-white dark:bg-gray-900'>
+        <div className='overflow-hidden shadow-sm sm:rounded-md mt-3 bg-white dark:bg-gray-900'>
           <ul role='list' className='divide-y divide-gray-200 dark:divide-gray-700'>
             {/* phonebook error */}
             {phonebookError && (
@@ -174,7 +174,7 @@ export const AddToPhonebookDrawerContent = forwardRef<
                     <div className='min-w-0 flex-1 px-4'>
                       <div className='flex flex-col justify-center'>
                         {/* line skeleton */}
-                        <div className='animate-pulse h-3 rounded mb-6 md:mb-0 bg-gray-300 dark:bg-gray-600'></div>
+                        <div className='animate-pulse h-3 rounded-sm mb-6 md:mb-0 bg-gray-300 dark:bg-gray-600'></div>
                       </div>
                     </div>
                   </div>
@@ -200,7 +200,7 @@ export const AddToPhonebookDrawerContent = forwardRef<
                 <li key={index} onClick={() => openAddToContactDrawer(contact, config)}>
                   <div className='flex items-center cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-700 px-4 py-4 sm:px-6'>
                     <div className='flex min-w-0 flex-1 items-center'>
-                      <div className='flex-shrink-0'>
+                      <div className='shrink-0'>
                         {!isCompanyContact(contact) ? (
                           <Avatar className='cursor-pointer' placeholderType='person' />
                         ) : (

@@ -123,7 +123,7 @@ export const Toast: FC<ToastProps> = ({
     >
       <div
         className={classNames(
-          'pointer-events-auto relative overflow-hidden rounded-lg bg-elevationL2Invert dark:bg-elevationL2InvertDark shadow-lg ring-1 ring-black ring-opacity-5 border border-gray-200/5 dark:border-gray-700/60 p-6 w-full flex items-start gap-4',
+          'pointer-events-auto relative overflow-hidden rounded-lg bg-elevationL2Invert dark:bg-elevationL2InvertDark shadow-lg ring-1 ring-black/5 border border-gray-200/5 dark:border-gray-700/60 p-6 w-full flex items-start gap-4',
           smaller ? 'max-w-sm' : 'max-w-xl',
           className,
         )}

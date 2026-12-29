@@ -111,9 +111,9 @@ export const Setup2FADrawerContent = forwardRef<HTMLButtonElement, Setup2FADrawe
       <div
         className={classNames(
           'relative p-3 rounded-lg border-2 cursor-pointer transition-all duration-200',
-          'hover:border-primary hover:border-opacity-50',
+          'hover:border-primary',
           {
-            'border-primary bg-primary/5 dark:bg-primaryDark/10': selectedMethod === method,
+            'border-primary': selectedMethod === method,
             'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800':
               selectedMethod !== method,
           },
@@ -142,9 +142,9 @@ export const Setup2FADrawerContent = forwardRef<HTMLButtonElement, Setup2FADrawe
           {/* Icon */}
           <div
             className={classNames(
-              'w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0',
+              'w-10 h-10 rounded-lg flex items-center justify-center shrink-0',
               {
-                'bg-primary/10 text-primary dark:bg-primaryDark/20 dark:text-primaryDark':
+                'text-primary dark:text-primaryDark':
                   selectedMethod === method,
                 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400':
                   selectedMethod !== method,

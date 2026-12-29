@@ -138,7 +138,7 @@ export const NotificationsDrawerContent = forwardRef<
               <FontAwesomeIcon
                 icon={faPhone}
                 className={classNames(
-                  'mr-1.5 h-4 w-4 flex-shrink-0 text-gray-400',
+                  'mr-1.5 h-4 w-4 shrink-0 text-gray-400',
                   notification.isRead ? 'dark:text-gray-500' : 'dark:text-gray-400',
                 )}
                 aria-hidden='true'
@@ -209,9 +209,9 @@ export const NotificationsDrawerContent = forwardRef<
           <ul role='list' className='divide-y divide-gray-200 dark:divide-gray-700'>
             {Array.from(Array(9)).map((e, index) => (
               <li key={index} className='py-4 px-5'>
-                <div className='animate-pulse h-3 rounded mb-4 bg-gray-300 dark:bg-gray-600'></div>
-                <div className='animate-pulse h-3 max-w-[40%] rounded mb-4 bg-gray-300 dark:bg-gray-600'></div>
-                <div className='animate-pulse h-3 max-w-[60%] rounded bg-gray-300 dark:bg-gray-600'></div>
+                <div className='animate-pulse h-3 rounded-sm mb-4 bg-gray-300 dark:bg-gray-600'></div>
+                <div className='animate-pulse h-3 max-w-[40%] rounded-sm mb-4 bg-gray-300 dark:bg-gray-600'></div>
+                <div className='animate-pulse h-3 max-w-[60%] rounded-sm bg-gray-300 dark:bg-gray-600'></div>
               </li>
             ))}
           </ul>

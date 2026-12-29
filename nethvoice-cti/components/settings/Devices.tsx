@@ -55,7 +55,7 @@ const STYLES = {
     'text-left relative px-6 py-3 gap-2 bg-gray-100 dark:bg-gray-800 font-poppins font-medium text-sm text-gray-900 dark:text-gray-50 first:rounded-tl-lg last:rounded-tr-lg',
   iconButton: 'text-emerald-700 dark:text-emerald-500 h-4 w-4',
   ghostButton: 'gap-3 px-3 py-2',
-  skeletonBase: 'animate-pulse rounded bg-gray-300 dark:bg-gray-700',
+  skeletonBase: 'animate-pulse rounded-sm bg-gray-300 dark:bg-gray-700',
 }
 
 const MainDeviceBadge = ({ tooltipId }: { tooltipId: string }) => {
@@ -373,7 +373,7 @@ const Devices: NextPage = () => {
             <FontAwesomeIcon icon={faHeadset} className='mr-2.5 h-4 w-4' />
             {t('Devices.Web phone')}
           </span>
-          <div className='relative rounded-lg border border-gray-300 dark:border-gray-700 shadow-sm'>
+          <div className='relative rounded-lg border border-gray-300 dark:border-gray-700 shadow-xs'>
             <table className='w-full table-fixed'>
               <thead>
                 <tr>
@@ -497,7 +497,7 @@ const Devices: NextPage = () => {
             <FontAwesomeIcon icon={faDesktop} className='mr-2.5 h-4 w-4' />
             {t('Devices.PhoneLink')}
           </span>
-          <div className='relative rounded-lg border border-gray-300 dark:border-gray-700 shadow-sm'>
+          <div className='relative rounded-lg border border-gray-300 dark:border-gray-700 shadow-xs'>
             <table className='w-full table-fixed'>
               <thead>
                 <tr>
@@ -593,7 +593,7 @@ const Devices: NextPage = () => {
             <FontAwesomeIcon icon={faOfficePhone as IconProp} className='mr-2.5 h-4 w-4' />
             {phoneData?.length > 1 ? t('Devices.Physical phones') : t('Devices.Physical phone')}
           </span>
-          <div className='relative rounded-lg border border-gray-300 dark:border-gray-700 shadow-sm'>
+          <div className='relative rounded-lg border border-gray-300 dark:border-gray-700 shadow-xs'>
             <table className='w-full table-fixed'>
               <thead>
                 <tr>

@@ -44,7 +44,7 @@ const ApplicationCard = ({
   const { t } = useTranslation()
 
   return (
-    <div className='mt-5 border-gray-100 dark:border-gray-700 rounded-2xl shadow dark:shadow-md'>
+    <div className='mt-5 border-gray-100 dark:border-gray-700 rounded-2xl shadow-sm dark:shadow-md'>
       {/* Header */}
       <div className='bg-surfaceTableTag dark:bg-surfaceTableTagDark flex flex-col rounded-t-2xl justify-center items-center text-primaryNeutral dark:text-primaryNeutralDark'>
         <span className='h-10 w-10 overflow-hiddenflex relative'>

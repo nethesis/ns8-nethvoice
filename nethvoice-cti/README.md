@@ -186,7 +186,7 @@ The project will be available on localhost:3000
 
 ## Dark mode and custom color palette
 
-CTI color palette is defined in `tailwind.config.js` and consists of five shades of a primary color (currently green). These five shades are named:
+CTI color palette is defined in `styles/tokens.css` and consists of five shades of a primary color (currently green). These five shades are named:
 
 - `primary`
 - `primaryLighter`

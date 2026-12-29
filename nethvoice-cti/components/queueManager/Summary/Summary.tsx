@@ -532,7 +532,7 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
 
       {/* Queues summary  */}
       <div className='flex items-center space-x-1'>
-        <div className='flex-grow'>
+        <div className='grow'>
           <h2 className='text-lg font-semibold text-gray-900 dark:text-gray-100'>
             {t('QueueManager.Queues summary')}
           </h2>
@@ -548,7 +548,7 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
       </div>
 
       {/* divider */}
-      <div className='flex-grow border-b border-gray-200 dark:border-gray-700 mt-1 mb-4'></div>
+      <div className='grow border-b border-gray-200 dark:border-gray-700 mt-1 mb-4'></div>
       {expandedQueuesSummary && (
         // Queue selection
         <>
@@ -567,7 +567,7 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
                 className='relative inline-block text-left shrink-0'
               >
                 <div>
-                  <PopoverButton className='px-3 py-2 flex items-center w-60 text-sm leading-4 p-2 rounded border shadow-sm border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-primaryLight dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus:ring-primaryDark group justify-between font-medium hover:text-gray-900 dark:hover:text-gray-100'>
+                  <PopoverButton className='px-3 py-2 flex items-center w-60 text-sm leading-4 p-2 rounded-sm border shadow-xs border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-primaryLight dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus:ring-primaryDark group justify-between font-medium hover:text-gray-900 dark:hover:text-gray-100'>
                     <span className='flex justify-start overflow-hidden truncate w-40'>
                       {selectedQueues.length > 0
                         ? selectedQueues.join(', ')
@@ -590,7 +590,7 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
                   leaveFrom='transform opacity-100 scale-100'
                   leaveTo='transform opacity-0 scale-95'
                 >
-                  <PopoverPanel className='absolute right-0 z-10 mt-2 origin-top-right rounded-md w-max min-w-full p-4 shadow-2xl ring-1 focus:outline-none ring-opacity-5 bg-white ring-black dark:bg-gray-900 dark:ring-gray-700'>
+                  <PopoverPanel className='absolute right-0 z-10 mt-2 origin-top-right rounded-md w-max min-w-full p-4 shadow-2xl ring-1 focus:outline-hidden bg-white ring-black/5 dark:bg-gray-900 dark:ring-gray-700'>
                     <form className='space-y-4'>
                       {queuesFilterQueues.options.length > 0 && (
                         <TextInput
@@ -622,7 +622,7 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
                             checked={selectedQueues.includes(option.value)}
                             value={option.value}
                             onChange={changeQueuesFilter}
-                            className='h-4 w-4 rounded border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
+                            className='h-4 w-4 rounded-sm border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
                           />
                           <label
                             htmlFor={`queues-${option.value}`}
@@ -650,7 +650,7 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
 
       {/* Operator summary */}
       <div className='flex items-center space-x-1 pt-8'>
-        <div className='flex-grow'>
+        <div className='grow'>
           <h2 className='text-lg font-semibold text-gray-900 dark:text-gray-100'>
             {t('QueueManager.Operators summary')}
           </h2>
@@ -666,7 +666,7 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
       </div>
 
       {/* divider */}
-      <div className='flex-grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
+      <div className='grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
 
       {expanded && (
         <>
@@ -677,7 +677,7 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
               updateQueuesFilter={updateQueuesFilterOperators}
               className='pt-6'
             ></RealTimeOperatorsFilter>
-            <div className='mx-auto text-center 5xl:max-w-screen-2xl'>
+            <div className='mx-auto text-center 5xl:max-w-(--breakpoint-2xl)'>
               {/* empty state */}
               {filteredAgentMembers.length === 0 && (
                 <EmptyState
@@ -698,23 +698,23 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
               {!queueManagerStore.isLoaded && (
                 <ul
                   role='list'
-                  className='mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3 5xl:grid-cols-4 5xl:max-w-screen-2xl'
+                  className='mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3 5xl:grid-cols-4 5xl:max-w-(--breakpoint-2xl)'
                 >
                   {Array.from(Array(24)).map((e, index) => (
                     <li key={index} className='px-1'>
                       <button
                         type='button'
-                        className='group flex w-full items-center justify-between space-x-3 rounded-lg p-2 text-left focus:outline-none focus:ring-2 focus:ring-offset-2 bg-cardBackgroud dark:bg-cardBackgroudDark cursor-default'
+                        className='group flex w-full items-center justify-between space-x-3 rounded-lg p-2 text-left focus:outline-hidden focus:ring-2 focus:ring-offset-2 bg-cardBackgroud dark:bg-cardBackgroudDark cursor-default'
                       >
                         <div className='flex min-w-0 flex-1 items-center space-x-3'>
-                          <div className='block flex-shrink-0'>
+                          <div className='block shrink-0'>
                             <div className='animate-pulse rounded-full h-10 w-10 mx-auto bg-gray-300 dark:bg-gray-600'></div>
                           </div>
                           <span className='block min-w-0 flex-1'>
-                            <div className='animate-pulse h-4 rounded bg-gray-300 dark:bg-gray-600'></div>
+                            <div className='animate-pulse h-4 rounded-sm bg-gray-300 dark:bg-gray-600'></div>
                           </span>
                         </div>
-                        <span className='inline-flex h-10 w-10 flex-shrink-0 items-center justify-center'>
+                        <span className='inline-flex h-10 w-10 shrink-0 items-center justify-center'>
                           <FontAwesomeIcon
                             icon={faAngleRight}
                             className='h-3 w-3 text-gray-400 dark:text-gray-500'
@@ -760,7 +760,7 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
                             <div className='flex w-full items-center justify-between space-x-6'>
                               <div className='flex items-center justify-between py-1 text-gray-700 dark:text-gray-200'>
                                 <div className='flex items-center space-x-2'>
-                                  <span className='block flex-shrink-0'>
+                                  <span className='block shrink-0'>
                                     <Avatar
                                       rounded='full'
                                       src={operators[operator.shortname]?.avatarBase64}
@@ -787,7 +787,7 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
                               </div>
                               <FontAwesomeIcon
                                 icon={isCardOpen ? faChevronUp : faChevronDown}
-                                className='h-4 w-4 text-gray-600 dark:text-gray-500 cursor-pointer ml-auto'
+                                className='h-4 w-4 text-gray-600 dark:text-gray-500 cursor-pointer'
                                 aria-hidden='true'
                                 onClick={() => toggleExpandAgentCard(index)}
                               />
@@ -796,10 +796,10 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
                             {isCardOpen && (
                               <>
                                 {/* divider */}
-                                <div className='flex-grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
+                                <div className='grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
 
                                 {/* User statistics  */}
-                                <div className='max-h-96 overflow-auto  scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25 pt-2'>
+                                <div className='max-h-96 overflow-auto  custom-scrollbar pt-2'>
                                   <div className='px-3 py-4 '>
                                     <h3 className='truncate text-base leading-6 font-medium flex items-center'>
                                       <FontAwesomeIcon
@@ -811,7 +811,7 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
                                     </h3>
                                   </div>
                                   {/* divider */}
-                                  <div className='flex-grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
+                                  <div className='grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
                                   {/* login stats */}
                                   <div className='flex flex-col divide-y divide-gray-200 dark:divide-gray-700'>
                                     <StatRow
@@ -910,7 +910,7 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
                                 </div>
 
                                 {/* Queues body */}
-                                <div className='pt-6 overflow-auto scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25 max-h-56'>
+                                <div className='pt-6 overflow-auto custom-scrollbar max-h-56'>
                                   {Object.entries(operator.queues).map(
                                     ([queueNum, queue]: [string, any], queueIndex: number) => {
                                       if (isNaN(Number(queueNum))) {
@@ -930,7 +930,7 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
                                             {/* Queue header */}
                                             <div className='flex w-full items-center justify-between space-x-6'>
                                               <div className='flex items-center justify-between py-3 px-4 w-full'>
-                                                <div className='flex flex-grow justify-between'>
+                                                <div className='flex grow justify-between'>
                                                   <div className='flex flex-col'>
                                                     <div className='truncate text-base leading-6 font-medium flex items-center space-x-2'>
                                                       <span>{queue?.qname}</span>
@@ -963,7 +963,7 @@ export const Summary: FC<SummaryProps> = ({ className }): JSX.Element => {
                                             {isQueueCardOpen && (
                                               <>
                                                 {/* divider */}
-                                                <div className='flex-grow border-b border-gray-200 dark:border-gray-600 mt-1'></div>
+                                                <div className='grow border-b border-gray-200 dark:border-gray-600 mt-1'></div>
 
                                                 {/* card body */}
                                                 <div className='flex flex-col divide-y  divide-gray-200 dark:divide-gray-600'>

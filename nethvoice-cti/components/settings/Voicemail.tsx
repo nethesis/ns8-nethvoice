@@ -32,7 +32,7 @@ import { useEventListener } from '../../lib/hooks/useEventListener'
 const STYLES = {
   // same colors as the table of the Nebula Design System
   tableWrapper:
-    'relative overflow-hidden rounded-lg border border-gray-300 shadow-sm dark:border-gray-600',
+    'relative overflow-hidden rounded-lg border border-gray-300 shadow-xs dark:border-gray-600',
   table: 'w-full bg-white dark:bg-gray-950',
   tableRow: 'border-t border-gray-300 dark:border-gray-600',
   tableCell:
@@ -42,7 +42,7 @@ const STYLES = {
   iconButton: 'text-emerald-700 dark:text-emerald-500 h-4 w-4',
   buttonText: 'font-poppins text-sm font-medium text-emerald-700 dark:text-emerald-500',
   ghostButton: 'gap-3 px-3 py-2',
-  skeletonBase: 'animate-pulse rounded bg-gray-300 dark:bg-gray-700',
+  skeletonBase: 'animate-pulse rounded-sm bg-gray-300 dark:bg-gray-700',
 }
 
 export const Voicemail = () => {

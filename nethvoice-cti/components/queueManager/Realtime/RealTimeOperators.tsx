@@ -142,7 +142,7 @@ export const RealTimeOperators: FC<RealTimeOperatorsProps> = ({
     <>
       <div className='py-8 relative'>
         <div className='flex items-center space-x-1'>
-          <div className='flex-grow'>
+          <div className='grow'>
             <h2 className='text-lg font-semibold text-gray-900 dark:text-gray-100'>
               {t('QueueManager.Operators statistics')}
             </h2>
@@ -157,7 +157,7 @@ export const RealTimeOperators: FC<RealTimeOperatorsProps> = ({
           </div>
         </div>
         {/* divider */}
-        <div className='flex-grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
+        <div className='grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
 
         {operatorsStatisticsExpanded && (
           <>
@@ -168,7 +168,7 @@ export const RealTimeOperators: FC<RealTimeOperatorsProps> = ({
                 updateQueuesFilter={updateQueuesFilter}
                 className='pt-6'
               ></RealTimeOperatorsFilter>
-              <div className='mx-auto text-center 5xl:max-w-screen-2xl'>
+              <div className='mx-auto text-center 5xl:max-w-(--breakpoint-2xl)'>
                 {/* empty state */}
                 {filteredAgentMembers.length === 0 && (
                   <EmptyState
@@ -189,23 +189,23 @@ export const RealTimeOperators: FC<RealTimeOperatorsProps> = ({
                 {!queueManagerStore.isLoaded && (
                   <ul
                     role='list'
-                    className='mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3 5xl:grid-cols-4 5xl:max-w-screen-2xl'
+                    className='mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3 5xl:grid-cols-4 5xl:max-w-(--breakpoint-2xl)'
                   >
                     {Array.from(Array(24)).map((e, index) => (
                       <li key={index} className='px-1'>
                         <button
                           type='button'
-                          className='group flex w-full items-center justify-between space-x-3 rounded-lg py-2 px-3 text-left focus:outline-none focus:ring-2 focus:ring-offset-2 bg-cardBackgroud dark:bg-cardBackgroudDark cursor-default'
+                          className='group flex w-full items-center justify-between space-x-3 rounded-lg py-2 px-3 text-left focus:outline-hidden focus:ring-2 focus:ring-offset-2 bg-cardBackgroud dark:bg-cardBackgroudDark cursor-default'
                         >
                           <div className='flex min-w-0 flex-1 items-center space-x-3'>
-                            <div className='block flex-shrink-0'>
+                            <div className='block shrink-0'>
                               <div className='animate-pulse rounded-full h-10 w-10 mx-auto bg-gray-300 dark:bg-gray-600'></div>
                             </div>
                             <span className='block min-w-0 flex-1'>
-                              <div className='animate-pulse h-4 rounded bg-gray-300 dark:bg-gray-600'></div>
+                              <div className='animate-pulse h-4 rounded-sm bg-gray-300 dark:bg-gray-600'></div>
                             </span>
                           </div>
-                          <span className='inline-flex h-10 w-10 flex-shrink-0 items-center justify-center'>
+                          <span className='inline-flex h-10 w-10 shrink-0 items-center justify-center'>
                             <FontAwesomeIcon
                               icon={faAngleRight}
                               className='h-3 w-3 text-gray-400 dark:text-gray-500'
@@ -251,7 +251,7 @@ export const RealTimeOperators: FC<RealTimeOperatorsProps> = ({
                               <div className='flex w-full items-center justify-between space-x-6'>
                                 <div className='flex items-center justify-between py-1 text-gray-700 dark:text-gray-200'>
                                   <div className='flex items-center space-x-2'>
-                                    <span className='block flex-shrink-0'>
+                                    <span className='block shrink-0'>
                                       <Avatar
                                         rounded='full'
                                         src={operators[operator?.shortname]?.avatarBase64}
@@ -278,7 +278,7 @@ export const RealTimeOperators: FC<RealTimeOperatorsProps> = ({
                                 </div>
                                 <FontAwesomeIcon
                                   icon={isCardOpen ? faChevronUp : faChevronDown}
-                                  className='h-4 w-4 text-gray-600 dark:text-gray-500 cursor-pointer ml-auto'
+                                  className='h-4 w-4 text-gray-600 dark:text-gray-500 cursor-pointer'
                                   aria-hidden='true'
                                   onClick={() => toggleExpandAgentCard(index)}
                                 />
@@ -287,10 +287,10 @@ export const RealTimeOperators: FC<RealTimeOperatorsProps> = ({
                               {isCardOpen && (
                                 <>
                                   {/* divider */}
-                                  <div className='flex-grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
+                                  <div className='grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
 
                                   {/* login stats */}
-                                  <div className='pt-2 max-h-96 overflow-auto  scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25'>
+                                  <div className='pt-2 max-h-96 overflow-auto  custom-scrollbar'>
                                     {Object.values(operator?.queues).map(
                                       (queue: any, queueIndex: number) => (
                                         <div
@@ -299,7 +299,7 @@ export const RealTimeOperators: FC<RealTimeOperatorsProps> = ({
                                         >
                                           {/* card header */}
                                           <div className='flex items-center justify-between py-3 px-4 bg-gray-100 dark:bg-gray-700 rounded-md'>
-                                            <div className='flex flex-grow justify-between'>
+                                            <div className='flex grow justify-between'>
                                               <div className='flex flex-col'>
                                                 <div className='truncate text-base leading-6 font-medium flex items-center space-x-2'>
                                                   <span>{queue?.qname}</span>
@@ -327,7 +327,7 @@ export const RealTimeOperators: FC<RealTimeOperatorsProps> = ({
                                             </h3>
                                           </div>
                                           {/* divider */}
-                                          <div className='flex-grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
+                                          <div className='grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
                                           {/* login stats */}
                                           <div className='flex flex-col divide-y divide-gray-200 dark:divide-gray-700'>
                                             <StatRow

@@ -407,7 +407,7 @@ export const ContactSummary = forwardRef<HTMLButtonElement, ContactSummaryProps>
           afterLeave={() => setContactToDelete(null)}
         >
           <Modal.Content>
-            <div className='mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full sm:mx-0 bg-red-100 dark:bg-red-900'>
+            <div className='mx-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full sm:mx-0 bg-red-100 dark:bg-red-900'>
               <FontAwesomeIcon
                 icon={faTriangleExclamation}
                 className='h-6 w-6 text-red-600 dark:text-red-200'
@@ -445,7 +445,7 @@ export const ContactSummary = forwardRef<HTMLButtonElement, ContactSummaryProps>
           {...props}
         >
           <div className='flex min-w-0 items-center'>
-            <div className='mr-4 flex-shrink-0'>
+            <div className='mr-4 shrink-0'>
               <Avatar
                 placeholderType={contact?.kind}
                 onClick={() => maybeShowSideDrawer(contact)}

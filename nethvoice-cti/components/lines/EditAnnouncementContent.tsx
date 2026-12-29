@@ -290,7 +290,7 @@ export const EditAnnouncementDrawerContent = forwardRef<
           <legend className='sr-only'>Announcement type</legend>
           <div className='space-y-4 sm:flex sm:items-center sm:space-y-0 sm:space-x-10'>
             {dateRuleInformations.map((dateRuleInformation) => (
-              <div key={dateRuleInformation.id} className='flex items-center justify-between mt-1'>
+              <div key={dateRuleInformation.id} className='flex items-center justify-between first:mt-1'>
                 <div className='flex items-center'>
                   <input
                     id={dateRuleInformation.id}
@@ -379,7 +379,7 @@ export const EditAnnouncementDrawerContent = forwardRef<
                   <div className='rounded-md border-2 border-gray-400 bg-gray-200 dark:bg-gray-700 dark:border-gray-500'>
                     <div className='flex items-center justify-between py-4 pl-3 pr-4'>
                       <div className='flex w-0 flex-1 items-center pl-2'>
-                        <div className='h-9 w-9 bg-gray-100 dark:bg-gray-800 flex items-center rounded justify-center'>
+                        <div className='h-9 w-9 bg-gray-100 dark:bg-gray-800 flex items-center rounded-sm justify-center'>
                           <FontAwesomeIcon
                             icon={faFileArrowUp}
                             className='h-4 w-4 text-gray-600 dark:text-gray-300'
@@ -394,7 +394,7 @@ export const EditAnnouncementDrawerContent = forwardRef<
                           <span className='text-sm'>{formatFileSize(selectedFile.size)}</span>
                         </div>
                       </div>
-                      <div className='ml-4 flex-shrink-0'>
+                      <div className='ml-4 shrink-0'>
                         <Button variant='ghost' onClick={() => deleteUploadedAnnouncement()}>
                           <FontAwesomeIcon
                             icon={faXmark}

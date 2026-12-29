@@ -213,7 +213,7 @@ export const CallsViewFilter = forwardRef<HTMLButtonElement, CallsViewFilterProp
                 leaveFrom='opacity-100'
                 leaveTo='opacity-0'
               >
-                <div className='fixed inset-0 bg-black bg-opacity-25 dark:bg-black dark:bg-opacity-25' />
+                <div className='fixed inset-0 bg-black/25 dark:bg-black/25' />
               </TransitionChild>
 
               <div className='fixed inset-0 z-40 flex'>
@@ -233,7 +233,7 @@ export const CallsViewFilter = forwardRef<HTMLButtonElement, CallsViewFilterProp
                       </h2>
                       <button
                         type='button'
-                        className='-mr-2 flex h-10 w-10 items-center justify-center rounded-md focus:outline-none focus:ring-2 p-2 bg-white text-gray-400 hover:bg-gray-50 focus:ring-primaryLight dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:focus:ring-primaryDark'
+                        className='-mr-2 flex h-10 w-10 items-center justify-center rounded-md focus:outline-hidden focus:ring-2 p-2 bg-white text-gray-400 hover:bg-gray-50 focus:ring-primaryLight dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:focus:ring-primaryDark'
                         onClick={() => setOpen(false)}
                       >
                         <span className='sr-only'>{t('Common.Close menu')}</span>
@@ -427,11 +427,11 @@ export const CallsViewFilter = forwardRef<HTMLButtonElement, CallsViewFilterProp
                       className='relative inline-block text-left shrink-0'
                     >
                       <div>
-                        <PopoverButton className='px-3 py-2 text-sm leading-4 p-2 rounded border shadow-sm border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-primaryLight dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus:ring-primaryDark group inline-flex items-center justify-center font-medium  hover:text-gray-900 dark:hover:text-gray-100'>
+                        <PopoverButton className='px-3 py-2 text-sm leading-4 p-2 rounded-sm border shadow-xs border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-primaryLight dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus:ring-primaryDark group inline-flex items-center justify-center font-medium  hover:text-gray-900 dark:hover:text-gray-100'>
                           <span>{outcomeFilter.name}</span>
                           <FontAwesomeIcon
                             icon={faChevronDown}
-                            className='ml-2 h-3 w-3 flex-shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
+                            className='ml-2 h-3 w-3 shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
                             aria-hidden='true'
                           />
                         </PopoverButton>
@@ -446,7 +446,7 @@ export const CallsViewFilter = forwardRef<HTMLButtonElement, CallsViewFilterProp
                         leaveFrom='transform opacity-100 scale-100'
                         leaveTo='transform opacity-0 scale-95'
                       >
-                        <PopoverPanel className='absolute right-0 z-10 mt-2 origin-top-right rounded-md w-max min-w-full p-4 shadow-2xl ring-1 focus:outline-none ring-opacity-5 bg-white ring-black dark:bg-gray-900 dark:ring-gray-700'>
+                        <PopoverPanel className='absolute right-0 z-10 mt-2 origin-top-right rounded-md w-max min-w-full p-4 shadow-2xl ring-1 focus:outline-hidden bg-white ring-black/5 dark:bg-gray-900 dark:ring-gray-700'>
                           <form className='space-y-4'>
                             {outcomeFilter.options.map((option) => (
                               <div key={option.value}>
@@ -494,11 +494,11 @@ export const CallsViewFilter = forwardRef<HTMLButtonElement, CallsViewFilterProp
                       className='relative inline-block text-left shrink-0'
                     >
                       <div>
-                        <PopoverButton className='px-3 py-2 text-sm leading-4 p-2 rounded border shadow-sm border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-primaryLight dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus:ring-primaryDark group inline-flex items-center justify-center font-medium  hover:text-gray-900 dark:hover:text-gray-100'>
+                        <PopoverButton className='px-3 py-2 text-sm leading-4 p-2 rounded-sm border shadow-xs border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-primaryLight dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus:ring-primaryDark group inline-flex items-center justify-center font-medium  hover:text-gray-900 dark:hover:text-gray-100'>
                           <span>{queuesFilter.name}</span>
                           <FontAwesomeIcon
                             icon={faChevronDown}
-                            className='ml-2 h-3 w-3 flex-shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
+                            className='ml-2 h-3 w-3 shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
                             aria-hidden='true'
                           />
                         </PopoverButton>
@@ -513,7 +513,7 @@ export const CallsViewFilter = forwardRef<HTMLButtonElement, CallsViewFilterProp
                         leaveFrom='transform opacity-100 scale-100'
                         leaveTo='transform opacity-0 scale-95'
                       >
-                        <PopoverPanel className='absolute right-0 z-10 mt-2 origin-top-right rounded-md w-max min-w-full p-4 shadow-2xl ring-1 focus:outline-none ring-opacity-5 bg-white ring-black dark:bg-gray-900 dark:ring-gray-700'>
+                        <PopoverPanel className='absolute right-0 z-10 mt-2 origin-top-right rounded-md w-max min-w-full p-4 shadow-2xl ring-1 focus:outline-hidden bg-white ring-black/5 dark:bg-gray-900 dark:ring-gray-700'>
                           <form className='space-y-4'>
                             {queuesFilter.options.length > 0 && (
                               <TextInput
@@ -545,7 +545,7 @@ export const CallsViewFilter = forwardRef<HTMLButtonElement, CallsViewFilterProp
                                   checked={selectedQueues.includes(option.value)}
                                   value={option.value}
                                   onChange={changeQueuesFilter}
-                                  className='h-4 w-4 rounded border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
+                                  className='h-4 w-4 rounded-sm border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
                                 />
                                 <label
                                   htmlFor={`queues-${option.value}`}

@@ -177,7 +177,7 @@ export const AudioPreview: FC<AudioPreviewProps> = ({ src, label, className }) =
       {label && (
         <div className='mb-2 text-sm font-medium text-gray-700 dark:text-gray-200'>{label}</div>
       )}
-      <div className='flex items-center gap-3 rounded-lg bg-white py-3 pl-3 pr-4 shadow-sm dark:bg-gray-950'>
+      <div className='flex items-center gap-3 rounded-lg bg-white py-3 pl-3 pr-4 shadow-xs dark:bg-gray-950'>
         <audio
           ref={audioRef}
           src={src}
@@ -191,7 +191,7 @@ export const AudioPreview: FC<AudioPreviewProps> = ({ src, label, className }) =
         />
         <Button
           variant='ghost'
-          className='h-9 w-9 shrink-0 !p-0'
+          className='h-9 w-9 shrink-0 p-0!'
           aria-label={playLabel}
           data-tooltip-id={tooltipId}
           data-tooltip-content={playLabel}
@@ -219,7 +219,7 @@ export const AudioPreview: FC<AudioPreviewProps> = ({ src, label, className }) =
             time: formatTime(currentTime),
             duration: formatTime(duration),
           })}
-          className='relative flex h-8 flex-1 cursor-pointer touch-none select-none items-center gap-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryLight dark:focus-visible:ring-primaryDark'
+          className='relative flex h-8 flex-1 cursor-pointer touch-none select-none items-center gap-0.5 rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primaryLight dark:focus-visible:ring-primaryDark'
           onPointerDown={(event) => {
             if (event.button !== 0) {
               return

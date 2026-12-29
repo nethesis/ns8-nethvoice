@@ -174,7 +174,7 @@ export const RealTimeQueues: FC<RealTimeQueuesProps> = ({
     <>
       <div className='pt-8 relative mt-4'>
         <div className='flex items-center space-x-1'>
-          <div className='flex-grow'>
+          <div className='grow'>
             <h2 className='text-lg font-semibold text-gray-900 dark:text-gray-100'>
               {t('QueueManager.Queues statistics')}
             </h2>
@@ -189,7 +189,7 @@ export const RealTimeQueues: FC<RealTimeQueuesProps> = ({
           </div>
         </div>
         {/* divider */}
-        <div className='flex-grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
+        <div className='grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
 
         {queuesStatisticsExpanded && (
           <div className='mx-auto text-center'>
@@ -222,13 +222,13 @@ export const RealTimeQueues: FC<RealTimeQueuesProps> = ({
                 Array.from(Array(3)).map((e, i) => (
                   <li
                     key={i}
-                    className='col-span-1 rounded-md divide-y shadow divide-gray-200 bg-cardBackgroud dark:divide-gray-700 dark:bg-cardBackgroudDark'
+                    className='col-span-1 rounded-md divide-y shadow-sm divide-gray-200 bg-cardBackgroud dark:divide-gray-700 dark:bg-cardBackgroudDark'
                   >
                     <div className='px-5 py-4'>
                       {Array.from(Array(3)).map((e, j) => (
                         <div key={j} className='space-y-4 mb-4'>
-                          <div className='animate-pulse h-5 rounded bg-gray-300 dark:bg-gray-600'></div>
-                          <div className='animate-pulse h-5 rounded max-w-[75%] bg-gray-300 dark:bg-gray-600'></div>
+                          <div className='animate-pulse h-5 rounded-sm bg-gray-300 dark:bg-gray-600'></div>
+                          <div className='animate-pulse h-5 rounded-sm max-w-[75%] bg-gray-300 dark:bg-gray-600'></div>
                         </div>
                       ))}
                     </div>
@@ -280,12 +280,12 @@ export const RealTimeQueues: FC<RealTimeQueuesProps> = ({
                   ]
                   return (
                     <div key={queue.queue}>
-                      <li className='col-span-1 rounded-md shadow divide-gray-200 bg-cardBackgroud dark:bg-cardBackgroudDark dark:divide-gray-700'>
+                      <li className='col-span-1 rounded-md shadow-sm divide-gray-200 bg-cardBackgroud dark:bg-cardBackgroudDark dark:divide-gray-700'>
                         {/* card header */}
                         <div className='flex flex-col pt-3 pb-5 px-5'>
                           <div className='flex w-full items-center justify-between space-x-6'>
                             <div className='flex-1 truncate'>
-                              <div className='flex items-center space-x-2 py-1 text-gray-700 dark:text-gray-200'>
+                              <div className='flex items-center gap-x-2 py-1 text-gray-700 dark:text-gray-200'>
                                 <h3 className='truncate text-lg leading-6 font-medium'>
                                   {queue.name}
                                 </h3>

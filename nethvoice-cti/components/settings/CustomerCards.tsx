@@ -256,7 +256,7 @@ export const CustomerCards = () => {
                                 <span className='mr-4'>
                                   <FontAwesomeIcon
                                     icon={faIdCardClip}
-                                    className='h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                                    className='h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
                                   />
                                 </span>
                                 {customerCardsList[cardId]?.descr}

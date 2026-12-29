@@ -628,7 +628,7 @@ export const UserLastCallsContent = () => {
                   <div className='relative min-w-0 flex-1'>
                     <div className='flex items-start'>
                       {/* Avatar skeleton - matching Avatar size='base' */}
-                      <Skeleton variant='circular' className='h-10 w-10 flex-shrink-0' />
+                      <Skeleton variant='circular' className='h-10 w-10 shrink-0' />
 
                       <div className='ml-4 truncate flex flex-col gap-1.5'>
                         {/* Name/company skeleton */}
@@ -646,7 +646,7 @@ export const UserLastCallsContent = () => {
                               <div>
                                 <Skeleton
                                   variant='circular'
-                                  className='mr-2 h-5 w-8 flex-shrink-0'
+                                  className='mr-2 h-5 w-8 shrink-0'
                                 />
                               </div>
                             </div>

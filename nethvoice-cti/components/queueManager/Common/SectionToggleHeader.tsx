@@ -29,7 +29,7 @@ export const SectionToggleHeader: FC<SectionToggleHeaderProps> = ({
       />
       <h2 className='text-base font-semibold text-gray-900 dark:text-gray-100 mr-4'>{title}</h2>
     </div>
-    <div className='flex-grow'></div>
+    <div className='grow'></div>
     <div className='flex items-center justify-end h-6 w-6'>
       <FontAwesomeIcon
         icon={expanded ? faChevronUp : faChevronDown}

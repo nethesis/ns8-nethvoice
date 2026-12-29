@@ -87,9 +87,9 @@ export const ParkCards: FC<ParkCardsProps> = ({ className }): JSX.Element => {
           content: (
             <div
               key={parkingKey}
-              className='border-b rounded-lg shadow-sm border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-4 py-1 mt-2 relative flex items-center'
+              className='border-b rounded-lg shadow-xs border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-4 py-1 mt-2 relative flex items-center'
             >
-              <div className='flex flex-col flex-grow '>
+              <div className='flex flex-col grow '>
                 <div className='flex items-center text-left truncate w-full'>
                   <FontAwesomeIcon
                     icon={faParking}
@@ -120,7 +120,7 @@ export const ParkCards: FC<ParkCardsProps> = ({ className }): JSX.Element => {
               <div className='flex'>
                 <CountdownTimer seconds={parkingDetails?.parkedCaller?.timeout} />
               </div>
-              <div className='flex-grow' />
+              <div className='grow' />
               <div
                 className='relative w-20'
                 onMouseDown={handleButtonDown}
@@ -175,7 +175,7 @@ export const ParkCards: FC<ParkCardsProps> = ({ className }): JSX.Element => {
           <div className='w-full border-t border-layoutDivider dark:border-layoutDividerDark' />
         </div>
       </div>
-      <div className='relative container z-0 w-[calc(200rem*var(--density))] pl-2 flex h-16 border-b shadow-sm border-gray-200 bg-gray-100 dark:border-gray-700 dark:bg-gray-800'>
+      <div className='relative container z-0 w-[calc(200rem*var(--density))] pl-2 flex h-16 border-b shadow-xs border-gray-200 bg-gray-100 dark:border-gray-700 dark:bg-gray-800'>
         <SlideCarousel
           cards={parkCardsData.map((card: any) => card?.content)}
           numberOfParkingNotEmpty={parkingInfo.notEmptyParking}

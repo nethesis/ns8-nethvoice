@@ -61,7 +61,7 @@ export const PresenceMenu: React.FC<PresenceMenuProps> = ({
               onMouseEnter={() => setPresenceMenuOpen(true)}
               onMouseLeave={() => setPresenceMenuOpen(false)}
             >
-              <div className='overflow-hidden shadow-lg ring-1 ring-gray-200 dark:ring-gray-700 ring-opacity-1 rounded-md'>
+              <div className='overflow-hidden shadow-lg ring-1 ring-gray-200 dark:ring-gray-700 rounded-md'>
                 <div className='relative bg-dropdownBg dark:bg-dropdownBgDark dark:border-gray-700 py-2'>
                   <Dropdown.Item onClick={() => setPresence('online')}>
                     <div className='text-dropdownText dark:text-dropdownTextDark'>

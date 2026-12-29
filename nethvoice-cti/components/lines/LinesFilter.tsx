@@ -176,7 +176,7 @@ export const LinesFilter = forwardRef<HTMLButtonElement, LinesFilterProps>(
                 leaveFrom='opacity-100'
                 leaveTo='opacity-0'
               >
-                <div className='fixed inset-0 bg-black bg-opacity-25 dark:bg-black dark:bg-opacity-25' />
+                <div className='fixed inset-0 bg-black/25 dark:bg-black/25' />
               </TransitionChild>
 
               <div className='fixed inset-0 z-40 flex'>
@@ -198,7 +198,7 @@ export const LinesFilter = forwardRef<HTMLButtonElement, LinesFilterProps>(
                       </h2>
                       <button
                         type='button'
-                        className='-mr-2 flex h-10 w-10 items-center justify-center rounded-md focus:outline-none focus:ring-2 p-2 bg-white text-gray-400 hover:bg-gray-50 focus:ring-primaryLight dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:focus:ring-primaryDark'
+                        className='-mr-2 flex h-10 w-10 items-center justify-center rounded-md focus:outline-hidden focus:ring-2 p-2 bg-white text-gray-400 hover:bg-gray-50 focus:ring-primaryLight dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:focus:ring-primaryDark'
                         onClick={() => setOpen(false)}
                       >
                         <span className='sr-only'>{t('Common.Close menu')}</span>
@@ -226,7 +226,7 @@ export const LinesFilter = forwardRef<HTMLButtonElement, LinesFilterProps>(
                                 <span className='ml-6 flex items-center'>
                                   <FontAwesomeIcon
                                     icon={faChevronDown}
-                                    className='ml-2 h-3 w-3 flex-shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
+                                    className='ml-2 h-3 w-3 shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
                                     aria-hidden='true'
                                   />
                                 </span>
@@ -284,7 +284,7 @@ export const LinesFilter = forwardRef<HTMLButtonElement, LinesFilterProps>(
                                 <span className='ml-6 flex items-center'>
                                   <FontAwesomeIcon
                                     icon={faChevronDown}
-                                    className='ml-2 h-3 w-3 flex-shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
+                                    className='ml-2 h-3 w-3 shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
                                     aria-hidden='true'
                                   />
                                 </span>
@@ -358,11 +358,11 @@ export const LinesFilter = forwardRef<HTMLButtonElement, LinesFilterProps>(
                       className='relative inline-block text-left'
                     >
                       <div>
-                        <PopoverButton className='px-3 py-2 text-sm leading-4 p-2 rounded border shadow-sm border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-primaryLight dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus:ring-primaryDark group inline-flex items-center justify-center font-medium  hover:text-gray-900 dark:hover:text-gray-100'>
+                        <PopoverButton className='px-3 py-2 text-sm leading-4 p-2 rounded-sm border shadow-xs border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-primaryLight dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus:ring-primaryDark group inline-flex items-center justify-center font-medium  hover:text-gray-900 dark:hover:text-gray-100'>
                           <span>{sortFilter.name}</span>
                           <FontAwesomeIcon
                             icon={faChevronDown}
-                            className='ml-2 h-3 w-3 flex-shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
+                            className='ml-2 h-3 w-3 shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
                             aria-hidden='true'
                           />
                         </PopoverButton>
@@ -377,7 +377,7 @@ export const LinesFilter = forwardRef<HTMLButtonElement, LinesFilterProps>(
                         leaveFrom='transform opacity-100 scale-100'
                         leaveTo='transform opacity-0 scale-95'
                       >
-                        <PopoverPanel className='absolute left-0 z-10 mt-2 origin-top-left rounded-md min-w-max p-4 shadow-2xl ring-1 ring-opacity-5 focus:outline-none bg-white ring-black dark:bg-gray-900 dark:ring-gray-600'>
+                        <PopoverPanel className='absolute left-0 z-10 mt-2 origin-top-left rounded-md min-w-max p-4 shadow-2xl ring-1 focus:outline-hidden bg-white ring-black/5 dark:bg-gray-900 dark:ring-gray-600'>
                           <form className='space-y-4'>
                             {sortFilter.options.map((option) => (
                               <div key={option.value} className='flex items-center'>
@@ -413,11 +413,11 @@ export const LinesFilter = forwardRef<HTMLButtonElement, LinesFilterProps>(
                       className='relative inline-block text-left'
                     >
                       <div>
-                        <PopoverButton className='px-3 py-2 text-sm leading-4 p-2 rounded border shadow-sm border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-primaryLight dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus:ring-primaryDark group inline-flex items-center justify-center font-medium  hover:text-gray-900 dark:hover:text-gray-100'>
+                        <PopoverButton className='px-3 py-2 text-sm leading-4 p-2 rounded-sm border shadow-xs border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-primaryLight dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus:ring-primaryDark group inline-flex items-center justify-center font-medium  hover:text-gray-900 dark:hover:text-gray-100'>
                           <span>{typeConfigurationFilter.name}</span>
                           <FontAwesomeIcon
                             icon={faChevronDown}
-                            className='ml-2 h-3 w-3 flex-shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
+                            className='ml-2 h-3 w-3 shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
                             aria-hidden='true'
                           />
                         </PopoverButton>
@@ -432,7 +432,7 @@ export const LinesFilter = forwardRef<HTMLButtonElement, LinesFilterProps>(
                         leaveFrom='transform opacity-100 scale-100'
                         leaveTo='transform opacity-0 scale-95'
                       >
-                        <PopoverPanel className='absolute left-0 z-10 mt-2 origin-top-left rounded-md min-w-max p-4 shadow-2xl ring-1 ring-opacity-5 focus:outline-none bg-white ring-black dark:bg-gray-900 dark:ring-gray-600'>
+                        <PopoverPanel className='absolute left-0 z-10 mt-2 origin-top-left rounded-md min-w-max p-4 shadow-2xl ring-1 focus:outline-hidden bg-white ring-black/5 dark:bg-gray-900 dark:ring-gray-600'>
                           <form className='space-y-4'>
                             {typeConfigurationFilter.options.map((option) => (
                               <div key={option.value} className='flex items-center'>

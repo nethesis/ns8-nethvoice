@@ -73,7 +73,7 @@ const CallsTable: FC<CallsTableProps> = ({ isEmpty, maxHeightClassName, headers,
           <div className='-my-2 -mx-4 overflow-x-auto sm:-mx-6 lg:-mx-8'>
             <div className='inline-block min-w-full py-2 align-middle sm:px-6 lg:px-8'>
               <div
-                className={`sm:rounded-md ${maxHeightClassName} overflow-auto scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25`}
+                className={`sm:rounded-md ${maxHeightClassName} overflow-auto custom-scrollbar`}
               >
                 <table className='min-w-full divide-y divide-gray-300 dark:divide-gray-600'>
                   <thead className='bg-body dark:bg-bodyDark'>
@@ -374,7 +374,7 @@ export const QueueManagement: FC<QueueManagementProps> = ({ className }): JSX.El
           <>
             <div className='flex items-center'>
               <div className='relative'>
-                <ListboxButton className='relative cursor-default rounded-md bg-white dark:bg-gray-950 py-1.5 pl-3 pr-10 text-left w-60 text-gray-900 dark:text-gray-300 shadow-sm ring-1 ring-inset ring-gray-300 focus:outline-none focus:ring-2 focus:ring-primary sm:text-sm sm:leading-6 inline-block'>
+                <ListboxButton className='relative cursor-default rounded-md bg-white dark:bg-gray-950 py-1.5 pl-3 pr-10 text-left w-60 text-gray-900 dark:text-gray-300 shadow-xs ring-1 ring-inset ring-gray-300 focus:outline-hidden focus:ring-2 focus:ring-primary sm:text-sm sm:leading-6 inline-block'>
                   <span className='block truncate'>
                     {selectedValue.name ? selectedValue.name : t('QueueManager.Select queue')}
                   </span>
@@ -394,7 +394,7 @@ export const QueueManagement: FC<QueueManagementProps> = ({ className }): JSX.El
                   leaveFrom='opacity-100'
                   leaveTo='opacity-0'
                 >
-                  <ListboxOptions className='absolute z-10 mt-1 w-full overflow-auto scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25 rounded-md bg-white py-1 text-base shadow-lg ring-1 dark:bg-gray-900 ring-black ring-opacity-5 dark:ring-gray-700 dark:ring-opacity-100 focus:outline-none sm:text-sm h-auto'>
+                  <ListboxOptions className='absolute z-10 mt-1 w-full overflow-auto custom-scrollbar rounded-md bg-white py-1 text-base shadow-lg ring-1 dark:bg-gray-900 ring-black/5 dark:ring-gray-700 focus:outline-hidden sm:text-sm h-auto'>
                     {Object.keys(queueManagerStore.queues).length === 0 && (
                       <div className='relative select-none px-4 py-2 text-sm text-gray-500 dark:text-gray-400'>
                         {t('Queues.No queues')}
@@ -403,7 +403,7 @@ export const QueueManagement: FC<QueueManagementProps> = ({ className }): JSX.El
                     {Object.entries<any>(queueManagerStore.queues).map(([queueId, queueInfo]) => (
                       <ListboxOption
                         key={queueId}
-                        className='relative cursor-default select-none py-2 pl-8 pr-4 data-[focus]:bg-primary data-[focus]:text-white text-gray-900 dark:text-gray-100'
+                        className='relative cursor-default select-none py-2 pl-8 pr-4 data-focus:bg-primary data-focus:text-white text-gray-900 dark:text-gray-100'
                         value={queueInfo}
                       >
                         {({ selected, active }) => (
@@ -418,7 +418,7 @@ export const QueueManagement: FC<QueueManagementProps> = ({ className }): JSX.El
                             </span>
 
                             {selected || selectedValue.queue === queueId ? (
-                              <span className='data-[focus]:text-white data-[focus]:dark:text-gray-200 text-primary dark:text-primaryDark absolute inset-y-0 left-0 flex items-center pl-1.5'>
+                              <span className='data-focus:text-white dark:data-focus:text-gray-200 text-primary dark:text-primaryDark absolute inset-y-0 left-0 flex items-center pl-1.5'>
                                 <FontAwesomeIcon
                                   icon={faCheck}
                                   className='h-3.5 w-3.5 pl-2 py-2 cursor-pointer flex items-center'
@@ -454,7 +454,7 @@ export const QueueManagement: FC<QueueManagementProps> = ({ className }): JSX.El
       {/* Queue Dashboard*/}
       <div className='py-2 relative mt-4'>
         <div className='flex items-center space-x-1'>
-          <div className='flex-grow'>
+          <div className='grow'>
             <h2 className='text-lg font-semibold text-gray-900 dark:text-gray-100'>
               {t('QueueManager.Queue Dashboard')}
             </h2>
@@ -470,7 +470,7 @@ export const QueueManagement: FC<QueueManagementProps> = ({ className }): JSX.El
         </div>
 
         {/* divider */}
-        <div className='flex-grow border-b border-gray-200 dark:border-gray-700 mt-1 mb-6'></div>
+        <div className='grow border-b border-gray-200 dark:border-gray-700 mt-1 mb-6'></div>
 
         {/* Dashboard queue active section */}
         {expandedDashboard && (
@@ -506,7 +506,7 @@ export const QueueManagement: FC<QueueManagementProps> = ({ className }): JSX.El
             />
 
             {/* divider */}
-            <div className='flex-grow border-b border-gray-200 dark:border-gray-700 mt-1 mb-6'></div>
+            <div className='grow border-b border-gray-200 dark:border-gray-700 mt-1 mb-6'></div>
             {expandedWaitingCall && (
               <CallsTable
                 isEmpty={isWaitingCallsEmpty}
@@ -542,7 +542,7 @@ export const QueueManagement: FC<QueueManagementProps> = ({ className }): JSX.El
             />
 
             {/* divider */}
-            <div className='flex-grow border-b border-gray-200 dark:border-gray-700 mt-1 mb-6'></div>
+            <div className='grow border-b border-gray-200 dark:border-gray-700 mt-1 mb-6'></div>
 
             {expandedConnectedCall && (
               <CallsTable

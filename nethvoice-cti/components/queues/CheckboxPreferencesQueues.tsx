@@ -138,7 +138,7 @@ export const CheckboxPreferencesQueues: FC<CheckboxPreferencesQueuesProps> = ({
               type='checkbox'
               checked={Boolean(userSettingsInformation?.queue_auto_logout)}
               onChange={updateLogoutStatus}
-              className='h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-600'
+              className='h-4 w-4 rounded-sm border-gray-300 text-emerald-600 focus:ring-emerald-600'
             />
           </div>
           <div className='ml-3 text-sm'>
@@ -164,7 +164,7 @@ export const CheckboxPreferencesQueues: FC<CheckboxPreferencesQueuesProps> = ({
               type='checkbox'
               checked={Boolean(userSettingsInformation?.queue_auto_login)}
               onChange={updateLoginStatus}
-              className='h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-600'
+              className='h-4 w-4 rounded-sm border-gray-300 text-emerald-600 focus:ring-emerald-600'
             />
           </div>
           <div className='ml-3 text-sm leading-6'>
@@ -187,7 +187,7 @@ export const CheckboxPreferencesQueues: FC<CheckboxPreferencesQueuesProps> = ({
               type='checkbox'
               checked={Boolean(userSettingsInformation?.queue_auto_pause_onpresence)}
               onChange={updatePauseStatus}
-              className='h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-600 '
+              className='h-4 w-4 rounded-sm border-gray-300 text-emerald-600 focus:ring-emerald-600 '
             />
           </div>
           <div className='ml-3 text-sm leading-6'>
@@ -201,7 +201,7 @@ export const CheckboxPreferencesQueues: FC<CheckboxPreferencesQueuesProps> = ({
         </div>
         {userSettingsInformation?.queue_auto_pause_onpresence && (
           <>
-            <div className='ml-7 grid grid-cols-[calc(8rem*var(--density)),calc(8rem*var(--density))] gap-2 whitespace-nowrap'>
+            <div className='ml-7 grid grid-cols-[calc(8rem*var(--density))_calc(8rem*var(--density))] gap-2 whitespace-nowrap'>
               {qPauseAvailPresence.options.map((option: any) => (
                 <div key={option.value} className='flex items-center'>
                   <input
@@ -211,7 +211,7 @@ export const CheckboxPreferencesQueues: FC<CheckboxPreferencesQueuesProps> = ({
                     checked={selectedStatus?.includes(option?.value)}
                     value={option?.value}
                     onChange={changePauseStatus}
-                    className='h-4 w-4 rounded border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
+                    className='h-4 w-4 rounded-sm border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
                   />
                   <label
                     htmlFor={`queues-${option?.value}`}

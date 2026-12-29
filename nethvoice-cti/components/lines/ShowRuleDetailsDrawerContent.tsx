@@ -192,7 +192,7 @@ export const ShowRuleDetailsContent = forwardRef<HTMLButtonElement, ShowRuleDeta
             <div className='flex items-center'>
               <FontAwesomeIcon
                 icon={faBullhorn}
-                className='mr-4 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                className='mr-4 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
                 aria-hidden='true'
               />
               <h4 className='text-base font-medium text-gray-700 dark:text-gray-200'>
@@ -221,7 +221,7 @@ export const ShowRuleDetailsContent = forwardRef<HTMLButtonElement, ShowRuleDeta
                 <select
                   id='types'
                   name='types'
-                  className='block w-full rounded-md py-2 pl-3 pr-10 text-base focus:outline-none sm:text-sm border-gray-300 focus:border-primary focus:ring-primary dark:border-gray-600 dark:focus:border-primary dark:focus:ring-primary dark:bg-gray-900'
+                  className='block w-full rounded-md py-2 pl-3 pr-10 text-base focus:outline-hidden sm:text-sm border-gray-300 focus:border-primary focus:ring-primary dark:border-gray-600 dark:focus:border-primary dark:focus:ring-primary dark:bg-gray-900'
                   defaultValue={announcementSelected}
                   onChange={changeAnnouncementSelect}
                 >
@@ -297,7 +297,7 @@ export const ShowRuleDetailsContent = forwardRef<HTMLButtonElement, ShowRuleDeta
             <div className='flex items-center'>
               <FontAwesomeIcon
                 icon={faVoicemail}
-                className='mr-4 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                className='mr-4 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
                 aria-hidden='true'
               />
               <h4 className='text-base font-medium text-gray-700 dark:text-gray-200'>
@@ -321,7 +321,7 @@ export const ShowRuleDetailsContent = forwardRef<HTMLButtonElement, ShowRuleDeta
             <div className='flex items-center'>
               <FontAwesomeIcon
                 icon={faTurnDown}
-                className='mr-4 h-4 w-4 rotate-[270deg] flex-shrink-0 text-gray-400 dark:text-gray-500'
+                className='mr-4 h-4 w-4 rotate-270 shrink-0 text-gray-400 dark:text-gray-500'
                 aria-hidden='true'
               />
               <h4 className='text-base font-medium text-gray-700 dark:text-gray-200'>

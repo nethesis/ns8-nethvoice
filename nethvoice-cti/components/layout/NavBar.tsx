@@ -64,7 +64,7 @@ export const NavBar: FC<NavBarProps> = ({ items }) => {
       className={`hidden w-20 ${customScrollbarClass} md:block border-r border-gray-200 dark:border-gray-700 bg-sidebar dark:bg-sidebarDark`}
     >
       <div className='flex w-full flex-col items-center py-2 h-full'>
-        <div className='flex flex-shrink-0 items-center'>
+        <div className='flex shrink-0 items-center'>
           <Link href='/operators'>
             <div>
               {/* Nextjs <Image> is not suitable for rebranding: it always uses the aspect ratio of the original logo  */}
@@ -79,7 +79,7 @@ export const NavBar: FC<NavBarProps> = ({ items }) => {
             </div>
           </Link>
         </div>
-        <div className='mt-6 w-fit h-full flex flex-col space-y-5 px-2.5 justify-center'>
+        <div className='mt-6 w-fit h-full flex flex-col gap-y-5 px-2.5 justify-center'>
           {itemsWithPermissions.map((item, index: number) => (
             <div key={index} className={`${item.permission ? '' : 'hidden'}`}>
               <Link href={item.href}>

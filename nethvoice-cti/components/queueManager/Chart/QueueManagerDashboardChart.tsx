@@ -245,7 +245,7 @@ export const QueueManagerDashboardChart: FC<QueueManagerDashboardChartProps> = (
           title={t('QueueManager.Hourly distribution of call results')}
           isZoomed={zoomedCardIndices.includes(1)}
           onZoom={() => handleZoom(1)}
-          className={`pt-8${zoomedCardIndices.includes(0) ? ' mt-4' : ''}`}
+          className={`pt-8 ${zoomedCardIndices.includes(0) ? 'mt-4' : ''}`}
           cardHeightClassName='h-full'
           chartClassName='flex-1 w-full'
         >

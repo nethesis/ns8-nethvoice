@@ -74,9 +74,9 @@ const CompactOperatorCard = ({
     operatorsStore?.operators?.[authUsername]?.mainPresence !== 'online'
 
   return (
-    <div className='group flex w-full items-center justify-between rounded-lg py-2 px-3 h-16 gap-3 text-left focus:outline-none focus:ring-2 focus:ring-offset-2 bg-cardBackgroud dark:bg-cardBackgroudDark focus:ring-primary dark:focus:ring-primary'>
+    <div className='group flex w-full items-center justify-between rounded-lg py-2 px-3 h-16 gap-3 text-left focus:outline-hidden focus:ring-2 focus:ring-offset-2 bg-cardBackgroud dark:bg-cardBackgroudDark focus:ring-primary dark:focus:ring-primary'>
       {/* Left section: Avatar */}
-      <span className='flex-shrink-0'>
+      <span className='shrink-0'>
         <Avatar
           src={liveOperatorData?.avatarBase64}
           placeholderType='operator'
@@ -214,7 +214,7 @@ const CompactOperatorCard = ({
             <span className='sr-only'>{t('Common.Chat')}</span>
           </Button>
         )}
-        <CustomThemedTooltip id={`tooltip-card-actions-${index}`} className='[&_.react-tooltip-content-wrapper]:!p-0' />
+        <CustomThemedTooltip id={`tooltip-card-actions-${index}`} className='[&_.react-tooltip-content-wrapper]:p-0!' />
 
         {/* Transfer button: shown when current user is in call and target operator is available */}
         {mainUserIsBusy && isOnline && !isRinging && !isInConversation && (
@@ -238,7 +238,7 @@ const CompactOperatorCard = ({
           permissions?.hasAny &&
           !isCalledByCurrentUser &&
           !currentUserIsInConversation && (
-            <div className='flex items-center space-x-2'>
+            <div className='flex items-center gap-x-2'>
               {permissions?.pickup && (
                 <Button
                   variant='white'
@@ -277,7 +277,7 @@ const CompactOperatorCard = ({
           )}
 
         {/* Details button */}
-        <Button variant='ghost' onClick={handleOpenDrawer} className='flex-shrink-0'>
+        <Button variant='ghost' onClick={handleOpenDrawer} className='shrink-0'>
           <FontAwesomeIcon
             icon={faAngleRight}
             className='h-4 w-4 text-cardIcon dark:text-cardIconDark cursor-pointer'

@@ -158,7 +158,7 @@ export const OTPInput = forwardRef<OTPInputRef, OTPInputProps>(
             className={`
               w-12 h-12 text-center text-lg font-semibold
               border-2 rounded-lg
-              focus:outline-none transition-colors duration-200
+              focus:outline-hidden transition-colors duration-200
               ${
                 error
                   ? 'border-red-500 dark:border-red-400 focus:ring-2 focus:ring-red-500 focus:border-red-500 dark:focus:ring-red-400 dark:focus:border-red-400'
@@ -166,7 +166,7 @@ export const OTPInput = forwardRef<OTPInputRef, OTPInputProps>(
               }
               ${
                 !error && value[index]
-                  ? 'border-primary dark:border-primaryDark bg-primary/5 dark:bg-primaryDark/5'
+                  ? 'border-primary dark:border-primaryDark'
                   : !error && !value[index]
                   ? 'border-gray-300 dark:border-gray-600'
                   : ''

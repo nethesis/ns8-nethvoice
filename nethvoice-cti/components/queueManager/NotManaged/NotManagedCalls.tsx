@@ -365,7 +365,7 @@ export const NotManagedCalls: FC<NotManagedCallsProps> = ({ className }): JSX.El
                   rowKey={(call: any) => call.id || call.uniqueid || call.cid + call.time}
                   trClassName=''
                   scrollable={true}
-                  theadClassName='sticky top-0 bg-gray-100 dark:bg-gray-800 z-[1]'
+                  theadClassName='sticky top-0 bg-gray-100 dark:bg-gray-800 z-1'
                   tbodyClassName='text-sm bg-white dark:bg-gray-950 text-gray-700 dark:text-gray-200'
                   footer={
                     !callsError && !!calls?.rows?.length ? (
@@ -383,7 +383,7 @@ export const NotManagedCalls: FC<NotManagedCallsProps> = ({ className }): JSX.El
                         }}
                         isLoading={!isCallsLoaded}
                         itemsName={t('Queues.calls') || ''}
-                        className='!mb-0 !px-6'
+                        className='mb-0! px-6!'
                       />
                     ) : undefined
                   }

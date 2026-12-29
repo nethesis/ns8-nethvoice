@@ -41,7 +41,7 @@ const mark = (text: string, q: string): ReactNode =>
         .split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'))
         .map((p, i) =>
           i % 2 ? (
-            <mark key={i} className='rounded-sm bg-yellow-400 text-gray-900'>
+            <mark key={i} className='rounded-xs bg-yellow-400 text-gray-900'>
               {p}
             </mark>
           ) : (
@@ -136,7 +136,7 @@ const Chat: NextPage = () => {
       header: t('Chat.Conversation'),
       cell: (c: ChatConversation) => (
         <div className='flex items-center min-w-0'>
-          <div className='relative h-10 w-10 flex-shrink-0'>
+          <div className='relative h-10 w-10 shrink-0'>
             {c.kind === 'group' && c.avatar ? (
               <Avatar src={c.avatar} size='base' />
             ) : c.kind === 'group' ? (
@@ -430,7 +430,7 @@ const Chat: NextPage = () => {
               onSelectPage={setPage}
               onSelectPageSize={(size) => (setPageSize(size), setPage(1))}
               itemsName={t('Chat.conversations') || ''}
-              className='!mb-0 !px-6'
+              className='mb-0! px-6!'
             />
           ) : undefined
         }

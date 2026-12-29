@@ -32,7 +32,7 @@ export const VideoSourceCard: React.FC<VideoSourceCardProps> = ({
   const { t } = useTranslation()
 
   return (
-    <div className='overflow-hidden bg-elevationL3 dark:bg-elevationL3Dark rounded-3xl shadow group relative transition-all duration-200'>
+    <div className='overflow-hidden bg-elevationL3 dark:bg-elevationL3Dark rounded-3xl shadow-sm group relative transition-all duration-200'>
       {/* Header */}
       <div className='py-2 px-4 flex justify-between items-center font-medium text-base text-primaryNeutral dark:text-primaryNeutralDark'>
         <span>{capitalizeFirstLetter(source?.description)}</span>
