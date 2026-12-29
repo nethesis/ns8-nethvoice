@@ -5,15 +5,11 @@ import React, { useRef } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faPhone, faDownLeftAndUpRightToCenter, faXmark } from '@fortawesome/free-solid-svg-icons'
 import { useTranslation } from 'react-i18next'
-import { useSelector } from 'react-redux'
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/react'
 import { Button } from '../common'
-import { Toast } from '../common/Toast'
 import { CustomThemedTooltip } from '../common/CustomThemedTooltip'
 import { useRegisterModal } from '../../hooks/useOpenModals'
 import { useTheme } from '../../theme/Context'
-import { RootState } from '../../store'
-import { closeToast } from '../../lib/utils'
 import { VideoSource, VideoSourceGate } from '../../hooks/useVideoSources'
 import { capitalizeFirstLetter } from '../../utils/stringUtils'
 import { VideoSourceView } from './VideoSourceView'
@@ -27,8 +23,6 @@ interface ExpandedVideoViewProps {
   onCallSource: (source: VideoSource) => void
 }
 
-const TOAST_TIMEOUT_MS = 3000
-
 export const ExpandedVideoView: React.FC<ExpandedVideoViewProps> = ({
   source,
   hasFailedImage,
@@ -39,7 +33,6 @@ export const ExpandedVideoView: React.FC<ExpandedVideoViewProps> = ({
 }) => {
   const { t } = useTranslation()
   const { modal: modalTheme } = useTheme().theme
-  const toast = useSelector((state: RootState) => state.toast)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   useRegisterModal(true)
   const title = capitalizeFirstLetter(source?.description) || t('Streaming.Video source')
@@ -99,22 +92,6 @@ export const ExpandedVideoView: React.FC<ExpandedVideoViewProps> = ({
               onClick: onClose,
             }}
           />
-
-          {toast?.isShown && (
-            <div className='fixed top-6 right-9 z-50'>
-              <Toast
-                type={toast.contentType || 'info'}
-                title={toast.tytle || ''}
-                onClose={closeToast}
-                show={toast.isShown}
-                timeout={(toast.timeout ?? TOAST_TIMEOUT_MS) / 1000}
-                pauseTimerOnHover={true}
-                smaller={toast.smaller}
-              >
-                {toast.message}
-              </Toast>
-            </div>
-          )}
         </DialogPanel>
       </div>
     </Dialog>
