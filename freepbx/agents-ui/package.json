@@ -33,7 +33,7 @@
     "@vitejs/plugin-vue": "6.1.2",
     "@vue/test-utils": "2.6.0",
     "eslint": "9.39.5",
-    "eslint-plugin-vue": "10.13.0",
+    "eslint-plugin-vue": "10.14.0",
     "jsdom": "26.1.0",
     "prettier": "3.10.3",
     "tailwindcss": "4.3.5",
