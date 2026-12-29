@@ -65,7 +65,8 @@ var astProxy;
 
             if (spierId !== undefined) {
               astProxy.proxyLogic.evtSpyStartConversation({
-                spierId: spierId
+                spierId: spierId,
+                spierChannel: data.spyerchannel
               });
             } else {
               logger.warn(IDLOG, 'event ChanSpyStart with unknown spier channel ' + data.spyerchannel);

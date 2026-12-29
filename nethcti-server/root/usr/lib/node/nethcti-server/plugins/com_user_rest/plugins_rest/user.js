@@ -814,11 +814,13 @@ function setCompUtil(comp) {
       endpoints: function(req, res, next) {
         try {
           var username = req.headers.authorization_user;
-          var endpoints = compUser.getAllUsersEndpointsJSON();
+          // only the usernames are needed: the data of each user is built once by getUserInfoJSON
+          var usernames = compUser.getUsernames();
           var results = {};
-          var i;
+          var i, j, k;
 
-          for (i in endpoints) {
+          for (k = 0; k < usernames.length; k++) {
+            i = usernames[k];
             results[i] = compUser.getUserInfoJSON(i);
             if(results[i].username !== username) {
               for(j in results[i].endpoints.extension) {

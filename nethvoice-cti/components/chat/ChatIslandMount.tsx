@@ -3,7 +3,7 @@
 
 import '@nethesis/chat-island/dist/index.css'
 import dynamic from 'next/dynamic'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { RootState, store } from '../../store'
 import { callPhoneNumber, isNethlinkOnline } from '../../lib/utils'
@@ -54,7 +54,10 @@ export function ChatIslandMount() {
   const nethlink = useSelector(() => isNethlinkOnline())
   const auth = useSelector((state: RootState) => state.authentication)
   const currentUser = useSelector((state: RootState) => state.user)
-  const operatorsStore = useSelector((state: RootState) => state.operators)
+  // only the fields used for the contacts, not the whole operators slice
+  const operators = useSelector((state: RootState) => state.operators.operators)
+  const avatars = useSelector((state: RootState) => state.operators.avatars)
+  const extensions = useSelector((state: RootState) => state.operators.extensions)
 
   const config = useMemo(() => {
     if (!auth.token || !currentUser.username) return ''
@@ -88,15 +91,32 @@ export function ChatIslandMount() {
   }, [])
 
   // Operators for the island: names, avatars, presence, number, registered devices (loaded here, client side only).
+  // Realtime events change the operators several times per second: send the contacts at most once per second.
+  const contactsSourceRef = useRef({ operators, avatars, extensions, username: currentUser.username })
+  contactsSourceRef.current = { operators, avatars, extensions, username: currentUser.username }
+  const contactsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const contactsSentAtRef = useRef(0)
   useEffect(() => {
-    import('@nethesis/chat-island').then(({ contactsFromOperators }) => {
-      const contacts = contactsFromOperators(operatorsStore.operators as any, operatorsStore.avatars as any, currentUser.username, operatorsStore.extensions as any)
-      if (contacts.length) {
-        window.dispatchEvent(new CustomEvent('chat-island-contacts', { detail: { contacts } }))
-      }
-    })
+    const sendContacts = () => {
+      contactsTimerRef.current = null
+      contactsSentAtRef.current = Date.now()
+      import('@nethesis/chat-island').then(({ contactsFromOperators }) => {
+        const source = contactsSourceRef.current
+        const contacts = contactsFromOperators(source.operators as any, source.avatars as any, source.username, source.extensions as any)
+        if (contacts.length) {
+          window.dispatchEvent(new CustomEvent('chat-island-contacts', { detail: { contacts } }))
+        }
+      })
+    }
+    if (contactsTimerRef.current) return
+    const wait = contactsSentAtRef.current + 1000 - Date.now()
+    if (wait <= 0) sendContacts()
+    else contactsTimerRef.current = setTimeout(sendContacts, wait)
     // resent once the island is up
-  }, [operatorsStore.operators, operatorsStore.avatars, operatorsStore.extensions, currentUser.username, ready])
+  }, [operators, avatars, extensions, currentUser.username, ready])
+  useEffect(() => () => {
+    if (contactsTimerRef.current) clearTimeout(contactsTimerRef.current)
+  }, [])
 
   if (!config || !allowed) return null
   // NethLink shows the chats unless they were moved here; then the CTI keeps a hidden island for its list (read state follows NethLink).

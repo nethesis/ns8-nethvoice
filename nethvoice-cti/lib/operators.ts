@@ -5,8 +5,9 @@ import axios from 'axios'
 import { callPhoneNumber, handleNetworkError, isNethlinkOnline, sortByFavorite } from '../lib/utils'
 import { store } from '../store'
 import { loadCache, loadPreference, saveCache, savePreference, clearPreference } from './storage'
-import { isEmpty, cloneDeep } from 'lodash'
+import { cloneDeep, isEqual } from 'lodash'
 import { createSpeedDialFavorite, deleteSpeedDial, getSpeedDials } from '../services/phonebook'
+import { operatorConversations } from './realtimeBatcher'
 
 export const AVAILABLE_STATUSES = ['online', 'cellphone', 'callforward', 'voicemail']
 export const UNAVAILABLE_STATUSES = ['dnd', 'busy', 'incoming', 'ringing']
@@ -297,11 +298,15 @@ export const getFilterValues = (currentUsername: string) => {
   return { group, status, sortBy, layout, groupLayoutGroupBy, groupLayoutSortBy }
 }
 
-export const retrieveUserEndpoints = async () => {
+// prepare: changes the endpoints received before they are stored
+export const retrieveUserEndpoints = async (prepare?: (endpoints: any) => any) => {
   store.dispatch.operators.setUserEndpointsLoaded(false)
 
   try {
-    const endpoints = await getUserEndpointsAll()
+    let endpoints = await getUserEndpointsAll()
+    if (prepare) {
+      endpoints = prepare(endpoints)
+    }
     store.dispatch.operators.setUserEndpoints(endpoints)
     store.dispatch.operators.setUserEndpointsLoaded(true)
     return endpoints
@@ -444,24 +449,15 @@ export const buildOperators = (operatorsStore: any) => {
     }
   }
 
-  // conversations
+  // conversations, from the extensions of each operator (as the realtime updates do)
 
-  for (const [extNum, extData] of Object.entries(operatorsStore.extensions)) {
-    // @ts-ignore
-    if (!isEmpty(extData.conversations)) {
-      const opFound: any = Object.values(operators).find((op: any) => {
-        return op.endpoints.extension.some((ext: any) => ext.id === extNum)
-      })
-
-      if (opFound) {
-        let conversations = opFound.conversations || []
-
-        // @ts-ignore
-        Object.values(extData.conversations).forEach((conv) => {
-          conversations.push(conv)
-        })
-        opFound.conversations = conversations
-      }
+  for (const operator of Object.values(operators) as any[]) {
+    const conversations = operatorConversations(
+      operator,
+      (extenNumber) => operatorsStore.extensions[extenNumber],
+    )
+    if (conversations.length > 0) {
+      operator.conversations = conversations
     }
   }
 
@@ -477,6 +473,14 @@ export const buildOperators = (operatorsStore: any) => {
   for (const [username, avatarBase64] of Object.entries(operatorsStore.avatars)) {
     if (operators[username]) {
       operators[username].avatarBase64 = avatarBase64
+    }
+  }
+
+  // keep the objects of the operators that did not change, so their cards do not render again
+  const previousOperators: any = store.getState().operators.operators || {}
+  for (const username of Object.keys(operators)) {
+    if (previousOperators[username] && isEqual(previousOperators[username], operators[username])) {
+      operators[username] = previousOperators[username]
     }
   }
   store.dispatch.operators.setOperators(operators)

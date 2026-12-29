@@ -78,7 +78,7 @@ export const processQueues = (
   store.dispatch.queues.setLoading(false)
 }
 
-export const retrieveQueues = async (username: string, mainextension: string, operators: any) => {
+export const retrieveQueues = async (username: string, mainextension: string) => {
   store.dispatch.queues.setLoading(true)
   store.dispatch.queues.setLoaded(false)
   store.dispatch.queues.setErrorMessage('')
@@ -105,7 +105,8 @@ export const retrieveQueues = async (username: string, mainextension: string, op
   store.dispatch.queues.setExpandedQueues(expandedQueues)
 
   if (queuesData) {
-    processQueues(queuesData, username, mainextension, operators)
+    // the operators as they are now: their calls can have changed during the request
+    processQueues(queuesData, username, mainextension, store.getState().operators.operators)
   }
 }
 

@@ -133,9 +133,12 @@ var IDLOG = '[listChannels]';
 
           } else if (map[data.actionid] && data.event === 'CoreShowChannelsComplete') {
             map[data.actionid](null, list); // callback execution
+          } else if (map[data.actionid] && data.response === 'Error') {
+            map[data.actionid](new Error(data.message || 'error'));
           }
 
-          if (data.event === 'CoreShowChannelsComplete') {
+          if (data.event === 'CoreShowChannelsComplete' ||
+            (map[data.actionid] && data.response === 'Error')) {
             list = {}; // empty list
             delete map[data.actionid]; // remove association ActionID-callback
           }

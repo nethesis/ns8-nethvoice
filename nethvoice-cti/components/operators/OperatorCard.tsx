@@ -64,9 +64,11 @@ const OperatorCard = ({
   } = operatorStates
 
   const mainExtension = useMemo(() => operator?.endpoints?.mainextension?.[0]?.id || '', [operator])
-  const operatorsStore = useSelector((state: RootState) => state.operators)
-  let currentUserIsInConversation =
-    operatorsStore?.operators[authUsername]?.mainPresence != 'online'
+  // only the presence of the current user: the whole slice changes on every realtime event
+  const authUserMainPresence = useSelector(
+    (state: RootState) => state.operators.operators[authUsername]?.mainPresence,
+  )
+  let currentUserIsInConversation = authUserMainPresence != 'online'
 
   return (
     <div className='space-y-2 w-[200px]'>

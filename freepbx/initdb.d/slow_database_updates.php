@@ -55,6 +55,7 @@ ensureIndex($db, 'asteriskcdrdb', 'cdr', 'idx_cdr_linkedid_disp_calldate', '`lin
 ensureIndex($db, 'asteriskcdrdb', 'cdr', 'idx_cdr_src', '`src`');
 
 ensureIndex($db, 'asteriskcdrdb', 'queue_log', 'idx_queue_log_time', '`time`');
+ensureIndex($db, 'asteriskcdrdb', 'queue_log', 'idx_queue_log_queuename_event', '`queuename`, `event`');
 
 ensureIndex($db, 'asteriskcdrdb', 'queue_log_history', 'idx_qlh_event_time_queue_callid', '`event`, `time`, `queuename`, `callid`');
 ensureIndex($db, 'asteriskcdrdb', 'queue_log_history', 'idx_qlh_agent_queue_time_event', '`agent`, `queuename`, `time`, `event`');

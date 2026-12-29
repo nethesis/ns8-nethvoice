@@ -66,9 +66,7 @@ func useTestConnManager(t *testing.T) {
 	t.Helper()
 
 	originalManager := connManager
-	connManager = &ConnectionManager{
-		connections: make(map[*websocket.Conn]*UserConnection),
-	}
+	connManager = newConnectionManager()
 	t.Cleanup(func() { connManager = originalManager })
 }
 

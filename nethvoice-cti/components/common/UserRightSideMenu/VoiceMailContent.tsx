@@ -27,9 +27,9 @@ import {
 } from '../../../lib/utils'
 import { t } from 'i18next'
 import { useSelector } from 'react-redux'
-import { RootState } from '../../../store'
+import { RootState, store } from '../../../store'
 import { VoiceMailType } from '../../../services/types'
-import { forEach, isEmpty } from 'lodash'
+import { forEach } from 'lodash'
 import { openShowOperatorDrawer } from '../../../lib/operators'
 import Link from 'next/link'
 import { useEventListener } from '../../../lib/hooks/useEventListener'
@@ -41,7 +41,9 @@ import classNames from 'classnames'
 const VOICEMAIL_PAGE_SIZE = 30
 
 export const VoiceMailContent = () => {
-  const operatorsStore = useSelector((state: RootState) => state.operators)
+  // not the whole operators slice: it changes on every realtime event
+  const isOperatorsLoaded = useSelector((state: RootState) => state.operators.isOperatorsLoaded)
+  const operators = useSelector((state: RootState) => state.operators.operators)
   const authStore = useSelector((state: RootState) => state.authentication)
   const reloadValue = useSelector((state: RootState) => state.voicemail.reloadVoicemailValue)
 
@@ -60,14 +62,18 @@ export const VoiceMailContent = () => {
     setFirstRender(true)
   })
 
+  // reloadValue toggles on every new voicemail
+  const loadedReloadValueRef = useRef(reloadValue)
+
   useEffect(() => {
-    if (!isEmpty(operatorsStore) && !operatorsStore.isOperatorsLoaded) {
+    if (!isOperatorsLoaded) {
       return
     }
 
-    if (!firstRender && !reloadValue) {
+    if (!firstRender && reloadValue === loadedReloadValueRef.current) {
       return
     }
+    loadedReloadValueRef.current = reloadValue
 
     if (firstRender) {
       setFirstRender(false)
@@ -89,7 +95,7 @@ export const VoiceMailContent = () => {
           const callerIdMatch = (voicemail as VoiceMailType).callerid?.match(/<([^>]+)>/)
           const callerId = callerIdMatch ? callerIdMatch[1] : ''
 
-          let operator: any = Object.values(operatorsStore.operators).find((operator: any) =>
+          let operator: any = Object.values(store.getState().operators.operators).find((operator: any) =>
             operator.endpoints?.mainextension?.some((vm: { id: string }) => vm.id === callerId),
           )
 
@@ -125,7 +131,7 @@ export const VoiceMailContent = () => {
     }
 
     fetchVoicemails()
-  }, [operatorsStore, firstRender, reloadValue])
+  }, [isOperatorsLoaded, firstRender, reloadValue])
 
   useEffect(() => {
     // Apply sorting to voicemails
@@ -233,6 +239,7 @@ export const VoiceMailContent = () => {
   }
 
   const quickCall = (voicemail: any) => {
+    const operatorsStore: any = store.getState().operators
     if (
       operatorsStore?.operators[authStore?.username]?.mainPresence &&
       operatorsStore?.operators[authStore?.username]?.mainPresence === 'busy'
@@ -259,7 +266,15 @@ export const VoiceMailContent = () => {
     }
   }
 
-  const visibleVoicemails = voicemails?.slice(0, visibleCount) ?? []
+  // callers with their current data (presence, avatar) from the operators store
+  const visibleVoicemails = (voicemails?.slice(0, visibleCount) ?? []).map((voicemail: any) => {
+    const liveOperator = voicemail?.caller_operator?.username
+      ? (operators as any)?.[voicemail.caller_operator.username]
+      : undefined
+    return liveOperator && liveOperator !== voicemail.caller_operator
+      ? { ...voicemail, caller_operator: liveOperator }
+      : voicemail
+  })
   const hasMoreVoicemails = visibleCount < (voicemails?.length ?? 0)
   const showMoreVoicemails = () => setVisibleCount((prev) => prev + VOICEMAIL_PAGE_SIZE)
 

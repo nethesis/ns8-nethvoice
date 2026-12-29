@@ -5,7 +5,7 @@ import { FC, ReactNode, useState, useEffect, useRef } from 'react'
 import { NavBar, TopBar, MobileNavBar, SideDrawer, UserSidebarDrawer } from '.'
 import { navItems, NavItemsProps } from '../../config/routes'
 import { useRouter } from 'next/router'
-import { getUserInfo, getParamUrl } from '../../services/user'
+import { getUserInfo, getUserInfoResult, getParamUrl } from '../../services/user'
 import { useDispatch } from 'react-redux'
 import { Dispatch } from '../../store'
 import { RootState } from '../../store'
@@ -57,6 +57,38 @@ import { usePasswordExpirationWarning } from '../../hooks/usePasswordExpirationW
 import { setMainDevice, getFeatureCodes } from '../../lib/devices'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { setIncomingCallsPreference } from '../../lib/incomingCall'
+import {
+  operatorsBuilt,
+  realtimeBatcher,
+  resetRealtimeUpdates,
+  scheduleOperatorsRefresh,
+  stopTrackingOperatorsLoad,
+  trackOperatorsLoad,
+  userInfoWithNewestPresence,
+  withNewestPresence,
+} from '../../lib/realtimeUpdates'
+import { createCoalescedRunner } from '../../lib/coalescedRunner'
+import { createUserInfoLoader } from '../../lib/userInfoLoader'
+
+// Minimum time between two user info reloads when the tab becomes visible
+const USER_INFO_VISIBILITY_REFRESH_MIN_MS = 60 * 1000
+// Minimum time between two user info reloads asked by the server
+const USER_INFO_SERVER_RELOAD_MIN_MS = 10 * 1000
+
+// The server rejected the session (401/403 on the user info): force logout
+const logoutOnRejectedSession = () => {
+  if (store.getState().ctiStatus.isUserInformationMissing) {
+    return
+  }
+  // update global store
+  store.dispatch.ctiStatus.setUserInformationMissing(true)
+  store.dispatch.ctiStatus.setWebRtcError(true)
+  // force logout
+  let isLogoutError: any = {
+    isUserInformationMissing: true,
+  }
+  doLogout(isLogoutError)
+}
 
 export const Layout: FC<LayoutProps> = ({ children }) => {
   const [openMobileMenu, setOpenMobileMenu] = useState<boolean>(false)
@@ -65,7 +97,16 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   const dispatch = useDispatch<Dispatch>()
   const sideDrawer = useSelector((state: RootState) => state.sideDrawer)
   const toast = useSelector((state: RootState) => state.toast)
-  const operatorsStore: any = useSelector((state: RootState) => state.operators)
+  // Select only the fields used here: the whole operators slice changes on every realtime event
+  const isOperatorsLoaded = useSelector((state: RootState) => state.operators.isOperatorsLoaded)
+  const isUserEndpointsLoaded = useSelector(
+    (state: RootState) => state.operators.isUserEndpointsLoaded,
+  )
+  const isGroupsLoaded = useSelector((state: RootState) => state.operators.isGroupsLoaded)
+  const isExtensionsLoaded = useSelector((state: RootState) => state.operators.isExtensionsLoaded)
+  const isAvatarsLoaded = useSelector((state: RootState) => state.operators.isAvatarsLoaded)
+  const isFavoritesLoaded = useSelector((state: RootState) => state.operators.isFavoritesLoaded)
+  const hasExtensions = useSelector((state: RootState) => !isEmpty(state.operators.extensions))
   const [firstRenderOperators, setFirstRenderOperators] = useState(true)
   const [firstRenderGlobalSearchListener, setFirstRenderGlobalSearchListener] = useState(true)
   const [firstRenderAttach, setFirstRenderAttach] = useState(true)
@@ -78,9 +119,9 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
 
   usePasswordExpirationWarning(isUserInfoLoaded ? authStore.username : '')
 
-  const queuesStore = useSelector((state: RootState) => state.queues)
+  const isQueuesLoaded = useSelector((state: RootState) => state.queues.isLoaded)
 
-  const queueManagerStore = useSelector((state: RootState) => state.queueManagerQueues)
+  const isQueueManagerLoaded = useSelector((state: RootState) => state.queueManagerQueues.isLoaded)
 
   const ctiStatus = useSelector((state: RootState) => state.ctiStatus)
 
@@ -88,7 +129,12 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   const userStore = useSelector((state: RootState) => state.user)
 
   const currentUsername = authStore.username
-  const { operators } = useSelector((state: RootState) => state.operators)
+  const currentOperatorMainPresence = useSelector(
+    (state: RootState) => state.operators.operators[currentUsername]?.mainPresence,
+  )
+  const hasCurrentOperator = useSelector(
+    (state: RootState) => !!state.operators.operators[currentUsername],
+  )
   const { profile } = useSelector((state: RootState) => state.user)
   const { avoidClose } = useSelector((state: RootState) => state.sideDrawer)
   const isSummaryEnabled = userStore?.call_summary_enabled === true
@@ -127,11 +173,52 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
 
   const [resfreshUserInfo, setResfreshUserInfo] = useState(true)
   const incomingCallStore = useSelector((state: RootState) => state.incomingCall)
+  // time of the last successful user info load
+  const lastUserInfoFetchRef = useRef(0)
+  const applyUserInfoRef = useRef<((userInfo: any) => Promise<void>) | null>(null)
+  // a single user info load at a time; on a temporary failure it keeps the
+  // current data and tries again later, only a rejected session logs out
+  const userInfoLoaderRef = useRef<ReturnType<typeof createUserInfoLoader<any>> | null>(null)
+  // server reloads in a row collapse into a single user info reload
+  const userInfoReloadRunnerRef = useRef<ReturnType<typeof createCoalescedRunner> | null>(null)
+  if (!userInfoReloadRunnerRef.current) {
+    userInfoReloadRunnerRef.current = createCoalescedRunner(
+      () => userInfoLoaderRef.current?.load(),
+      USER_INFO_SERVER_RELOAD_MIN_MS,
+    )
+  }
+
+  // created here (this effect runs before the one below) and stopped on unmount
+  useEffect(() => {
+    const userInfoLoader = createUserInfoLoader<any>({
+      fetch: async () => {
+        const presenceRead = realtimeBatcher.startPresenceRead()
+        const result = await getUserInfoResult()
+        if (result.ok) {
+          userInfoWithNewestPresence(result.data, presenceRead)
+        }
+        return result
+      },
+      onLoaded: (userInfo) => applyUserInfoRef.current?.(userInfo),
+      onSessionRejected: logoutOnRejectedSession,
+      onRetry: (failures, delayMs, status) =>
+        console.warn(`user info not loaded (${status || 'no answer'}), retry in ${delayMs} ms`, {
+          failures,
+        }),
+    })
+    userInfoLoaderRef.current = userInfoLoader
+    const userInfoReloadRunner = userInfoReloadRunnerRef.current
+    return () => {
+      userInfoReloadRunner?.cancel()
+      userInfoLoader.stop()
+      resetRealtimeUpdates()
+    }
+  }, [])
 
   // get logged user data on page load
   useEffect(() => {
-    const fetchUserInfo = async () => {
-      const userInfo = await getUserInfo()
+    const applyUserInfo = async (userInfo: any) => {
+      lastUserInfoFetchRef.current = Date.now()
 
       if (userInfo && userInfo.data) {
         dispatch.user.update({
@@ -218,19 +305,11 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
           dispatch.incomingCall.setParamUrl(defaultUrl)
           dispatch.incomingCall.setLoaded(true)
         }
-      } else {
-        if (!ctiStatus.isUserInformationMissing) {
-          // update global store
-          store.dispatch.ctiStatus.setUserInformationMissing(true)
-          store.dispatch.ctiStatus.setWebRtcError(true)
-          // force logout
-          let isLogoutError: any = {
-            isUserInformationMissing: true,
-          }
-          doLogout(isLogoutError)
-        }
       }
     }
+
+    applyUserInfoRef.current = applyUserInfo
+    const fetchUserInfo = () => userInfoLoaderRef.current?.load()
 
     // visibilityChangeHandler do not manage refresh, this is only for refresh case
     if (resfreshUserInfo) {
@@ -240,6 +319,14 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
 
     const visibilityChangeHandler = () => {
       if (document.visibilityState === 'visible') {
+        // user info was loaded a short time ago: keep it. While the loads
+        // fail, the pending retry is brought forward instead
+        if (
+          !userInfoLoaderRef.current?.isRetryPending() &&
+          Date.now() - lastUserInfoFetchRef.current < USER_INFO_VISIBILITY_REFRESH_MIN_MS
+        ) {
+          return
+        }
         setResfreshUserInfo(false)
         setUserInfoLoaded(false)
         fetchUserInfo()
@@ -346,18 +433,25 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   useEffect(() => {
     async function fetchOperators() {
       if (profile?.macro_permissions?.presence_panel?.value) {
+        const operatorsStore = store.getState().operators
         if (!operatorsStore.isOperatorsLoaded && !operatorsStore.isLoading) {
           store.dispatch.operators.setLoading(true)
           store.dispatch.operators.setOperatorsLoaded(false)
           store.dispatch.operators.setErrorMessage('')
+          // the events received during the load are applied again when the operators are built
+          trackOperatorsLoad()
 
           try {
-            const userEndpoints = await retrieveUserEndpoints()
+            const presenceRead = realtimeBatcher.startPresenceRead()
+            const userEndpoints = await retrieveUserEndpoints((endpoints) =>
+              withNewestPresence(endpoints, presenceRead),
+            )
             retrieveGroups()
             retrieveExtensions()
             retrieveAvatars(authStore)
             retrieveFavoriteOperators(authStore, userEndpoints)
           } catch (e) {
+            stopTrackingOperatorsLoad()
             store.dispatch.operators.setErrorMessage('Cannot retrieve operators')
             store.dispatch.operators.setOperatorsLoaded(true)
             store.dispatch.operators.setLoading(false)
@@ -373,7 +467,7 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    operatorsStore?.isOperatorsLoaded,
+    isOperatorsLoaded,
     firstRenderOperators,
     profile?.macro_permissions?.presence_panel?.value,
   ])
@@ -381,44 +475,40 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   // detect when operators data has been loaded
   useEffect(() => {
     if (
-      operatorsStore.isUserEndpointsLoaded &&
-      operatorsStore.isGroupsLoaded &&
-      operatorsStore.isExtensionsLoaded &&
-      operatorsStore.isAvatarsLoaded &&
-      operatorsStore.isFavoritesLoaded
+      isUserEndpointsLoaded &&
+      isGroupsLoaded &&
+      isExtensionsLoaded &&
+      isAvatarsLoaded &&
+      isFavoritesLoaded
     ) {
-      buildOperators(operatorsStore)
+      // pending realtime events are older than the data loaded now
+      realtimeBatcher.flush()
+      buildOperators(store.getState().operators)
+      // events newer than the data loaded, and connected calls of the queues
+      operatorsBuilt()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    operatorsStore.isUserEndpointsLoaded,
-    operatorsStore.isGroupsLoaded,
-    operatorsStore.isExtensionsLoaded,
-    operatorsStore.isAvatarsLoaded,
-    operatorsStore.isFavoritesLoaded,
-  ])
+  }, [isUserEndpointsLoaded, isGroupsLoaded, isExtensionsLoaded, isAvatarsLoaded, isFavoritesLoaded])
 
   // register to phone island events
 
   const user = authStore.username
-  const { mainPresence: topBarPresence, mainextension } = useSelector(
-    (state: RootState) => state.user,
-  )
+  const mainextension = useSelector((state: RootState) => state.user.mainextension)
 
   // load / reload queues
   useEffect(() => {
     if (
       mainextension &&
-      operatorsStore.isOperatorsLoaded &&
-      !queuesStore.isLoaded &&
+      isOperatorsLoaded &&
+      !isQueuesLoaded &&
       profile?.macro_permissions?.queue_agent?.value
     ) {
-      retrieveQueues(authStore.username, mainextension, operatorsStore.operators)
+      retrieveQueues(authStore.username, mainextension)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    queuesStore.isLoaded,
-    operatorsStore.isOperatorsLoaded,
+    isQueuesLoaded,
+    isOperatorsLoaded,
     mainextension,
     profile?.macro_permissions?.queue_agent?.value,
   ])
@@ -427,16 +517,16 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   useEffect(() => {
     if (
       mainextension &&
-      operatorsStore.isOperatorsLoaded &&
-      !queueManagerStore.isLoaded &&
+      isOperatorsLoaded &&
+      !isQueueManagerLoaded &&
       profile?.macro_permissions?.qmanager?.value
     ) {
-      retrieveQueueManager(authStore.username, mainextension, operatorsStore.operators)
+      retrieveQueueManager(authStore.username, mainextension)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    queueManagerStore.isLoaded,
-    operatorsStore.isOperatorsLoaded,
+    isQueueManagerLoaded,
+    isOperatorsLoaded,
     mainextension,
     profile?.macro_permissions?.qmanager?.value,
   ])
@@ -474,8 +564,18 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   useEventListener('phone-island-main-presence', (data: any) => {
     const opName = Object.keys(data)[0]
     const mainPresence = data[opName]?.mainPresence
-    store.dispatch.operators.updateMainPresence(opName, mainPresence)
-    if (data[user] && data[user]?.mainPresence !== topBarPresence) {
+
+    if (!data[user]) {
+      // other operators: batched
+      realtimeBatcher.enqueueMainPresence(opName, mainPresence)
+      return
+    }
+
+    // current user: apply now with the events received before it (through the batcher,
+    // so that a running refresh of the operators applies it again on its data)
+    realtimeBatcher.enqueueMainPresence(opName, mainPresence)
+    realtimeBatcher.flush()
+    if (data[user]?.mainPresence !== store.getState().user.mainPresence) {
       dispatch.user.updateMainPresence(mainPresence)
     }
   })
@@ -542,15 +642,6 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variableCheck])
 
-  function isObjectEmpty(obj: any) {
-    for (const key in obj) {
-      if (obj.hasOwnProperty(key)) {
-        return false
-      }
-    }
-    return true
-  }
-
   //set desktop phone device information
   const [desktopPhoneDevice, setDesktopPhoneDevice]: any = useState({})
   const [webrtcData, setWebrtcData]: any = useState({})
@@ -585,7 +676,8 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
     if (
       desktopPhoneDevice?.length > 0 &&
       desktopPhoneDevice[0]?.id !== '' &&
-      operatorsStore?.extensions[desktopPhoneDevice[0]?.id]?.status === 'offline' &&
+      (store.getState().operators.extensions as any)?.[desktopPhoneDevice[0]?.id]?.status ===
+        'offline' &&
       userInformation?.default_device?.type === 'nethlink' &&
       webrtcData?.length > 0
     ) {
@@ -608,14 +700,14 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
     if (
       isFirstRunRef?.current &&
       userInformation?.default_device?.type === '' &&
-      isEmpty(operatorsStore?.extensions)
+      !hasExtensions
     ) {
       isFirstRunRef.current = true
     }
     if (
       isFirstRunRef?.current &&
       userInformation?.default_device?.type !== '' &&
-      !isEmpty(operatorsStore?.extensions)
+      hasExtensions
     ) {
       isFirstRunRef.current = false
       handleWebRTCAsDefaultDevice()
@@ -623,7 +715,7 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
     }
   }, [
     desktopPhoneDevice,
-    operatorsStore?.extensions,
+    hasExtensions,
     webrtcData,
     userInformation?.default_device?.type,
   ])
@@ -666,19 +758,55 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
       name: data[opName]?.name,
     }
 
-    store.dispatch.operators.updateExten(data[opName]?.number, extensionInformation)
+    const extenNumber = data[opName]?.number
+    const isCurrentUserExtension =
+      (!!currentUsername && data[opName]?.username === currentUsername) ||
+      !!store
+        .getState()
+        .user?.endpoints?.extension?.some((ext: any) => ext?.id && ext.id === extenNumber)
+
+    if (!isCurrentUserExtension) {
+      // other operators: batched
+      realtimeBatcher.enqueueExtenUpdate(extenNumber, extensionInformation)
+      return
+    }
+
+    // current user: apply now with the events received before it (through the batcher,
+    // so that a running refresh of the operators applies it again on its data)
+    realtimeBatcher.enqueueExtenUpdate(extenNumber, extensionInformation)
+    realtimeBatcher.flush()
   })
 
   useEventListener('phone-island-conversations', (data: any) => {
     const opName = Object.keys(data)[0]
-    const conversations = data[opName].conversations
-    store.dispatch.operators.updateConversations(opName, conversations)
+    const conversations = data[opName]?.conversations
     if (!firstRenderAttach) {
       setFirstRenderAttach(true)
     }
     if (!firstRenderDetach) {
       setFirstRenderDetach(true)
     }
+
+    // The store update is batched for every operator (see lib/realtimeBatcher.ts): the batcher
+    // also updates the connected calls of the queues from the conversations of all operators.
+    // phone island sends the conversations of one extension of the operator at a time; the
+    // extension updates carry them too, also when this event is not sent
+    realtimeBatcher.enqueueConversations(
+      opName,
+      conversations,
+      data[opName]?.exten ?? data[opName]?.number,
+    )
+
+    if (!data[currentUsername]) {
+      // event of another operator: nothing else to do
+      setVariableCheck(false)
+      return
+    }
+
+    // Event of the current user: drives the call UI, apply it now with the pending events
+    realtimeBatcher.flush()
+    const operatorsStore: any = store.getState().operators
+    const operators: any = operatorsStore.operators
 
     if (data[currentUsername] && operators[currentUsername]) {
       if (
@@ -712,81 +840,6 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
           // Check onlyQueues setting and conversation type
           const onlyQueues = incomingCallStore?.onlyQueues || false
         }
-      }
-    }
-
-    // Update queue connected calls
-    // Process all conversations once and organize them by queue type
-    const queueConnectedCalls: any = {}
-    const queueManagerConnectedCalls: any = {}
-
-    // Single loop through conversations to map them to appropriate queues
-    Object.values(conversations).forEach((conversation: any) => {
-      if (conversation?.throughQueue && conversation?.connected && conversation?.queueId) {
-        const queueId = conversation.queueId
-        const callInfo = { conversation, operatorUsername: opName }
-
-        // Check and update regular queues
-        if (queuesStore.queues[queueId]) {
-          const queueName = queuesStore.queues[queueId].queue
-          queueConnectedCalls[queueName] = queueConnectedCalls[queueName] || []
-          queueConnectedCalls[queueName].push(callInfo)
-        }
-
-        // Check and update queue manager queues
-        if (queueManagerStore.queues[queueId]) {
-          const queueName = queueManagerStore.queues[queueId].queue
-          queueManagerConnectedCalls[queueName] = queueManagerConnectedCalls[queueName] || []
-          queueManagerConnectedCalls[queueName].push(callInfo)
-        }
-      }
-    })
-
-    // Update store with processed calls for regular queues
-    Object.entries(queueConnectedCalls).forEach(([queueId, calls]) => {
-      store?.dispatch?.queues?.setConnectedCalls(queueId, calls)
-    })
-
-    // Update store with processed calls for queue manager queues
-    Object.entries(queueManagerConnectedCalls).forEach(([queueId, calls]) => {
-      store?.dispatch?.queueManagerQueues?.setConnectedCalls(queueId, calls)
-    })
-
-    // To delete connected calls we need to check user inside store
-    // and also user inside data received from phone island event
-    //Queues
-    for (const queueId in queuesStore?.queues) {
-      const queue = queuesStore?.queues[queueId]
-
-      if (!isObjectEmpty(queue?.connectedCalls)) {
-        const updatedConnectedCalls = queue.connectedCalls.filter((call: any) => {
-          if (data[call?.operatorUsername]) {
-            const conversation = data[call?.operatorUsername].conversations
-            return !isObjectEmpty(conversation)
-          }
-
-          return true
-        })
-
-        store.dispatch.queues.setConnectedCalls(queueId, updatedConnectedCalls)
-      }
-    }
-
-    //Queue manager
-    for (const queueId in queueManagerStore?.queues) {
-      const queueManagerQueues = queueManagerStore?.queues[queueId]
-
-      if (!isObjectEmpty(queueManagerQueues?.connectedCalls)) {
-        const updatedConnectedCalls = queueManagerQueues.connectedCalls.filter((call: any) => {
-          if (data[call?.operatorUsername]) {
-            const conversation = data[call?.operatorUsername].conversations
-            return !isObjectEmpty(conversation)
-          }
-
-          return true
-        })
-
-        store.dispatch.queueManagerQueues.setConnectedCalls(queueId, updatedConnectedCalls)
       }
     }
 
@@ -984,19 +1037,17 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
     }
   })
 
-  const currentOperator = operators[currentUsername]
-
   // Handle automatic queue pause based on user presence status
   useEffect(() => {
     const userSettings = userInformation?.settings
 
     if (
-      currentOperator &&
+      hasCurrentOperator &&
       userSettings?.queue_auto_pause_onpresence &&
       userSettings?.queue_autopause_presencelist &&
       Array.isArray(userSettings.queue_autopause_presencelist) &&
       userSettings.queue_autopause_presencelist.length > 0 &&
-      queuesStore.isLoaded &&
+      isQueuesLoaded &&
       mainextension
     ) {
       const shouldPauseQueues = userSettings.queue_autopause_presencelist.some(
@@ -1004,9 +1055,9 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
           // Map preference states to operator's mainPresence
           switch (pauseState) {
             case 'dnd':
-              return currentOperator?.mainPresence === 'dnd'
+              return currentOperatorMainPresence === 'dnd'
             case 'callforward':
-              return currentOperator?.mainPresence === 'callforward'
+              return currentOperatorMainPresence === 'callforward'
             default:
               return false
           }
@@ -1015,7 +1066,7 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
 
       if (shouldPauseQueues) {
         // Find all queues where user is logged in and not already paused
-        const queuesToPause = Object.values(queuesStore?.queues).filter((queue: any) => {
+        const queuesToPause = Object.values(store.getState().queues?.queues).filter((queue: any) => {
           const userMember = queue?.members?.[mainextension]
           return userMember?.loggedIn && !userMember?.paused
         })
@@ -1023,9 +1074,9 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
         // Pause all appropriate queues
         queuesToPause.forEach((queue: any) => {
           const reason =
-            currentOperator?.mainPresence === 'dnd'
+            currentOperatorMainPresence === 'dnd'
               ? 'DND'
-              : currentOperator?.mainPresence === 'callforward'
+              : currentOperatorMainPresence === 'callforward'
               ? 'Call Forward'
               : 'Auto Pause'
 
@@ -1034,10 +1085,10 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
       }
     }
   }, [
-    currentOperator?.mainPresence,
+    currentOperatorMainPresence,
     userInformation?.settings?.queue_auto_pause_onpresence,
     userInformation?.settings?.queue_autopause_presencelist,
-    queuesStore.isLoaded,
+    isQueuesLoaded,
     mainextension,
     currentUsername,
   ])
@@ -1051,12 +1102,12 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
 
     if (
       prevOperatorState &&
-      currentOperator &&
+      hasCurrentOperator &&
       userSettings?.queue_auto_pause_onpresence &&
       userSettings?.queue_autopause_presencelist &&
       Array.isArray(userSettings.queue_autopause_presencelist) &&
       userSettings.queue_autopause_presencelist.length > 0 &&
-      queuesStore.isLoaded &&
+      isQueuesLoaded &&
       mainextension
     ) {
       // Check if we're exiting from a state that was configured for auto-pause
@@ -1064,11 +1115,11 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
         (pauseState: string) => {
           switch (pauseState) {
             case 'dnd':
-              return prevOperatorState === 'dnd' && currentOperator?.mainPresence !== 'dnd'
+              return prevOperatorState === 'dnd' && currentOperatorMainPresence !== 'dnd'
             case 'callforward':
               return (
                 prevOperatorState === 'callforward' &&
-                currentOperator?.mainPresence !== 'callforward'
+                currentOperatorMainPresence !== 'callforward'
               )
             default:
               return false
@@ -1078,7 +1129,7 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
 
       if (exitingFromPauseState) {
         // Find all queues where user is logged in and currently paused
-        const queuesToUnpause = Object.values(queuesStore?.queues).filter((queue: any) => {
+        const queuesToUnpause = Object.values(store.getState().queues?.queues).filter((queue: any) => {
           const userMember = queue?.members?.[mainextension]
           return userMember?.loggedIn && userMember?.paused
         })
@@ -1090,11 +1141,11 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
       }
     }
   }, [
-    currentOperator?.mainPresence,
+    currentOperatorMainPresence,
     prevOperatorState,
     userInformation?.settings?.queue_auto_pause_onpresence,
     userInformation?.settings?.queue_autopause_presencelist,
-    queuesStore.isLoaded,
+    isQueuesLoaded,
     mainextension,
   ])
 
@@ -1104,8 +1155,8 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   //check previous user mainPresence
   useEffect(() => {
     if (
-      currentOperator &&
-      currentOperator?.mainPresence === 'online' &&
+      hasCurrentOperator &&
+      currentOperatorMainPresence === 'online' &&
       (prevOperatorState === 'busy' || prevOperatorState === 'ringing') &&
       !closedCall
     ) {
@@ -1116,8 +1167,8 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
       setClosedCall(false)
     }
 
-    setPrevOperatorState(currentOperator ? currentOperator?.mainPresence : null)
-  }, [currentOperator, prevOperatorState, closedCall])
+    setPrevOperatorState(hasCurrentOperator ? currentOperatorMainPresence : null)
+  }, [hasCurrentOperator, currentOperatorMainPresence, prevOperatorState, closedCall])
 
   // If user has closed phone island call let reload last calls
   useEffect(() => {
@@ -1128,50 +1179,34 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
     }
   }, [closedCall])
 
+  // queue updates are batched (see lib/realtimeBatcher.ts)
   useEventListener('phone-island-queue-update', (data: any) => {
     const queueId = Object.keys(data)[0]
-    const queueData = data[queueId]
-
-    // skip events related to unknown queues
-    const knownQueues = Object.keys(queuesStore.queues)
-
-    // skip events related to unknown queue manager queues
-    const knownQueueManagerQueues = Object.keys(queueManagerStore.queues)
-
-    // queue
-    if (knownQueues.includes(queueId)) {
-      store.dispatch.queues.processQueue({
-        queueData,
-        username: authStore.username,
-        mainextension,
-        operators: operatorsStore.operators,
-      })
-    }
-
-    // queue manager
-    if (knownQueueManagerQueues.includes(queueId)) {
-      store.dispatch.queueManagerQueues.processQueue({
-        queueData,
-        username: authStore.username,
-        mainextension,
-        operators: operatorsStore.operators,
-      })
-    }
+    realtimeBatcher.enqueueQueueUpdate(queueId, data[queueId])
   })
 
   useEventListener('phone-island-queue-member-update', (data: any) => {
     const opMainExtension = Object.keys(data)[0]
     const queueMemberData = data[opMainExtension]
+
+    if (opMainExtension !== mainextension) {
+      // other operators: batched
+      realtimeBatcher.enqueueQueueMember(queueMemberData)
+      return
+    }
+
+    // current user: apply now, after the events received before it
+    realtimeBatcher.flush()
     store?.dispatch?.queues?.setQueueMember(queueMemberData)
     store?.dispatch?.queueManagerQueues?.setQueueMember(queueMemberData)
 
+    // the agent queues are loaded only with the queue agent permission
     if (
-      opMainExtension === mainextension &&
       authStore.username &&
-      operatorsStore.operators &&
+      store.getState().operators.operators &&
       profile?.macro_permissions?.queue_agent?.value
     ) {
-      retrieveQueues(authStore.username, mainextension, operatorsStore.operators)
+      retrieveQueues(authStore.username, mainextension)
     }
   })
 
@@ -1190,7 +1225,8 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
 
   //check if server reloaded
   useEventListener('phone-island-server-reloaded', () => {
-    setResfreshUserInfo(true)
+    // reloads in a row collapse into one user info reload
+    userInfoReloadRunnerRef.current?.schedule()
   })
 
   //check if server restart
@@ -1211,8 +1247,15 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   useEventListener('phone-island-socket-disconnected', () => {})
 
   // The WebRTC phone registers before the socket listens: that presence change is never pushed, so read it.
+  // A presence that changed while the request was pending is newer: that one is kept.
   useEventListener('phone-island-socket-connected', async () => {
-    const mainPresence = (await getUserInfo().catch(() => null))?.data?.mainPresence
+    const presenceRead = realtimeBatcher.startPresenceRead()
+    const data = (await getUserInfo().catch(() => null))?.data
+    const mainPresence = realtimeBatcher.presenceToStore(
+      data?.username || user,
+      presenceRead,
+      data?.mainPresence,
+    )
     if (!mainPresence) return
     dispatch.user.updateMainPresence(mainPresence)
     store.dispatch.operators.updateMainPresence(user, mainPresence)
@@ -1222,8 +1265,8 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
   // This handles cases where events were lost during network interruption
   useEventListener('phone-island-socket-reconnected', () => {
     console.log('[SOCKET-RECONNECT] Socket reconnected, refreshing state')
-    retrieveUserEndpoints()
-    retrieveExtensions()
+    // refresh in background (current data stays on screen), at most once every 10 seconds
+    scheduleOperatorsRefresh()
   })
 
   const defaultToastTimeoutMs = 3000

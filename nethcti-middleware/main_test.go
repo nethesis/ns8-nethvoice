@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -75,11 +74,13 @@ func setupTestEnvironment() {
 	os.Setenv("NETHVOICE_MIDDLEWARE_V1_WS_PATH", "/socket.io")
 	os.Setenv("NETHVOICE_MIDDLEWARE_SECRETS_DIR", "/tmp/test-secrets/nethcti")
 	os.Setenv("NETHVOICE_MIDDLEWARE_ISSUER_2FA", "NetCTI-Test")
-	// Disable the global rate limiter for tests: the suite reuses this
-	// singleton server and fires many requests from one client IP, which
-	// would otherwise trip the limiter and cause cross-test flakiness
-	// (RateLimiter logic itself is covered by TestRateLimiter).
+	// Disable the rate limiters for tests: the suite reuses this singleton
+	// server and fires many requests from one client IP and user, which
+	// would otherwise trip them and cause cross-test flakiness (they are
+	// covered by middleware/ratelimit_test.go and ratelimit_test.go).
 	os.Setenv("NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_AVERAGE", "0")
+	os.Setenv("NETHVOICE_MIDDLEWARE_USER_RATE_LIMIT_AVERAGE", "0")
+	os.Setenv("NETHVOICE_MIDDLEWARE_WS_RATE_LIMIT_AVERAGE", "0")
 
 	// Set database environment variables for testing
 	os.Setenv("NETHVOICE_MIDDLEWARE_MARIADB_HOST", "127.0.0.1")
@@ -112,19 +113,23 @@ func setupTestEnvironment() {
 	}
 }
 
+// waitForServer waits for a full HTTP answer of the server, not only for its
+// port: the answer is written by a goroutine started after main() built the
+// router, so reading it orders that setup before the tests that change the
+// configuration and the Gin globals (go test -race)
 func waitForServer(url string, timeout time.Duration) error {
-	address := strings.TrimPrefix(url, "http://")
-	address = strings.TrimPrefix(address, "https://")
+	client := &http.Client{Timeout: 300 * time.Millisecond}
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		conn, err := net.DialTimeout("tcp", address, 300*time.Millisecond)
+		resp, err := client.Get(url + "/")
 		if err == nil {
-			_ = conn.Close()
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
 			return nil
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
-	return fmt.Errorf("timeout waiting for %s", address)
+	return fmt.Errorf("timeout waiting for %s", url)
 }
 
 // Mock NetCTI server for testing
@@ -1366,12 +1371,18 @@ func TestRouterLogsKeepPathParametersOut(t *testing.T) {
 	code := send("/phonebook/search/mario%20rossi", "192.0.2.1", true)
 	assert.NotContains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, code)
 
-	// rate limited request
+	// rate limited request: a failed authentication keeps its 401 and gets a
+	// Retry-After header once the budget of the address is spent
 	limited := false
 	for i := 0; i < 5 && !limited; i++ {
-		limited = send("/phonebook/search/luigi%20verdi", "192.0.2.2", false) == http.StatusTooManyRequests
+		req := httptest.NewRequest(http.MethodGet, "/phonebook/search/luigi%20verdi", nil)
+		req.RemoteAddr = "192.0.2.2:12345"
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		assert.Equal(t, http.StatusUnauthorized, w.Code)
+		limited = w.Header().Get("Retry-After") != ""
 	}
-	assert.True(t, limited, "expected a 429 response")
+	assert.True(t, limited, "expected a throttled response")
 
 	// V1 proxy failure: nothing listens on port 1
 	configuration.Config.V1ApiEndpoint = "127.0.0.1:1"

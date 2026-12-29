@@ -6,7 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -33,7 +37,17 @@ func handleMQTTMessages() {
 	}
 }
 
+// backendSilenceTimeout is how long the backend may stay completely silent
+// before the proxy stops answering the client pings by itself. The backend
+// sends an engine.io ping every 25 seconds, so a longer silence means it is
+// hung: the pings are forwarded again and the client detects it.
+const backendSilenceTimeout = 90 * time.Second
+
 func WsProxyHandler(c *gin.Context) {
+	wsProxy(c, backendSilenceTimeout)
+}
+
+func wsProxy(c *gin.Context, silenceTimeout time.Duration) {
 	protocol := "wss"
 	if configuration.Config.V1Protocol == "http" {
 		protocol = "ws"
@@ -49,7 +63,11 @@ func WsProxyHandler(c *gin.Context) {
 		return
 	}
 	defer clientConn.Close()
-	defer connManager.RemoveConnection(clientConn)
+
+	// the goroutines below may outlive this function for a moment
+	cm := connManager
+	cm.TrackConnection(clientConn)
+	defer cm.RemoveConnection(clientConn)
 
 	// Connect to backend
 	backendURL := url.URL{
@@ -69,10 +87,20 @@ func WsProxyHandler(c *gin.Context) {
 	}
 	defer backendConn.Close()
 
+	// time of the last frame received from the backend, in unix nanoseconds
+	var lastBackendFrame atomic.Int64
+	lastBackendFrame.Store(time.Now().UnixNano())
+
+	// set by a successful login: until then only the login and the protocol
+	// frames reach the backend
+	var loggedIn atomic.Bool
+	clientIP := c.ClientIP()
+
 	errc := make(chan error, 3)
 
 	// Client → Backend
 	go func() {
+		backendSilent := false
 		for {
 			msgType, msg, err := clientConn.ReadMessage()
 			if err != nil {
@@ -80,11 +108,36 @@ func WsProxyHandler(c *gin.Context) {
 				return
 			}
 
-			// Intercept transcription control messages
+			// Answer the application ping 42<id>["ping"] here: the backend
+			// only acks it, and late acks under load make the clients reconnect
 			if msgType == websocket.TextMessage {
+				if ackID, isPing := parsePingWithAck(msg); isPing {
+					silence := time.Since(time.Unix(0, lastBackendFrame.Load()))
+					if silence < silenceTimeout {
+						if backendSilent {
+							backendSilent = false
+							logs.Log("[INFO][WS] backend is sending again, answering pings locally")
+						}
+						ack := strconv.AppendUint([]byte("43"), ackID, 10)
+						ack = append(ack, "[]"...)
+						if err := cm.WriteMessage(clientConn, websocket.TextMessage, ack); err != nil {
+							errc <- err
+							return
+						}
+						continue // Don't forward to backend
+					}
+					if !backendSilent {
+						backendSilent = true
+						logs.Log(fmt.Sprintf("[WARNING][WS] no frames from the backend for %s, forwarding pings to it", silence.Round(time.Second)))
+					}
+				}
+			}
+
+			// Intercept transcription control messages
+			if msgType == websocket.TextMessage && isTranscriptionControl(msg) {
 				eventName, payload, isSocketIOEvent := parseSocketIOEvent(msg)
 				if isSocketIOEvent && eventName == "start_transcription" {
-					if user, exists := connManager.GetConnection(clientConn); exists {
+					if user, exists := cm.GetConnection(clientConn); exists {
 						callid, _ := payload["linkedid"].(string)
 						if callid == "" {
 							callid, _ = payload["uniqueid"].(string)
@@ -115,7 +168,7 @@ func WsProxyHandler(c *gin.Context) {
 				}
 
 				if isSocketIOEvent && eventName == "stop_transcription" {
-					if user, exists := connManager.GetConnection(clientConn); exists {
+					if user, exists := cm.GetConnection(clientConn); exists {
 						callid, _ := payload["linkedid"].(string)
 						if callid == "" {
 							callid, _ = payload["uniqueid"].(string)
@@ -151,10 +204,11 @@ func WsProxyHandler(c *gin.Context) {
 				}
 			}
 
-			// Intercept socket.io login message type: 42["login", {...}]
-			if msgType == websocket.TextMessage && strings.HasPrefix(string(msg), "42[\"login\"") {
+			// Intercept socket.io login message type: 42["login", {...}],
+			// or 42<ack id>["login", {...}] with an ack
+			if loginStart, isLogin := loginEventStart(msgType, msg); isLogin {
 				var payload []interface{}
-				if err := json.Unmarshal(msg[2:], &payload); err == nil && len(payload) > 1 {
+				if err := json.Unmarshal(msg[loginStart:], &payload); err == nil && len(payload) > 1 {
 					// payload[0] should be "login", payload[1] the JSON
 					if loginData, ok := payload[1].(map[string]interface{}); ok {
 						// Check if accessKeyId exists and is valid
@@ -210,15 +264,23 @@ func WsProxyHandler(c *gin.Context) {
 									PhoneNumbers:         phoneNumbers,
 									TranscriptionEnabled: false,
 								}
-								connManager.AddConnection(clientConn, user)
+								cm.AddConnection(clientConn, user)
+								loggedIn.Store(true)
 
-								// Re-encode the message
+								// Re-encode the message, keeping the ack id
 								newPayload, _ := json.Marshal([]interface{}{payload[0], loginData})
-								msg = append([]byte("42"), newPayload...)
+								msg = append(append([]byte{}, msg[:loginStart]...), newPayload...)
 							}
 						}
 					}
 				}
+			}
+
+			// A socket that has not logged in may only log in: its events
+			// would otherwise reach the backend handlers as anonymous
+			if !loggedIn.Load() && !allowedBeforeLogin(msgType, msg) {
+				noteDroppedBeforeLogin(clientIP)
+				continue
 			}
 
 			err = backendConn.WriteMessage(msgType, msg)
@@ -237,8 +299,14 @@ func WsProxyHandler(c *gin.Context) {
 				errc <- err
 				return
 			}
+			lastBackendFrame.Store(time.Now().UnixNano())
 
-			err = connManager.WriteMessage(clientConn, msgType, msg)
+			// the backend accepted a login the proxy forwarded unchanged
+			if !loggedIn.Load() && msgType == websocket.TextMessage && bytes.HasPrefix(msg, []byte(`42["authe_ok"`)) {
+				loggedIn.Store(true)
+			}
+
+			err = cm.WriteMessage(clientConn, msgType, msg)
 			if err != nil {
 				errc <- err
 				return
@@ -264,6 +332,151 @@ func CloseRevokedConnections(username string) int {
 		closed++
 	}
 	return closed
+}
+
+// eventStart splits a socket.io event packet of the default namespace,
+// 42["name",...] or 42<ack id>["name",...]: it returns the index of its JSON
+// array and the ack id, with hasAck false when the packet has none.
+func eventStart(msg []byte) (start int, ackID uint64, hasAck bool, ok bool) {
+	if len(msg) < 3 || msg[0] != '4' || msg[1] != '2' {
+		return 0, 0, false, false
+	}
+	i := 2
+	for i < len(msg) && msg[i] >= '0' && msg[i] <= '9' {
+		i++
+	}
+	if i > 2 {
+		id, err := strconv.ParseUint(string(msg[2:i]), 10, 64)
+		if err != nil {
+			return 0, 0, false, false
+		}
+		ackID, hasAck = id, true
+	}
+	if i >= len(msg) || msg[i] != '[' {
+		return 0, 0, false, false
+	}
+	return i, ackID, hasAck, true
+}
+
+// eventArgs returns what follows the event name in the JSON array of an
+// event packet that starts at start, when the event is name
+func eventArgs(msg []byte, start int, name string) ([]byte, bool) {
+	rest := bytes.TrimLeft(msg[start+1:], " \t\r\n")
+	quoted := `"` + name + `"`
+	if !bytes.HasPrefix(rest, []byte(quoted)) {
+		return nil, false
+	}
+	return bytes.TrimSpace(rest[len(quoted):]), true
+}
+
+// loginEventStart reports whether msg is the socket.io "login" event of the
+// default namespace, with or without an ack id, and returns the index of its
+// JSON array
+func loginEventStart(msgType int, msg []byte) (int, bool) {
+	if msgType != websocket.TextMessage || !bytes.HasPrefix(msg, []byte("42")) {
+		return 0, false
+	}
+	start, _, _, ok := eventStart(msg)
+	if !ok {
+		return 0, false
+	}
+	rest, ok := eventArgs(msg, start, "login")
+	if !ok || len(rest) == 0 || (rest[0] != ',' && rest[0] != ']') {
+		return 0, false
+	}
+	return start, true
+}
+
+// parsePingWithAck reports whether msg is the socket.io application event
+// "ping" of the default namespace with an ack id, e.g. 4215["ping"], and
+// returns the ack id. Pings without an ack id are not matched.
+func parsePingWithAck(msg []byte) (uint64, bool) {
+	// cheap checks first: this runs on every client text frame
+	if len(msg) < 4 || msg[0] != '4' || msg[1] != '2' || msg[2] < '0' || msg[2] > '9' {
+		return 0, false
+	}
+
+	i, ackID, _, ok := eventStart(msg)
+	if !ok {
+		return 0, false
+	}
+	rest, ok := eventArgs(msg, i, "ping")
+	if !ok {
+		return 0, false
+	}
+	if len(rest) == 1 && rest[0] == ']' {
+		return ackID, true
+	}
+
+	// extra arguments: accept them only in a well formed packet
+	if len(rest) > 0 && rest[0] == ',' && json.Valid(msg[i:]) {
+		return ackID, true
+	}
+	return 0, false
+}
+
+// allowedBeforeLogin reports whether a client frame may reach the backend
+// before the socket has logged in: the engine.io protocol frames, the
+// socket.io connection to the default namespace, the login event and the
+// application ping. Any other event, ack or binary frame is dropped.
+func allowedBeforeLogin(msgType int, msg []byte) bool {
+	if msgType != websocket.TextMessage || len(msg) == 0 {
+		return false
+	}
+	switch msg[0] {
+	case '1', '2', '3', '5', '6': // engine.io close, ping, pong, upgrade, noop
+		return true
+	case '4': // engine.io message: a socket.io packet follows
+	default:
+		return false
+	}
+	if len(msg) < 2 {
+		return false
+	}
+	switch msg[1] {
+	case '0': // connect, default namespace only, with an optional auth object
+		return len(msg) == 2 || msg[2] == '{'
+	case '1': // disconnect from the default namespace
+		return len(msg) == 2
+	case '2': // event
+		if _, isLogin := loginEventStart(msgType, msg); isLogin || bytes.Equal(msg, []byte(`42["ping"]`)) {
+			return true
+		}
+		_, isPing := parsePingWithAck(msg)
+		return isPing
+	}
+	return false
+}
+
+// droppedBeforeLogin counts the client frames dropped because their socket
+// had not logged in: they are summed up in at most one log line a minute
+var droppedBeforeLogin struct {
+	sync.Mutex
+	count   int
+	lastLog time.Time
+}
+
+const droppedBeforeLoginLogInterval = time.Minute
+
+func noteDroppedBeforeLogin(clientIP string) {
+	droppedBeforeLogin.Lock()
+	defer droppedBeforeLogin.Unlock()
+
+	droppedBeforeLogin.count++
+	if time.Since(droppedBeforeLogin.lastLog) < droppedBeforeLoginLogInterval {
+		return
+	}
+	logs.Log(fmt.Sprintf("[WARNING][WS] dropped %d frames from websockets that did not log in, the last one from %s",
+		droppedBeforeLogin.count, clientIP))
+	droppedBeforeLogin.count = 0
+	droppedBeforeLogin.lastLog = time.Now()
+}
+
+// isTranscriptionControl is a cheap pre-check for the events that
+// parseSocketIOEvent must decode
+func isTranscriptionControl(msg []byte) bool {
+	return bytes.HasPrefix(msg, []byte(`42["start_transcription"`)) ||
+		bytes.HasPrefix(msg, []byte(`42["stop_transcription"`))
 }
 
 func parseSocketIOEvent(msg []byte) (string, map[string]interface{}, bool) {
