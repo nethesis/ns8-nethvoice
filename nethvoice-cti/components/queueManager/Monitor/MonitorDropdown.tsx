@@ -7,7 +7,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faCheck } from '@fortawesome/free-solid-svg-icons'
 
 export const monitorDropdownPanelClasses =
-  'absolute z-10 mt-1 overflow-auto rounded-md border border-gray-200 bg-white py-1 text-base shadow-lg focus:outline-none sm:text-sm dark:border-gray-700 dark:bg-gray-950 scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25'
+  'absolute z-10 mt-1 overflow-auto rounded-md border border-gray-200 bg-white py-1 text-base shadow-lg focus:outline-hidden sm:text-sm dark:border-gray-700 dark:bg-gray-950 custom-scrollbar'
 
 interface MonitorDropdownOptionProps {
   value: any
@@ -24,7 +24,7 @@ export const MonitorDropdownOption: FC<MonitorDropdownOptionProps> = ({
 }) => (
   <ListboxOption
     value={value}
-    className={`relative cursor-default select-none py-2 pl-8 pr-4 text-gray-700 data-[focus]:bg-gray-100 data-[focus]:text-gray-900 dark:text-gray-200 dark:data-[focus]:bg-gray-800 dark:data-[focus]:text-gray-50 ${textSize}`}
+    className={`relative cursor-default select-none py-2 pl-8 pr-4 text-gray-700 data-focus:bg-gray-100 data-focus:text-gray-900 dark:text-gray-200 dark:data-focus:bg-gray-800 dark:data-focus:text-gray-50 ${textSize}`}
   >
     <span className={`block truncate ${isSelected ? 'font-semibold' : 'font-normal'}`}>
       {children}

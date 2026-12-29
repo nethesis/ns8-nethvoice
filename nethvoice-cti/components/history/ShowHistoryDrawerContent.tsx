@@ -24,7 +24,7 @@ function checkTitle(config: any) {
   if (hasName) {
     return (
       <div className='flex items-center'>
-        <div className='flex-shrink-0 mr-4'>
+        <div className='shrink-0 mr-4'>
           <Avatar size='large' placeholderType='person' />
         </div>
         <div>
@@ -35,10 +35,10 @@ function checkTitle(config: any) {
   } else if (!hasName && config.company) {
     return (
       <div className='flex items-center'>
-        <div className='flex-shrink-0 mr-4'>
+        <div className='shrink-0 mr-4'>
           <Avatar size='large' placeholderType='company' />
         </div>
-        <div className='flex-shrink-0 mr-4'>
+        <div className='shrink-0 mr-4'>
           <h2 className='text-xl font-medium text-gray-700 dark:text-gray-200'>
             {config?.company}
           </h2>
@@ -48,7 +48,7 @@ function checkTitle(config: any) {
   } else {
     return (
       <div className='flex items-center'>
-        <div className='flex-shrink-0 mr-4'>
+        <div className='shrink-0 mr-4'>
           <Avatar size='large' placeholderType='person' />
         </div>
         <div>
@@ -125,7 +125,7 @@ export const ShowHistoryDrawerContent = forwardRef<
                     <div className='flex items-center text-sm text-primary dark:text-primaryDark'>
                       <FontAwesomeIcon
                         icon={faPhone}
-                        className='mr-2 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                        className='mr-2 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
                         aria-hidden='true'
                       />
                       <span
@@ -152,7 +152,7 @@ export const ShowHistoryDrawerContent = forwardRef<
                     <div className='flex items-center text-sm text-primary dark:text-primaryDark'>
                       <FontAwesomeIcon
                         icon={faPhone}
-                        className='mr-2 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                        className='mr-2 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
                         aria-hidden='true'
                       />
                       <span

@@ -266,8 +266,8 @@ export const GlobalSearch: FC<GlobalSearchProps> = () => {
           {/* Blur effect */}
           {/* If right side drawer is just been opened avoid to show blur effect */}
           <div
-            className={`bg-opacity-75 dark:bg-opacity-75 fixed left-0 md:left-20 top-16 right-0 bottom-0 opacity-100 transition-opacity ${
-              globalSearchStore?.isRightSideTitleClicked ? '' : 'bg-gray-500 dark:bg-gray-500'
+            className={`fixed left-0 md:left-20 top-16 right-0 bottom-0 opacity-100 transition-opacity ${
+              globalSearchStore?.isRightSideTitleClicked ? '' : 'bg-gray-500/75 dark:bg-gray-500/75'
             }`}
           />
           {/* Scrollbar */}
@@ -279,7 +279,7 @@ export const GlobalSearch: FC<GlobalSearchProps> = () => {
       <div
         id='globalSearch'
         className={classNames(
-          'absolute left-[calc(53px*var(--density))] md:left-0 sm:w-[70%] md:w-[75%] 2xl:w-[50vw] transform divide-y overflow-hidden transition-all rounded-lg z-[60] bg-topbar dark:bg-topbarDark divide-gray-200  dark:divide-gray-700',
+          'absolute left-[calc(53px*var(--density))] md:left-0 sm:w-[70%] md:w-[75%] 2xl:w-[50vw] transform divide-y overflow-hidden transition-all rounded-lg z-60 bg-topbar dark:bg-topbarDark divide-gray-200  dark:divide-gray-700',
           globalSearchStore?.isFocused ? 'w-[calc(100vw - 52px)]' : 'w-[50%]',
         )}
       >
@@ -293,7 +293,7 @@ export const GlobalSearch: FC<GlobalSearchProps> = () => {
                   aria-hidden='true'
                 />
                 <ComboboxInput
-                  className='h-[calc(var(--spacing)*16_-_1px)] w-full border-0 bg-transparent pl-12 pr-4 focus:ring-0 sm:text-sm text-gray-800 dark:text-gray-100 placeholder-topBarText  dark:placeholder-topBarTextDark'
+                  className='h-[calc(var(--spacing)*16-1px)] w-full border-0 bg-transparent pl-12 pr-4 focus:ring-0 sm:text-sm text-gray-800 dark:text-gray-100 placeholder-topBarText  dark:placeholder-topBarTextDark'
                   placeholder={t('Devices.Search or compose') + '...' || ''}
                   onChange={handleInputChange}
                   onKeyDown={(e: any) => {
@@ -324,7 +324,7 @@ export const GlobalSearch: FC<GlobalSearchProps> = () => {
                   as='div'
                   static
                   hold
-                  className='flex divide-x border divide-gray-100 dark:divide-gray-800 dark:border-gray-700'
+                  className='flex border dark:border-gray-700'
                 >
                   <div
                     className={classNames(
@@ -352,7 +352,7 @@ export const GlobalSearch: FC<GlobalSearchProps> = () => {
                             )}
                           >
                             <div className='animate-pulse rounded-full h-8 w-8 bg-gray-300 dark:bg-gray-600'></div>
-                            <div className='ml-2 animate-pulse h-3 rounded w-[40%] bg-gray-300 dark:bg-gray-600'></div>
+                            <div className='ml-2 animate-pulse h-3 rounded-sm w-[40%] bg-gray-300 dark:bg-gray-600'></div>
                           </ComboboxOption>
                         ))}
                       {/* no search results */}
@@ -473,7 +473,7 @@ export const GlobalSearch: FC<GlobalSearchProps> = () => {
                     activeOption.resultType &&
                     ['operator', 'contact'].includes(activeOption.resultType) && (
                       <div
-                        className={`hidden h-96 w-1/2 flex-none flex-col ${customScrollbarClass} md:flex p-5`}
+                        className={`hidden h-96 w-1/2 flex-none flex-col border-l border-gray-100 dark:border-gray-800 ${customScrollbarClass} md:flex p-5`}
                       >
                         {/* operator */}
                         {activeOption.resultType === 'operator' && (

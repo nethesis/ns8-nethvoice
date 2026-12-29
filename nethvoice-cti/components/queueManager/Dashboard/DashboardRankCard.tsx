@@ -28,7 +28,7 @@ export const DashboardRankCard: FC<DashboardRankCardProps> = ({
 
   return (
     <div>
-      <div className='col-span-1 rounded-md divide-y shadow divide-gray-200 bg-cardBackgroud dark:bg-cardBackgroudDark dark:divide-gray-700'>
+      <div className='col-span-1 rounded-md divide-y shadow-sm divide-gray-200 bg-cardBackgroud dark:bg-cardBackgroudDark dark:divide-gray-700'>
         <div className='flex flex-col pt-3 pb-5 px-5'>
           <div className='flex w-full items-center justify-between space-x-6'>
             <div className='flex-1 truncate'>
@@ -49,7 +49,7 @@ export const DashboardRankCard: FC<DashboardRankCardProps> = ({
           </div>
         </div>
         {withDivider && (
-          <div className='flex-grow border-b border-gray-200 dark:border-gray-700'></div>
+          <div className='grow border-b border-gray-200 dark:border-gray-700'></div>
         )}
         <div className='flow-root'>
           <div className='-mx-4 -my-2 overflow-x-auto sm:-mx-6 pl-2 pr-2'>
@@ -62,7 +62,7 @@ export const DashboardRankCard: FC<DashboardRankCardProps> = ({
                         {Array.from(Array(3)).map((e, j) => (
                           <td key={j}>
                             <div className='px-4 py-6'>
-                              <div className='animate-pulse h-5 rounded bg-gray-300 dark:bg-gray-600'></div>
+                              <div className='animate-pulse h-5 rounded-sm bg-gray-300 dark:bg-gray-600'></div>
                             </div>
                           </td>
                         ))}
@@ -86,7 +86,7 @@ interface RankIndexCellProps {
 
 export const RankIndexCell: FC<RankIndexCellProps> = ({ index, isTall = false }) => (
   <td className={`whitespace-nowrap ${isTall ? 'py-3' : 'py-2'} pl-4 pr-3 text-sm sm:pl-0`}>
-    <div className={`flex items-center justify-center h-full${isTall ? ' py-3' : ''}`}>
+    <div className={`flex items-center justify-center h-full ${isTall ? 'py-3' : ''}`}>
       {index + 1}.
     </div>
   </td>
@@ -127,7 +127,7 @@ export const OperatorRankRows: FC<OperatorRankRowsProps> = ({
           <RankIndexCell index={index} isTall={isTallIndex} />
           <td className='whitespace-nowrap py-3 pl-4 pr-3 text-sm sm:pl-0'>
             <div className='flex items-center'>
-              <div className='h-9 w-9 flex-shrink-0 mr-2'>
+              <div className='h-9 w-9 shrink-0 mr-2'>
                 {isRowEmpty ? (
                   <Avatar
                     placeholderType='operator'

@@ -27,10 +27,10 @@ export const Skeleton: React.FC<SkeletonProps> = ({
       case 'avatar':
         return 'rounded-full h-12 w-12'
       case 'rectangular':
-        return 'rounded'
+        return 'rounded-sm'
       case 'text':
       default:
-        return 'h-4 rounded'
+        return 'h-4 rounded-sm'
     }
   }
 

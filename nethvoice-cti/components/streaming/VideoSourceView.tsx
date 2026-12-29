@@ -299,7 +299,7 @@ export const VideoSourceView: React.FC<VideoSourceViewProps> = ({
         <>
           <button
             type='button'
-            className='absolute top-3 right-3 h-9 w-9 flex items-center justify-center rounded-full bg-black/60 hover:bg-black/80 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primaryRing dark:focus-visible:ring-primaryRingDark'
+            className='absolute top-3 right-3 h-9 w-9 flex items-center justify-center rounded-full bg-black/60 hover:bg-black/80 text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primaryRing dark:focus-visible:ring-primaryRingDark'
             aria-label={(muted ? t('Streaming.Unmute') : t('Streaming.Mute')) || undefined}
             data-tooltip-id={`audio-tooltip-${tooltipKey}`}
             data-tooltip-content={muted ? t('Streaming.Unmute') : t('Streaming.Mute')}

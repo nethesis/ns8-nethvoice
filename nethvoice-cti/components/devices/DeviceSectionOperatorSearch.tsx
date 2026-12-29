@@ -263,10 +263,10 @@ export const DeviceSectionOperatorSearch: FC<DeviceSectionOperatorSearchProps> =
         />
 
         {query?.length > 0 && (
-          <ComboboxOptions className='absolute left-0 right-0 top-full z-50 mt-1 rounded-md bg-white dark:bg-gray-950 py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 dark:ring-gray-600 focus:outline-none sm:text-sm'>
+          <ComboboxOptions className='absolute left-0 right-0 top-full z-50 mt-1 rounded-md bg-white dark:bg-gray-950 py-1 text-base shadow-lg ring-1 ring-black/5 dark:ring-gray-600 focus:outline-hidden sm:text-sm'>
             <div
               className={classNames(
-                'max-h-60 min-w-0 flex-auto scroll-py-4 overflow-y-auto overflow-x-hidden scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25',
+                'max-h-60 min-w-0 flex-auto scroll-py-4 overflow-y-auto overflow-x-hidden custom-scrollbar',
               )}
             >
               {!isLoaded &&
@@ -284,7 +284,7 @@ export const DeviceSectionOperatorSearch: FC<DeviceSectionOperatorSearchProps> =
               {hasNoResults && canUseManualNumber && (
                 <ComboboxOption
                   value={{ name: query, resultType: 'manual' }}
-                  className='flex select-none items-center rounded-md p-2 h-14 cursor-pointer data-[focus]:bg-gray-100 data-[focus]:text-gray-900 data-[focus]:dark:bg-gray-800 data-[focus]:dark:text-gray-100'
+                  className='flex select-none items-center rounded-md p-2 h-14 cursor-pointer data-focus:bg-gray-100 data-focus:text-gray-900 dark:data-focus:bg-gray-800 dark:data-focus:text-gray-100'
                 >
                   <div className='flex items-center px-2'>
                     <FontAwesomeIcon
@@ -319,7 +319,7 @@ export const DeviceSectionOperatorSearch: FC<DeviceSectionOperatorSearchProps> =
                 <ComboboxOption
                   key={result.id || `${index}`}
                   value={result}
-                  className='flex select-none items-center rounded-md p-2 h-14 cursor-pointer data-[focus]:bg-gray-100 data-[focus]:text-gray-900 data-[focus]:dark:bg-gray-800 data-[focus]:dark:text-gray-100'
+                  className='flex select-none items-center rounded-md p-2 h-14 cursor-pointer data-focus:bg-gray-100 data-focus:text-gray-900 dark:data-focus:bg-gray-800 dark:data-focus:text-gray-100'
                 >
                   {({ selected }) => (
                     <>

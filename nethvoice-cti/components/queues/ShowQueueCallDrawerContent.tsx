@@ -174,7 +174,7 @@ export const ShowQueueCallDrawerContent = forwardRef<
                 <div className='flex items-center text-sm'>
                   <FontAwesomeIcon
                     icon={faUser}
-                    className='mr-2 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                    className='mr-2 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
                     aria-hidden='true'
                   />
                   <span>{config?.name}</span>
@@ -192,7 +192,7 @@ export const ShowQueueCallDrawerContent = forwardRef<
                 <div className='flex items-center text-sm'>
                   <FontAwesomeIcon
                     icon={faSuitcase}
-                    className='mr-2 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                    className='mr-2 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
                     aria-hidden='true'
                   />
                   <span>{config?.company}</span>
@@ -210,7 +210,7 @@ export const ShowQueueCallDrawerContent = forwardRef<
                 <div className='flex items-center text-sm text-primary dark:text-primaryDark'>
                   <FontAwesomeIcon
                     icon={faPhone}
-                    className='mr-2 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                    className='mr-2 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
                     aria-hidden='true'
                   />
                   <span
@@ -260,8 +260,8 @@ export const ShowQueueCallDrawerContent = forwardRef<
           <ul role='list' className='divide-y divide-gray-200 dark:divide-gray-700'>
             {Array.from(Array(3)).map((e, index) => (
               <li key={index} className='py-4 px-5'>
-                <div className='animate-pulse h-5 rounded mb-6 bg-gray-300 dark:bg-gray-600'></div>
-                <div className='animate-pulse h-5 max-w-[75%] rounded bg-gray-300 dark:bg-gray-600'></div>
+                <div className='animate-pulse h-5 rounded-sm mb-6 bg-gray-300 dark:bg-gray-600'></div>
+                <div className='animate-pulse h-5 max-w-[75%] rounded-sm bg-gray-300 dark:bg-gray-600'></div>
               </li>
             ))}
           </ul>

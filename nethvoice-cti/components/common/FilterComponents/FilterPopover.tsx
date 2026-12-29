@@ -90,11 +90,11 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
       className='relative inline-block text-left shrink-0'
     >
       <div>
-        <PopoverButton className='px-3 py-2 text-sm leading-4 rounded border shadow-sm border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-primaryLight dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus:ring-primaryDark group inline-flex items-center justify-center font-medium hover:text-gray-900 dark:hover:text-gray-100'>
+        <PopoverButton className='px-3 py-2 text-sm leading-4 rounded-sm border shadow-xs border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-primaryLight dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus:ring-primaryDark group inline-flex items-center justify-center font-medium hover:text-gray-900 dark:hover:text-gray-100'>
           <span>{name}</span>
           <FontAwesomeIcon
             icon={faChevronDown}
-            className='ml-2 h-3 w-3 flex-shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
+            className='ml-2 h-3 w-3 shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
             aria-hidden='true'
           />
         </PopoverButton>
@@ -112,7 +112,7 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
         <PopoverPanel
           className={
             panelClassName ||
-            'absolute left-0 z-10 mt-2 origin-top-left rounded-md p-4 shadow-2xl ring-1 ring-opacity-5 focus:outline-none bg-white ring-black dark:bg-gray-900 dark:ring-gray-700'
+            'absolute left-0 z-10 mt-2 origin-top-left rounded-md p-4 shadow-2xl ring-1 focus:outline-hidden bg-white ring-black/5 dark:bg-gray-900 dark:ring-gray-700'
           }
         >
           {children ||
@@ -158,7 +158,7 @@ export const FilterPopover: React.FC<FilterPopoverProps> = ({
                         onChange={
                           multiple && onToggle ? () => onToggle(option.value) : onChange
                         }
-                        className='h-4 w-4 rounded border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
+                        className='h-4 w-4 rounded-sm border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
                       />
                       <label
                         htmlFor={`${idPrefix}${option.value}`}

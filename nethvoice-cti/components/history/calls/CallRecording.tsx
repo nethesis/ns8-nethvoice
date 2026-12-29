@@ -29,7 +29,7 @@ export const CallRecording: FC<CallRecordingProps> = ({
   const playTooltipId = `tooltip-play-recording-${call?.uniqueid}`
 
   return showDropdown ? (
-    <div className='flex justify-end space-x-1 items-center'>
+    <div className='flex justify-end gap-x-1 items-center'>
       {hasRecording && (
         <>
           <Button

@@ -617,7 +617,7 @@ export const QueueManagerDashboard: FC<QueueManagerDashboardProps> = ({
       {/* Operator statistics section */}
       <div className='py-12 mt-8 relative'>
         <div className='flex items-center space-x-1'>
-          <div className='flex-grow'>
+          <div className='grow'>
             <h2 className='text-base font-semibold ml-2'>
               {t('QueueManager.Operators statistics')}
             </h2>
@@ -631,7 +631,7 @@ export const QueueManagerDashboard: FC<QueueManagerDashboardProps> = ({
             />
           </div>
         </div>
-        <div className='flex-grow border-b border-gray-200 dark:border-gray-700'></div>
+        <div className='grow border-b border-gray-200 dark:border-gray-700'></div>
         {expandedOperators && (
           <>
             <div className='grid grid-cols-1 gap-6 xl:grid-cols-2 3xl:grid-cols-3 pt-6'>
@@ -735,7 +735,7 @@ export const QueueManagerDashboard: FC<QueueManagerDashboardProps> = ({
       {/* Queues statistics section */}
       <div className='py-2 relative'>
         <div className='flex items-center space-x-1'>
-          <div className='flex-grow'>
+          <div className='grow'>
             <h2 className='text-base font-semibold ml-2'>{t('QueueManager.Queues statistics')}</h2>
           </div>
           <div className='flex items-center justify-end h-6 w-6'>
@@ -747,7 +747,7 @@ export const QueueManagerDashboard: FC<QueueManagerDashboardProps> = ({
             />
           </div>
         </div>
-        <div className='flex-grow border-b border-gray-200 dark:border-gray-700'></div>
+        <div className='grow border-b border-gray-200 dark:border-gray-700'></div>
         {expandedQueues && (
           <>
             <div className='grid grid-cols-1 gap-6 xl:grid-cols-2 3xl:grid-cols-3 pt-6'>
@@ -843,7 +843,7 @@ export const QueueManagerDashboard: FC<QueueManagerDashboardProps> = ({
                       <RankIndexCell index={index} isTall />
                       <td className='whitespace-nowrap py-3 pl-4 pr-3 text-sm sm:pl-0'>
                         <div className='flex items-center'>
-                          <span className='flex-shrink-0 mr-2'>
+                          <span className='shrink-0 mr-2'>
                             {isRowEmpty ? '' : getQueueName(agent?.name, queuesList)}
                           </span>
                           <div className='text-gray-900 dark:text-gray-100'>

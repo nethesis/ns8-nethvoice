@@ -366,7 +366,7 @@ export const VoiceMailContent = () => {
                         <div className='flex items-center truncate text-sm text-textLink dark:text-textLinkDark'>
                           <FontAwesomeIcon
                             icon={faPhone}
-                            className='mr-1.5 h-4 w-4 flex-shrink-0 text-iconSecondaryNeutral dark:text-iconSecondaryNeutralDark'
+                            className='mr-1.5 h-4 w-4 shrink-0 text-iconSecondaryNeutral dark:text-iconSecondaryNeutralDark'
                             aria-hidden='true'
                           />
                           <span
@@ -386,7 +386,7 @@ export const VoiceMailContent = () => {
                         <div className='flex text-tertiaryNeutral dark:text-tertiaryNeutralDark'>
                           <FontAwesomeIcon
                             icon={faVoicemail}
-                            className='mr-1.5 h-4 w-4 flex-shrink-0'
+                            className='mr-1.5 h-4 w-4 shrink-0'
                             aria-hidden='true'
                           />
                           {voicemail?.duration && (
@@ -437,7 +437,7 @@ export const VoiceMailContent = () => {
               <li key={index}>
                 <div className='flex items-start justify-between gap-3 px-6 py-4'>
                   <div className='flex min-w-0 flex-1 items-start'>
-                    <Skeleton variant='circular' className='h-10 w-10 flex-shrink-0' />
+                    <Skeleton variant='circular' className='h-10 w-10 shrink-0' />
                     <div className='ml-4 flex min-w-0 flex-1 flex-col gap-1.5'>
                       <Skeleton width='75%' />
                       <Skeleton width='50%' />

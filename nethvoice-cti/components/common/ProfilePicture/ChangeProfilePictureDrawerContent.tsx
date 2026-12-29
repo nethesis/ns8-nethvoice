@@ -114,7 +114,7 @@ const Preview: FC<{ src: string }> = ({ src }) => {
   const { t } = useTranslation()
   return (
     <Field label={t('Settings.Preview')}>
-      <Avatar size='extra_large' src={src} className='!h-16 !w-16' />
+      <Avatar size='extra_large' src={src} className='h-16! w-16!' />
     </Field>
   )
 }
@@ -372,7 +372,7 @@ export const ChangeProfilePictureDrawerContent: FC<{ config: any }> = () => {
                     aria-pressed={presetIndex === index}
                     className={classNames('rounded-full', presetIndex === index && selectedRing)}
                   >
-                    <Avatar size='extra_large' src={avatar} className='!h-16 !w-16' />
+                    <Avatar size='extra_large' src={avatar} className='h-16! w-16!' />
                   </button>
                 ))}
               </div>

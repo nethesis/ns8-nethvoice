@@ -257,7 +257,7 @@ export const ActionCall: React.FC<ActionCallProps> = ({ config }) => {
         profile?.profile?.macro_permissions?.presence_panel?.permissions?.hangup?.value && (
           <Dropdown.Item
             icon={faPhone}
-            iconClassName='transform rotate-[135deg]'
+            iconClassName='transform rotate-135'
             onClick={actions.hangup}
           >
             {operators?.operators[config?.username]?.mainPresence !== 'ringing'
@@ -311,7 +311,7 @@ export const ActionCall: React.FC<ActionCallProps> = ({ config }) => {
   }
 
   return (
-    <div className='bg-elevationL2Invert dark:bg-elevationL2InvertDark rounded-md shadow-sm'>
+    <div className='bg-elevationL2Invert dark:bg-elevationL2InvertDark rounded-md shadow-xs'>
       {/* Header */}
       <div className='p-4 flex items-center'>
         <h4 className='text-sm font-medium leading-5 text-primaryNeutral dark:text-primaryNeutralDark flex-1'>
@@ -364,8 +364,8 @@ export const ActionCall: React.FC<ActionCallProps> = ({ config }) => {
           <dd className='flex items-center text-sm text-tertiaryNeutral dark:text-tertiaryNeutralDark'>
             <FontAwesomeIcon
               icon={currentConversation?.direction === 'out' ? faArrowLeft : faCheck}
-              className={`flex-shrink-0 mr-2 h-4 w-4 text-iconStatusOnline dark:text-iconStatusOnlineDark ${
-                currentConversation?.direction === 'out' ? 'rotate-[135deg]' : ''
+              className={`shrink-0 mr-2 h-4 w-4 text-iconStatusOnline dark:text-iconStatusOnlineDark ${
+                currentConversation?.direction === 'out' ? 'rotate-135' : ''
               }`}
               aria-hidden='true'
             />

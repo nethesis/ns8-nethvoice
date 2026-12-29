@@ -118,7 +118,7 @@ export const CustomerCardsCustomerData: FC<CustomerCardsCustomerDataViewProps> =
           {' '}
           {/* Middle left  */}
           <div>
-            <div className='border-b border-gray-200 dark:border-gray-900 rounded-md bg-gray-100 dark:bg-gray-800 px-4 py-5 sm:px-6 flex-col h-[calc(337px*var(--density))] overflow-auto scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25'>
+            <div className='border-b border-gray-200 dark:border-gray-900 rounded-md bg-gray-100 dark:bg-gray-800 px-4 py-5 sm:px-6 flex-col h-[calc(337px*var(--density))] overflow-auto custom-scrollbar'>
               {contactType === 'company' ? (
                 <>
                   {/* Company name  */}
@@ -179,7 +179,7 @@ export const CustomerCardsCustomerData: FC<CustomerCardsCustomerDataViewProps> =
           </div>
           {/* Middle right ( Operators ) */}
           <div className='sm:col-span-2'>
-            <div className='border-b rounded-md border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950 px-4 pb-6 sm:px-6 h-full max-h-[calc(337px*var(--density))] overflow-auto  scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25'>
+            <div className='border-b rounded-md border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950 px-4 pb-6 sm:px-6 h-full max-h-[calc(337px*var(--density))] overflow-auto  custom-scrollbar'>
               <LastCallsDrawerTable
                 callType={'switchboard'}
                 dateFrom={startOfDay(subDays(new Date(), 60))}
@@ -223,7 +223,7 @@ export const CustomerCardsCustomerData: FC<CustomerCardsCustomerDataViewProps> =
                       return (
                         <li
                           key={index}
-                          className='col-span-1 rounded-md shadow divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-900'
+                          className='col-span-1 rounded-md shadow-sm divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-900'
                         >
                           {/* card header */}
                           <div className='flex flex-col pt-3 pb-5 px-5'>
@@ -231,7 +231,7 @@ export const CustomerCardsCustomerData: FC<CustomerCardsCustomerDataViewProps> =
                               <div className='flex-1 truncate'>
                                 <div className='flex items-center space-x-2 py-2 text-gray-700 dark:text-gray-200'>
                                   <div className='flex items-center'>
-                                    <div className='h-10 w-10 flex-shrink-0'>
+                                    <div className='h-10 w-10 shrink-0'>
                                       {' '}
                                       <Avatar
                                         className='cursor-pointer'
@@ -276,7 +276,7 @@ export const CustomerCardsCustomerData: FC<CustomerCardsCustomerDataViewProps> =
                                       <td className='flex items-center px-3 py-4 text-sm text-gray-500'>
                                         <FontAwesomeIcon
                                           icon={faPhone}
-                                          className='h-4 w-4 mr-2 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                                          className='h-4 w-4 mr-2 shrink-0 text-gray-400 dark:text-gray-500'
                                           aria-hidden='true'
                                         />
                                         <span
@@ -301,7 +301,7 @@ export const CustomerCardsCustomerData: FC<CustomerCardsCustomerDataViewProps> =
                                       <td className='flex items-center px-3 py-4 text-sm text-gray-500'>
                                         <FontAwesomeIcon
                                           icon={faMobileScreenButton}
-                                          className='h-4 w-4 mr-2 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                                          className='h-4 w-4 mr-2 shrink-0 text-gray-400 dark:text-gray-500'
                                           aria-hidden='true'
                                         />
                                         <span
@@ -326,7 +326,7 @@ export const CustomerCardsCustomerData: FC<CustomerCardsCustomerDataViewProps> =
                                       <td className='flex items-center px-3 py-4 text-sm text-gray-500'>
                                         <FontAwesomeIcon
                                           icon={faEnvelope}
-                                          className='h-4 w-4 mr-2 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                                          className='h-4 w-4 mr-2 shrink-0 text-gray-400 dark:text-gray-500'
                                           aria-hidden='true'
                                         />
                                         <span
@@ -380,14 +380,14 @@ export const CustomerCardsCustomerData: FC<CustomerCardsCustomerDataViewProps> =
                       role='list'
                       className='grid grid-cols-1 gap-6 xl:grid-cols-2 3xl:grid-cols-3'
                     >
-                      <li className='col-span-1 rounded-md shadow divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-950'>
+                      <li className='col-span-1 rounded-md shadow-sm divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-950'>
                         {/* card header */}
                         <div className='flex flex-col pt-3 pb-5 px-5'>
                           <div className='flex w-full items-center justify-between space-x-6'>
                             <div className='flex-1 truncate'>
                               <div className='flex items-center space-x-2 py-2 text-gray-700 dark:text-gray-200'>
                                 <div className='flex items-center'>
-                                  <div className='h-10 w-10 flex-shrink-0'>
+                                  <div className='h-10 w-10 shrink-0'>
                                     {' '}
                                     <Avatar
                                       // className='cursor-pointer'
@@ -448,7 +448,7 @@ export const CustomerCardsCustomerData: FC<CustomerCardsCustomerDataViewProps> =
                                     <td className='flex items-center px-3 py-4 text-sm text-gray-500'>
                                       <FontAwesomeIcon
                                         icon={faPhone}
-                                        className='h-4 w-4 mr-2 flex-shrink-0 text-gray-600 dark:text-gray-300'
+                                        className='h-4 w-4 mr-2 shrink-0 text-gray-600 dark:text-gray-300'
                                         aria-hidden='true'
                                       />
                                       <span
@@ -473,7 +473,7 @@ export const CustomerCardsCustomerData: FC<CustomerCardsCustomerDataViewProps> =
                                     <td className='flex items-center px-3 py-4 text-sm text-gray-500'>
                                       <FontAwesomeIcon
                                         icon={faMobileScreenButton}
-                                        className='h-4 w-4 mr-2 flex-shrink-0 text-gray-600 dark:text-gray-300'
+                                        className='h-4 w-4 mr-2 shrink-0 text-gray-600 dark:text-gray-300'
                                         aria-hidden='true'
                                       />
                                       <span
@@ -498,7 +498,7 @@ export const CustomerCardsCustomerData: FC<CustomerCardsCustomerDataViewProps> =
                                     <td className='flex items-center px-3 py-4 text-sm text-gray-500'>
                                       <FontAwesomeIcon
                                         icon={faEnvelope}
-                                        className='h-4 w-4 mr-2 flex-shrink-0 text-gray-600 dark:text-gray-300'
+                                        className='h-4 w-4 mr-2 shrink-0 text-gray-600 dark:text-gray-300'
                                         aria-hidden='true'
                                       />
                                       <span
@@ -524,7 +524,7 @@ export const CustomerCardsCustomerData: FC<CustomerCardsCustomerDataViewProps> =
                                     <td className='flex items-center px-3 py-4 text-sm text-gray-500'>
                                       <FontAwesomeIcon
                                         icon={faPen}
-                                        className='h-4 w-4 mr-2 flex-shrink-0 text-gray-600 dark:text-gray-300'
+                                        className='h-4 w-4 mr-2 shrink-0 text-gray-600 dark:text-gray-300'
                                         aria-hidden='true'
                                       />
                                       <span
@@ -545,7 +545,7 @@ export const CustomerCardsCustomerData: FC<CustomerCardsCustomerDataViewProps> =
                                     <td className='flex items-center px-3 py-4 text-sm text-gray-500'>
                                       <FontAwesomeIcon
                                         icon={faMapSigns}
-                                        className='h-4 w-4 mr-2 flex-shrink-0 text-gray-600 dark:text-gray-300'
+                                        className='h-4 w-4 mr-2 shrink-0 text-gray-600 dark:text-gray-300'
                                         aria-hidden='true'
                                       />
                                       <span

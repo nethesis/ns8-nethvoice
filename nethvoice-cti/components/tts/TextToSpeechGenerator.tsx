@@ -398,7 +398,7 @@ export const TextToSpeechGenerator = forwardRef<
               disabled={disabled || isGenerating || !voice || isLimitReached}
             >
               {isGenerating ? <AiSpinner /> : <AiSparkIcon className='h-4 w-4' />}
-              <span className='ml-3 bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent group-enabled:group-hover:from-indigo-700 group-enabled:group-hover:to-pink-700 dark:from-indigo-500 dark:to-pink-500 dark:group-enabled:group-hover:from-indigo-300 dark:group-enabled:group-hover:to-pink-300'>
+              <span className='ml-3 bg-[linear-gradient(to_right,var(--tts-from),var(--tts-to))] bg-clip-text text-transparent [--tts-from:var(--color-indigo-600)] [--tts-to:var(--color-pink-600)] group-enabled:group-hover:[--tts-from:var(--color-indigo-700)] group-enabled:group-hover:[--tts-to:var(--color-pink-700)] dark:[--tts-from:var(--color-indigo-500)] dark:[--tts-to:var(--color-pink-500)] dark:group-enabled:group-hover:[--tts-from:var(--color-indigo-300)] dark:group-enabled:group-hover:[--tts-to:var(--color-pink-300)]'>
                 {buttonLabel}
               </span>
             </Button>

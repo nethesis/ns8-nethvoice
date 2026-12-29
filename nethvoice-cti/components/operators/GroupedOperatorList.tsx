@@ -98,7 +98,7 @@ const GroupedOperatorList = ({
                 className='overflow-hidden ml-1 mb-5 mt-4'
                 icon={<FontAwesomeIcon icon={faUserGroup} className='h-4 w-4' />}
               >
-                <div className='animate-pulse h-4 w-20 bg-skeletonBg dark:bg-skeletonBgDark rounded'></div>
+                <div className='animate-pulse h-4 w-20 bg-skeletonBg dark:bg-skeletonBgDark rounded-sm'></div>
               </Badge>
             </div>
 
@@ -109,26 +109,26 @@ const GroupedOperatorList = ({
             >
               {Array.from(Array(skeletonItemsCount)).map((e, operatorIndex) => (
                 <li key={operatorIndex} className='min-w-[calc(384px*var(--density))]'>
-                  <div className='group flex w-full items-center justify-between rounded-lg py-2 px-3 h-16 gap-3 text-left focus:outline-none focus:ring-2 focus:ring-offset-2 bg-cardBackgroud dark:bg-cardBackgroudDark focus:ring-primary dark:focus:ring-primary'>
+                  <div className='group flex w-full items-center justify-between rounded-lg py-2 px-3 h-16 gap-3 text-left focus:outline-hidden focus:ring-2 focus:ring-offset-2 bg-cardBackgroud dark:bg-cardBackgroudDark focus:ring-primary dark:focus:ring-primary'>
                     {/* Avatar skeleton */}
-                    <span className='flex-shrink-0'>
+                    <span className='shrink-0'>
                       <div className='animate-pulse rounded-full h-14 w-14 bg-skeletonBg dark:bg-skeletonBgDark border-2 border-gray-200 dark:border-gray-500'></div>
                     </span>
 
                     {/* Name and extension skeleton */}
                     <div className='flex-1 min-w-0 overflow-hidden'>
                       <div className='flex items-center space-x-2 min-w-0'>
-                        <div className='animate-pulse h-5 w-32 rounded bg-skeletonBg dark:bg-skeletonBgDark'></div>
-                        <div className='animate-pulse h-4 w-12 rounded bg-skeletonBg dark:bg-skeletonBgDark'></div>
+                        <div className='animate-pulse h-5 w-32 rounded-sm bg-skeletonBg dark:bg-skeletonBgDark'></div>
+                        <div className='animate-pulse h-4 w-12 rounded-sm bg-skeletonBg dark:bg-skeletonBgDark'></div>
                       </div>
                       <div className='mt-1'>
-                        <div className='animate-pulse h-4 w-40 rounded bg-skeletonBg dark:bg-skeletonBgDark'></div>
+                        <div className='animate-pulse h-4 w-40 rounded-sm bg-skeletonBg dark:bg-skeletonBgDark'></div>
                       </div>
                     </div>
 
                     {/* Action buttons skeleton */}
                     <div className='flex items-center space-x-2'>
-                      <div className='animate-pulse h-8 w-20 rounded bg-skeletonBg dark:bg-skeletonBgDark'></div>
+                      <div className='animate-pulse h-8 w-20 rounded-sm bg-skeletonBg dark:bg-skeletonBgDark'></div>
                       <FontAwesomeIcon
                         icon={faAngleRight}
                         className='h-4 w-4 text-cardIcon dark:text-cardIconDark'

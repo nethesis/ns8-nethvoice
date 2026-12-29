@@ -183,7 +183,7 @@ export const QueueManagerDashboardHeader: FC<QueueManagerDashboardHeaderProps> =
                       <div className='flex items-center ml-auto'>
                         <FontAwesomeIcon
                           icon={faChevronDown}
-                          className='h-3.5 w-3.5 text-gray-500 dark:text-gray-400 hover:text-gray-600 hover:dark:text-gray-500'
+                          className='h-3.5 w-3.5 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-500'
                           aria-hidden='true'
                         />
                       </div>

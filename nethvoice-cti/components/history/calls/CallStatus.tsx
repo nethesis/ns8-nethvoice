@@ -75,7 +75,7 @@ export const CallStatus: FC<CallStatusProps> = ({ call, callType }) => {
   // Missed incoming keeps the dedicated "missed call" icon, which already points
   // down-left; missed outgoing has no such icon, so it reuses the arrow in red.
   const icon: IconDefinition = isAnswered || isOutgoing ? faArrowLeft : (faMissed as IconDefinition)
-  const rotation = isOutgoing ? 'rotate-[135deg]' : isAnswered ? '-rotate-45' : ''
+  const rotation = isOutgoing ? 'rotate-135' : isAnswered ? '-rotate-45' : ''
   const colorClass = isAnswered
     ? getAnsweredIconColorClass(call.disposition)
     : 'text-textStatusBusy dark:text-textStatusBusyDark'
@@ -89,7 +89,7 @@ export const CallStatus: FC<CallStatusProps> = ({ call, callType }) => {
       <div className='flex flex-nowrap items-center'>
         <FontAwesomeIcon
           icon={icon}
-          className={`mr-2 h-4 w-4 flex-shrink-0 ${rotation} ${colorClass}`}
+          className={`mr-2 h-4 w-4 shrink-0 ${rotation} ${colorClass}`}
           data-tooltip-id={tooltipId}
           data-tooltip-content={tooltipLabel}
           role='img'

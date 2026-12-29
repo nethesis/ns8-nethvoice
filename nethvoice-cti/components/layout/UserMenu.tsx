@@ -102,7 +102,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
       {({ open }) => (
         <>
           <MenuButton
-            className='flex rounded-full p-2.5 text-gray-700 transition-colors duration-200 hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primaryLight dark:text-gray-200 dark:hover:bg-gray-800 dark:hover:text-gray-50 dark:focus-visible:ring-primaryDark'
+            className='flex rounded-full p-2.5 text-gray-700 transition-colors duration-200 hover:bg-gray-100 hover:text-gray-900 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primaryLight dark:text-gray-200 dark:hover:bg-gray-800 dark:hover:text-gray-50 dark:focus-visible:ring-primaryDark'
             data-tooltip-id={open ? undefined : 'tooltip-user-menu'}
             data-tooltip-content={t('TopBar.Account') || ''}
           >
@@ -131,7 +131,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
             />
           )}
 
-          <MenuItems className='absolute right-0 z-10 mt-2.5 w-max min-w-40 max-w-xs origin-top-right whitespace-nowrap rounded-md bg-white py-2 shadow-lg ring-1 ring-gray-200 focus:outline-none dark:bg-gray-950 dark:ring-gray-700'>
+          <MenuItems className='absolute right-0 z-10 mt-2.5 w-max min-w-40 max-w-xs origin-top-right whitespace-nowrap rounded-md bg-white py-2 shadow-lg ring-1 ring-gray-200 focus:outline-hidden dark:bg-gray-950 dark:ring-gray-700'>
             <div className='px-4 py-2 text-sm'>
               <div className='flex flex-col gap-1'>
                 <div className='truncate font-medium text-gray-900 dark:text-gray-100'>{name}</div>

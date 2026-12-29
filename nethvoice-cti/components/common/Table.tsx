@@ -52,7 +52,7 @@ export const Table: React.FC<TableProps> = ({
   loadingRows = 8,
   emptyState,
   className = '',
-  theadClassName = 'sticky top-0 bg-gray-100 dark:bg-gray-800 z-[1]',
+  theadClassName = 'sticky top-0 bg-gray-100 dark:bg-gray-800 z-1',
   tbodyClassName = 'bg-white dark:bg-gray-950 text-gray-700 text-sm',
   trClassName = 'border-t border-gray-300 dark:border-gray-600',
   thClassName = 'px-6 py-3 text-left text-sm font-medium text-gray-900 dark:text-gray-50',
@@ -71,7 +71,7 @@ export const Table: React.FC<TableProps> = ({
   )
 
   const wrapperClasses = classNames(
-    'overflow-hidden shadow ring-1 md:rounded-lg ring-opacity-5 dark:ring-opacity-5 ring-gray-900 dark:ring-gray-100 border-[1px] border-solid rounded-xl dark:border-gray-600',
+    'overflow-hidden shadow-sm ring-1 md:rounded-lg ring-gray-900/5 dark:ring-gray-100/5 border border-solid rounded-xl dark:border-gray-600',
     containerClassName,
   )
 
@@ -203,10 +203,10 @@ export const Table: React.FC<TableProps> = ({
                       ? row[column.accessor]
                       : null}
                     {rowIndex !== 0 && colIndex === 0 ? (
-                      <div className='absolute -top-[calc(0.03rem*var(--density))] left-6 right-0 h-px bg-gray-300 dark:bg-gray-600' />
+                      <div className='absolute top-[calc(-0.03rem*var(--density))] left-6 right-0 h-px bg-gray-300 dark:bg-gray-600' />
                     ) : null}
                     {rowIndex !== 0 && colIndex === columns.length - 1 ? (
-                      <div className='absolute -top-[calc(0.03rem*var(--density))] left-0 right-6 h-px bg-gray-300 dark:bg-gray-600' />
+                      <div className='absolute top-[calc(-0.03rem*var(--density))] left-0 right-6 h-px bg-gray-300 dark:bg-gray-600' />
                     ) : null}
                   </td>
                 ))}

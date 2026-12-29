@@ -75,7 +75,7 @@ export const Select: FC<SelectProps> = ({
                 invalid
                   ? 'ring-rose-300 focus:ring-rose-500 dark:ring-rose-400'
                   : 'ring-gray-300 dark:ring-gray-600 focus:ring-primary dark:focus:ring-primaryDark',
-                'relative min-h-9 w-full cursor-default rounded-md border-0 bg-white py-1.5 pl-3 pr-10 text-left text-base text-gray-900 shadow-sm ring-1 ring-inset transition-colors duration-200 hover:bg-gray-200/70 focus:outline-none focus:ring-2 focus:ring-inset disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm sm:leading-6 dark:bg-gray-950 dark:text-gray-50 dark:hover:bg-gray-600/30',
+                'relative min-h-9 w-full cursor-default rounded-md border-0 bg-white py-1.5 pl-3 pr-10 text-left text-base text-gray-900 shadow-xs ring-1 ring-inset transition-colors duration-200 hover:bg-gray-200/70 focus:outline-hidden focus:ring-2 focus:ring-inset disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm sm:leading-6 dark:bg-gray-950 dark:text-gray-50 dark:hover:bg-gray-600/30',
                 !selectedOption && 'text-placeHolderInputText dark:text-placeHolderInputTextDark',
               )}
             >
@@ -92,13 +92,13 @@ export const Select: FC<SelectProps> = ({
               leaveFrom='opacity-100'
               leaveTo='opacity-0'
             >
-              <ListboxOptions className='absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-gray-500/5 focus:outline-none sm:text-sm dark:bg-gray-950'>
+              <ListboxOptions className='absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-gray-500/5 focus:outline-hidden sm:text-sm dark:bg-gray-950'>
                 {options.map((option) => (
                   <ListboxOption
                     key={option.value}
                     value={option.value}
                     disabled={option.disabled}
-                    className='relative cursor-default select-none py-2 pl-3 pr-9 text-gray-900 dark:text-gray-100 data-[focus]:cursor-pointer data-[focus]:bg-gray-100 data-[focus]:text-gray-950 data-[disabled]:cursor-not-allowed data-[disabled]:text-gray-500 data-[focus]:dark:bg-gray-800 data-[focus]:dark:text-gray-100'
+                    className='relative cursor-default select-none py-2 pl-3 pr-9 text-gray-900 dark:text-gray-100 data-focus:cursor-pointer data-focus:bg-gray-100 data-focus:text-gray-950 data-disabled:cursor-not-allowed data-disabled:text-gray-500 dark:data-focus:bg-gray-800 dark:data-focus:text-gray-100'
                   >
                     {({ selected }) => (
                       <>

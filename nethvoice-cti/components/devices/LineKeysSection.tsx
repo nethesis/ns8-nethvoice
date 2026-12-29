@@ -475,8 +475,8 @@ export const LineKeysSection: FC<LineKeysSectionProps> = ({ deviceId, phoneName 
                   ? 'bg-surfaceBadgeEmerald dark:bg-surfaceBadgeEmeraldDark'
                   : PHONE_KEY_CARD_CLASSES,
                 draggedUid === key.uid && 'bg-gray-100/70 dark:bg-gray-800/70',
-                isDropTarget(key.uid) && '[&>*]:invisible',
-                draggedUid !== null && '[&_*]:pointer-events-none',
+                isDropTarget(key.uid) && '*:invisible',
+                draggedUid !== null && '**:pointer-events-none',
               )}
             >
               <div className='flex items-center justify-between p-4'>

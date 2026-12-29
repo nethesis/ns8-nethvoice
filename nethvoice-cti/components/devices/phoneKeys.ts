@@ -57,7 +57,7 @@ export const notifyPhoneConfigurationSaved = (phoneName: string) => {
 }
 
 export const PHONE_KEY_CARD_CLASSES =
-  'rounded-lg border-b border-layoutDivider dark:border-layoutDividerDark bg-elevationL2Invert dark:bg-elevationL2InvertDark shadow'
+  'rounded-lg border-b border-layoutDivider dark:border-layoutDividerDark bg-elevationL2Invert dark:bg-elevationL2InvertDark shadow-sm'
 
 export const EXPANSION_KEY_CARD_CLASSES =
   'rounded-lg bg-elevationL2Invert dark:bg-elevationL2InvertDark shadow-md'

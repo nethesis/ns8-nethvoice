@@ -77,7 +77,7 @@ export const FormattedConversationTextArea: FC<FormattedConversationTextAreaProp
             style={{ willChange: 'transform' }}
           >
             {transcriptLines.map((line, index) => (
-              <div key={`${line.speaker || 'line'}-${index}`} className='whitespace-pre-wrap break-words'>
+              <div key={`${line.speaker || 'line'}-${index}`} className='whitespace-pre-wrap wrap-break-word'>
                 {line.isEmpty ? '\u00A0' : null}
                 {line.speaker && (
                   <span className='font-medium text-primaryNeutral dark:text-primaryNeutralDark'>

@@ -269,7 +269,7 @@ export const getCallIcon = (call: any) => {
         return (
           <FontAwesomeIcon
             icon={faArrowLeft}
-            className='mr-2 h-5 w-3.5 rotate-[135deg] text-green-600 dark:text-green-400'
+            className='mr-2 h-5 w-3.5 rotate-135 text-green-600 dark:text-green-400'
             aria-hidden='true'
           />
         )

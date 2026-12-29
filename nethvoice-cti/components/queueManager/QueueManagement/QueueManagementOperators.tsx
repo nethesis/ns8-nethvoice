@@ -157,7 +157,7 @@ export const QueueManagementOperators: FC<QueueManagementOperatorsProps> = ({
         />
 
         {/* divider */}
-        <div className='flex-grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
+        <div className='grow border-b border-gray-200 dark:border-gray-700 mt-1'></div>
         {expandedQueueOperators && (
           <div className='pt-6'>
             <QueueManagementFilterOperators
@@ -165,7 +165,7 @@ export const QueueManagementOperators: FC<QueueManagementOperatorsProps> = ({
               updateStatusFilter={updateStatusFilter}
               updateSort={updateSort}
             ></QueueManagementFilterOperators>
-            <div className='mx-auto text-center max-w-7xl 5xl:max-w-screen-2xl'>
+            <div className='mx-auto text-center max-w-7xl 5xl:max-w-(--breakpoint-2xl)'>
               {/* empty state */}
               {allQueuesStats &&
                 isEmpty(queueManagerStore?.queues[selectedValue?.queue]?.members) && (
@@ -185,23 +185,23 @@ export const QueueManagementOperators: FC<QueueManagementOperatorsProps> = ({
               {!allQueuesStats && !queueManagerStore?.isLoaded && (
                 <ul
                   role='list'
-                  className='mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-2 5xl:grid-cols-4 5xl:max-w-screen-2xl'
+                  className='mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-2 5xl:grid-cols-4 5xl:max-w-(--breakpoint-2xl)'
                 >
                   {Array.from(Array(24)).map((e, index) => (
                     <li key={index} className='px-1'>
                       <button
                         type='button'
-                        className='group flex w-full items-center justify-between space-x-3 rounded-lg p-2 text-left focus:outline-none focus:ring-2 focus:ring-offset-2 bg-cardBackgroud dark:bg-cardBackgroudDark cursor-default'
+                        className='group flex w-full items-center justify-between space-x-3 rounded-lg p-2 text-left focus:outline-hidden focus:ring-2 focus:ring-offset-2 bg-cardBackgroud dark:bg-cardBackgroudDark cursor-default'
                       >
                         <div className='flex min-w-0 flex-1 items-center space-x-3'>
-                          <div className='block flex-shrink-0'>
+                          <div className='block shrink-0'>
                             <div className='animate-pulse rounded-full h-10 w-10 mx-auto bg-gray-300 dark:bg-gray-600'></div>
                           </div>
                           <span className='block min-w-0 flex-1'>
-                            <div className='animate-pulse h-4 rounded bg-gray-300 dark:bg-gray-600'></div>
+                            <div className='animate-pulse h-4 rounded-sm bg-gray-300 dark:bg-gray-600'></div>
                           </span>
                         </div>
-                        <span className='inline-flex h-10 w-10 flex-shrink-0 items-center justify-center'>
+                        <span className='inline-flex h-10 w-10 shrink-0 items-center justify-center'>
                           <FontAwesomeIcon
                             icon={faAngleRight}
                             className='h-3 w-3 text-gray-400 dark:text-gray-500'
@@ -232,14 +232,14 @@ export const QueueManagementOperators: FC<QueueManagementOperatorsProps> = ({
                   >
                     <ul
                       role='list'
-                      className='mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-2 5xl:grid-cols-4 5xl:max-w-screen-2xl'
+                      className='mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-2 5xl:grid-cols-4 5xl:max-w-(--breakpoint-2xl)'
                     >
                       {infiniteScrollOperators.map((operator: any, index) => {
                         return (
                           <li key={index} className='px-1'>
-                            <div className='group flex w-full items-center justify-between space-x-3 rounded-lg py-2 px-3 text-left focus:outline-none focus:ring-2 focus:ring-offset-2 bg-cardBackgroud dark:bg-cardBackgroudDark focus:ring-primary dark:focus:ring-primary'>
+                            <div className='group flex w-full items-center justify-between space-x-3 rounded-lg py-2 px-3 text-left focus:outline-hidden focus:ring-2 focus:ring-offset-2 bg-cardBackgroud dark:bg-cardBackgroudDark focus:ring-primary dark:focus:ring-primary'>
                               <span className='flex min-w-0 flex-1 items-center space-x-3'>
-                                <span className='block flex-shrink-0 cursor-pointer'>
+                                <span className='block shrink-0 cursor-pointer'>
                                   <Avatar
                                     rounded='full'
                                     src={operators[operator?.shortname]?.avatarBase64}

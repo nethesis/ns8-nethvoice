@@ -24,7 +24,7 @@ const SliderCarousel: React.FC<SliderCarouselProps> = ({ cards, numberOfParkingN
         variant='primary'
         onClick={onClick}
         className={`${
-          currentSlide === 0 ? 'hidden' : 'absolute top-1/2 left-0 transform -translate-y-1/2 z-10'
+          currentSlide === 0 ? 'hidden!' : 'absolute top-1/2 left-0 transform -translate-y-1/2 z-10'
         }`}
       >
         <FontAwesomeIcon className='' icon={faChevronLeft} />

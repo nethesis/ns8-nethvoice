@@ -36,7 +36,7 @@ export const MobileFilterDrawer: React.FC<MobileFilterDrawerProps> = ({
           leaveFrom='opacity-100'
           leaveTo='opacity-0'
         >
-          <div className='fixed inset-0 bg-black bg-opacity-25 dark:bg-black dark:bg-opacity-25' />
+          <div className='fixed inset-0 bg-black/25 dark:bg-black/25' />
         </TransitionChild>
 
         <div className='fixed inset-0 z-40 flex'>
@@ -52,7 +52,7 @@ export const MobileFilterDrawer: React.FC<MobileFilterDrawerProps> = ({
             <DialogPanel
               className={
                 panelClassName ||
-                'relative ml-auto flex h-full w-full max-w-xs flex-col overflow-y-auto py-4 pb-6 shadow-xl bg-white dark:bg-gray-900 scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25'
+                'relative ml-auto flex h-full w-full max-w-xs flex-col overflow-y-auto py-4 pb-6 shadow-xl bg-white dark:bg-gray-900 custom-scrollbar'
               }
             >
               <div className='flex items-center justify-between px-4'>
@@ -61,7 +61,7 @@ export const MobileFilterDrawer: React.FC<MobileFilterDrawerProps> = ({
                 </h2>
                 <button
                   type='button'
-                  className='-mr-2 flex h-10 w-10 items-center justify-center rounded-md focus:outline-none focus:ring-2 p-2 bg-white text-gray-400 hover:bg-gray-50 focus:ring-primaryLight dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:focus:ring-primaryDark'
+                  className='-mr-2 flex h-10 w-10 items-center justify-center rounded-md focus:outline-hidden focus:ring-2 p-2 bg-white text-gray-400 hover:bg-gray-50 focus:ring-primaryLight dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:focus:ring-primaryDark'
                   onClick={() => setOpen(false)}
                 >
                   <span className='sr-only'>{t('Common.Close menu')}</span>

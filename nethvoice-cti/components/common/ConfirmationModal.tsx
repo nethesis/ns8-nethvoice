@@ -81,7 +81,7 @@ export const ConfirmationModal: FC<ConfirmationModalProps> = ({
             iconOnly
             onClick={onClose}
             aria-label={closeAriaLabel}
-                className='-mr-2 -mt-1 shrink-0 !text-gray-500 hover:!text-gray-700 dark:!text-gray-400 dark:hover:!text-gray-200'
+                className='-mr-2 -mt-1 shrink-0 text-gray-500! hover:text-gray-700! dark:text-gray-400! dark:hover:text-gray-200!'
           >
             <FontAwesomeIcon icon={faXmark} className='h-5 w-5' aria-hidden='true' />
           </Button>

@@ -146,7 +146,7 @@ export const FilterDisclosure: React.FC<FilterDisclosureProps> = ({
                             onChange={
                               multiple && onToggle ? () => onToggle(option.value) : onChange
                             }
-                            className='h-4 w-4 rounded border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
+                            className='h-4 w-4 rounded-sm border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
                           />
                           <label
                             htmlFor={`${idPrefix}${option.value}`}

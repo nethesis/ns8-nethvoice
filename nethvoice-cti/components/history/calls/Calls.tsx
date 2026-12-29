@@ -1001,7 +1001,7 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
       cell: () => (
         <FontAwesomeIcon
           icon={faArrowRight}
-          className='ml-0 h-4 w-4 flex-shrink-0 text-textPlaceholder dark:text-textPlaceholderDark'
+          className='ml-0 h-4 w-4 shrink-0 text-textPlaceholder dark:text-textPlaceholderDark'
           aria-hidden='true'
         />
       ),
@@ -1308,14 +1308,14 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
                             }}
                             isLoading={!isHistoryLoaded || isLoadingPagination}
                             itemsName={t('History.calls') || ''}
-                            className='!mb-0 !px-6'
+                            className='mb-0! px-6!'
                           />
                         ) : undefined
                       }
                       getRowClassName={(row: any) =>
                         row?.isInteractionRow
-                          ? `!h-auto !border-t-0 [&>td]:!py-2${
-                              row?.isLastInteraction ? ' [&>td]:!pb-4' : ''
+                          ? `h-auto! border-t-0! [&>td]:py-2! ${
+                              row?.isLastInteraction ? '[&>td]:pb-4!' : ''
                             }`
                           : ''
                       }

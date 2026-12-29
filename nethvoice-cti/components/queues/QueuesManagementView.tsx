@@ -440,7 +440,7 @@ export const QueuesManagementView: FC<QueuesManagementViewProps> = ({ className 
                       <span>{t('Queues.Pause on all queues')}</span>
                       <FontAwesomeIcon
                         icon={faChevronDown}
-                        className='ml-2 h-3 w-3 flex-shrink-0'
+                        className='ml-2 h-3 w-3 shrink-0'
                         aria-hidden='true'
                       />
                     </Button>
@@ -489,13 +489,13 @@ export const QueuesManagementView: FC<QueuesManagementViewProps> = ({ className 
             Array.from(Array(3)).map((e, i) => (
               <li
                 key={i}
-                className='col-span-1 rounded-md divide-y shadow divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-900'
+                className='col-span-1 rounded-md divide-y shadow-sm divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-900'
               >
                 <div className='px-5 py-4'>
                   {Array.from(Array(3)).map((e, j) => (
                     <div key={j} className='space-y-4 mb-4'>
-                      <div className='animate-pulse h-5 rounded bg-gray-300 dark:bg-gray-600'></div>
-                      <div className='animate-pulse h-5 rounded max-w-[75%] bg-gray-300 dark:bg-gray-600'></div>
+                      <div className='animate-pulse h-5 rounded-sm bg-gray-300 dark:bg-gray-600'></div>
+                      <div className='animate-pulse h-5 rounded-sm max-w-[75%] bg-gray-300 dark:bg-gray-600'></div>
                     </div>
                   ))}
                 </div>
@@ -509,12 +509,12 @@ export const QueuesManagementView: FC<QueuesManagementViewProps> = ({ className 
               const currentQueueMember = queue?.members?.[mainextension]
               return (
                 <div key={queue.queue}>
-                  <li className='col-span-1 rounded-md divide-y shadow divide-gray-200 bg-cardBackgroud dark:bg-cardBackgroudDark dark:divide-gray-700 '>
+                  <li className='col-span-1 rounded-md divide-y shadow-sm divide-gray-200 bg-cardBackgroud dark:bg-cardBackgroudDark dark:divide-gray-700 '>
                     {/* card header */}
                     <div className='flex flex-col pt-3 pb-5 px-5'>
                       <div className='flex w-full items-center justify-between space-x-6'>
                         <div className='flex-1 truncate'>
-                          <div className='flex items-center space-x-2 py-1 text-gray-700 dark:text-gray-200'>
+                          <div className='flex items-center gap-x-2 py-1 text-gray-700 dark:text-gray-200'>
                             <h3 className='truncate text-lg leading-6 font-medium'>{queue.name}</h3>
                             <span>{queue.queue}</span>
                             <IconSwitch
@@ -706,7 +706,7 @@ export const QueuesManagementView: FC<QueuesManagementViewProps> = ({ className 
                                       <span>{t('Queues.Pause')}</span>
                                       <FontAwesomeIcon
                                         icon={faChevronDown}
-                                        className='ml-2 h-3 w-3 flex-shrink-0'
+                                        className='ml-2 h-3 w-3 shrink-0'
                                         aria-hidden='true'
                                       />
                                     </Button>
@@ -759,7 +759,7 @@ export const QueuesManagementView: FC<QueuesManagementViewProps> = ({ className 
                                   ) : (
                                     <div className='-my-2 -mx-4 overflow-x-auto sm:-mx-6 lg:-mx-8'>
                                       <div className='inline-block min-w-full py-2 align-middle sm:px-6 lg:px-8'>
-                                        <div className='sm:rounded-md max-h-[calc(12.7rem*var(--density))] overflow-auto  scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25'>
+                                        <div className='sm:rounded-md max-h-[calc(12.7rem*var(--density))] overflow-auto  custom-scrollbar'>
                                           <table className='min-w-full divide-y divide-gray-300 dark:divide-gray-600'>
                                             <thead className='bg-gray-100 dark:bg-gray-800'>
                                               <tr>
@@ -843,7 +843,7 @@ export const QueuesManagementView: FC<QueuesManagementViewProps> = ({ className 
                                   ) : (
                                     <div className='-my-2 -mx-4 overflow-x-auto sm:-mx-6 lg:-mx-8'>
                                       <div className='inline-block min-w-full py-2 align-middle sm:px-6 lg:px-8'>
-                                        <div className='sm:rounded-md max-h-[calc(17rem*var(--density))] overflow-auto  scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25'>
+                                        <div className='sm:rounded-md max-h-[calc(17rem*var(--density))] overflow-auto  custom-scrollbar'>
                                           <table className='min-w-full divide-y divide-gray-300 dark:divide-gray-600'>
                                             <thead className='bg-gray-100 dark:bg-gray-800'>
                                               <tr>
@@ -964,7 +964,7 @@ export const QueuesManagementView: FC<QueuesManagementViewProps> = ({ className 
                                     ) : (
                                       <div
                                         id={`queue-operators-${queue.queue}`}
-                                        className='flex flex-col gap-2 border rounded-md max-h-56 overflow-auto scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25 border-gray-200 dark:border-gray-700'
+                                        className='flex flex-col gap-2 border rounded-md max-h-56 overflow-auto custom-scrollbar border-gray-200 dark:border-gray-700'
                                       >
                                         <InfiniteScroll
                                           dataLength={

@@ -211,7 +211,7 @@ export const LinesView: FC<LinesViewProps> = ({ className }): JSX.Element => {
               <div className='flex items-center'>
                 <FontAwesomeIcon
                   icon={faTurnDown}
-                  className='h-4 w-4 mr-2 rotate-[270deg]'
+                  className='h-4 w-4 mr-2 rotate-270'
                   aria-hidden='true'
                 />
                 <span>{t(`Lines.Forward`)}</span>
@@ -360,7 +360,7 @@ export const LinesView: FC<LinesViewProps> = ({ className }): JSX.Element => {
         <div className='relative w-full flex justify-center items-center'>
           <input
             type='checkbox'
-            className='h-4 w-4 rounded border-gray-300 text-primary dark:text-primaryDark focus:ring-primary dark:focus:ring-primaryDark'
+            className='h-4 w-4 rounded-sm border-gray-300 text-primary dark:text-primaryDark focus:ring-primary dark:focus:ring-primaryDark'
             ref={checkbox}
             checked={checked}
             onChange={toggleAllLines}
@@ -371,7 +371,7 @@ export const LinesView: FC<LinesViewProps> = ({ className }): JSX.Element => {
         <div className='relative w-full flex justify-center items-center py-3.5'>
           <input
             type='checkbox'
-            className='h-4 w-4 rounded border-gray-300 text-primary dark:text-primaryDark focus:ring-primary dark:focus:ring-primaryDark'
+            className='h-4 w-4 rounded-sm border-gray-300 text-primary dark:text-primaryDark focus:ring-primary dark:focus:ring-primaryDark'
             value={line.calledIdNum}
             checked={selectedLines.includes(line)}
             onChange={(e) =>
@@ -391,7 +391,7 @@ export const LinesView: FC<LinesViewProps> = ({ className }): JSX.Element => {
         selectedLines?.length > 0 ? (
           <button
             type='button'
-            className='inline-flex items-center rounded bg-white dark:bg-gray-600 px-2 py-1 text-sm font-semibold shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-white dark:hover:bg-gray-500'
+            className='inline-flex items-center rounded-sm bg-white dark:bg-gray-600 px-2 py-1 text-sm font-semibold shadow-xs ring-1 ring-inset ring-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-white dark:hover:bg-gray-500'
             onClick={() => {
               checkSelectedLines(selectedLines)
             }}
@@ -500,8 +500,8 @@ export const LinesView: FC<LinesViewProps> = ({ className }): JSX.Element => {
                   }
                   scrollable={true}
                   trClassName='h-[calc(84px*var(--density))]'
-                  theadClassName='sticky top-0 bg-gray-100 dark:bg-gray-800 z-[1]'
-                  tbodyClassName='text-sm divide-y divide-gray-200 bg-white dark:bg-gray-950 text-gray-700 dark:divide-gray-700 dark:text-gray-200'
+                  theadClassName='sticky top-0 bg-gray-100 dark:bg-gray-800 z-1'
+                  tbodyClassName='text-sm [&>tr]:border-gray-200 bg-white dark:bg-gray-950 text-gray-700 dark:[&>tr]:border-gray-700 dark:text-gray-200'
                   footer={
                     !linesError && !!lines?.length ? (
                       <Pagination
@@ -526,7 +526,7 @@ export const LinesView: FC<LinesViewProps> = ({ className }): JSX.Element => {
                         }}
                         isLoading={!isLinesLoaded}
                         itemsName={t('Lines.Lines') || ''}
-                        className='!mb-0 !px-6'
+                        className='mb-0! px-6!'
                       />
                     ) : undefined
                   }

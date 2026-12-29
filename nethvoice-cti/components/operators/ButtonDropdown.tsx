@@ -89,14 +89,14 @@ export const ButtonDropdown: React.FC<ButtonDropdownProps> = ({
             leaveFrom='transform opacity-100 scale-100'
             leaveTo='transform opacity-0 scale-95'
           >
-            <MenuItems className='absolute right-[calc(-7.5rem*var(--density))] z-10 -mr-1 mt-2 w-56 origin-top-right bg-white shadow-lg rounded-md ring-1 ring-black ring-opacity-5 focus:outline-none'>
-              <div className='py-1 flex-col overflow-hidden shadow-lg ring-1 ring-gray-200 dark:ring-gray-700 ring-opacity-1 rounded-md dark:border-gray-700 dark:bg-gray-900'>
+            <MenuItems className='absolute right-[calc(-7.5rem*var(--density))] z-10 -mr-1 mt-2 w-56 origin-top-right bg-white shadow-lg rounded-md ring-1 ring-black/5 focus:outline-hidden'>
+              <div className='py-1 flex-col overflow-hidden shadow-lg ring-1 ring-gray-200 dark:ring-gray-700 rounded-md dark:border-gray-700 dark:bg-gray-900'>
                 {Object.entries(operatorDevices)
                   .filter(([key, value]) => value !== undefined && value !== null)
                   .map(([key, value]: [any, any]) => (
                     <MenuItem key={key}>
                       {() => (
-                        <div className='py-1 px-3.5 data-[focus]:bg-gray-100 data-[focus]:text-gray-900 data-[focus]:dark:bg-gray-700 text-gray-700 dark:text-gray-200'>
+                        <div className='py-1 px-3.5 data-focus:bg-gray-100 data-focus:text-gray-900 dark:data-focus:bg-gray-700 text-gray-700 dark:text-gray-200'>
                           {key === 'mainExtension' && (
                             <div
                               className='py-2 sm:grid sm:grid-cols-2 sm:gap-3 cursor-pointer'
@@ -106,7 +106,7 @@ export const ButtonDropdown: React.FC<ButtonDropdownProps> = ({
                                 <div className='flex items-center text-sm text-gray-900 dark:text-gray-200'>
                                   <FontAwesomeIcon
                                     icon={faPhone}
-                                    className='mr-2 h-4 w-4 flex-shrink-0 text-gray-500 dark:text-gray-300'
+                                    className='mr-2 h-4 w-4 shrink-0 text-gray-500 dark:text-gray-300'
                                     aria-hidden='true'
                                   />
                                   <span className='truncate'>{value}</span>
@@ -123,7 +123,7 @@ export const ButtonDropdown: React.FC<ButtonDropdownProps> = ({
                                 <div className='flex items-center text-sm text-gray-900 dark:text-gray-200'>
                                   <FontAwesomeIcon
                                     icon={faMobileScreenButton}
-                                    className='mr-2 h-4 w-4 flex-shrink-0 text-gray-500 dark:text-gray-300'
+                                    className='mr-2 h-4 w-4 shrink-0 text-gray-500 dark:text-gray-300'
                                     aria-hidden='true'
                                   />
                                   <span className='truncate'>{value}</span>

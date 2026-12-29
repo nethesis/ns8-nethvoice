@@ -122,7 +122,7 @@ export const OperatorSummary = forwardRef<HTMLButtonElement, OperatorSummaryProp
           {...props}
         >
           <div className='flex items-center'>
-            <div className='flex-shrink-0 mr-4'>
+            <div className='shrink-0 mr-4'>
               <Avatar
                 size='extra_large'
                 src={operator?.avatarBase64}

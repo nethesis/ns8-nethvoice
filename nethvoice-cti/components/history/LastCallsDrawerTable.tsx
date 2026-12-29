@@ -196,7 +196,7 @@ export const LastCallsDrawerTable = forwardRef<HTMLButtonElement, LastCallsDrawe
         // arrow in red.
         const icon: IconDefinition =
           isAnswered || isOutgoing ? faArrowLeft : (faMissed as IconDefinition)
-        const rotation = isOutgoing ? 'rotate-[135deg]' : isAnswered ? '-rotate-45' : ''
+        const rotation = isOutgoing ? 'rotate-135' : isAnswered ? '-rotate-45' : ''
         // Unique per call: a static id would be shared by every row of the list.
         const tooltipId = `tooltip-switchboard-call-status-${call?.uniqueid ?? call?.linkedid}`
 
@@ -205,7 +205,7 @@ export const LastCallsDrawerTable = forwardRef<HTMLButtonElement, LastCallsDrawe
             <FontAwesomeIcon
               icon={icon}
               className={
-                `h-5 w-3.5 flex-shrink-0 ${rotation} ` +
+                `h-5 w-3.5 shrink-0 ${rotation} ` +
                 (isAnswered
                   ? getAnsweredIconColorClass(call.disposition)
                   : 'text-iconStatusBusy dark:text-iconStatusBusyDark')
@@ -309,7 +309,7 @@ export const LastCallsDrawerTable = forwardRef<HTMLButtonElement, LastCallsDrawe
                                   <td className='w-8 pl-2 pr-4 py-4 align-top'>
                                     <FontAwesomeIcon
                                       icon={faArrowRight}
-                                      className='ml-0 h-4 w-4 flex-shrink-0 text-gray-500 dark:text-gray-600'
+                                      className='ml-0 h-4 w-4 shrink-0 text-gray-500 dark:text-gray-600'
                                       aria-hidden='true'
                                     />
                                   </td>

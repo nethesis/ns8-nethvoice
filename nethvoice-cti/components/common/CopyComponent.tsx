@@ -91,7 +91,7 @@ const CopyToClipboard: React.FC<CopyToClipboardProps> = ({
               <motion.div
                 {...getAnimationProps()}
                 transition={{ duration: 0.3 }}
-                className='absolute dark:bg-gray-100 bg-gray-800 dark:text-gray-900 text-gray-50 text-xs px-2 py-2 rounded shadow-lg w-40 text-center z-10'
+                className='absolute dark:bg-gray-100 bg-gray-800 dark:text-gray-900 text-gray-50 text-xs px-2 py-2 rounded-sm shadow-lg w-40 text-center z-10'
                 style={getPositionStyles()}
               >
                 {t('Common.Copied to clipboard')}

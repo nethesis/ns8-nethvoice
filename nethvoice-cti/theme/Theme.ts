@@ -3,7 +3,7 @@
 
 const theme = {
   button: {
-    base: 'inline-flex content-center items-center justify-center font-medium tracking-wide transition-colors duration-200 transform focus:outline-none focus:z-20 disabled:cursor-not-allowed',
+    base: 'inline-flex content-center items-center justify-center font-medium tracking-wide transition-colors duration-200 translate-x-0 focus:outline-hidden focus:z-20 disabled:cursor-not-allowed',
     phoneIslandBase:
       'pi-flex pi-content-center pi-items-center pi-justify-center pi-tracking-wide pi-duration-200 pi-transform pi-outline-none focus:pi-ring-2 focus:pi-z-20 focus:pi-ring-offset-2 disabled:pi-opacity-40 disabled:pi-cursor-not-allowed pi-border pi-border-transparent focus:pi-ring-offset-white dark:focus:pi-ring-offset-black pi-text-sm pi-leading-4 pi-col-start-auto pi-transition-color pi-shrink-0',
     primary:
@@ -11,21 +11,21 @@ const theme = {
     secondary:
       'border border-transparent focus:ring-primaryLight bg-primaryLighter text-primaryDark hover:bg-primaryLighter dark:focus:ring-primaryDark dark:bg-primaryDarker dark:text-primaryLight dark:hover:bg-primaryDarker focus:ring-2 focus:ring-offset-2',
     white:
-      'border shadow-sm border-gray-300 dark:border-gray-500 bg-transparent dark:bg-transparent text-primary dark:text-primaryDark hover:primaryHover dark:hover:primaryHoverDark hover:bg-gray-200 hover:bg-opacity-30 dark:hover:bg-gray-600 dark:hover:bg-opacity-30 focus:ring-primaryLight dark:focus:ring-primaryDark focus:ring-2 focus:ring-offset-2 leading-5 text-sm font-medium',
+      'border shadow-xs border-gray-300 dark:border-gray-500 bg-transparent dark:bg-transparent text-primary dark:text-primaryDark hover:primaryHover dark:hover:primaryHoverDark hover:bg-gray-200/30 dark:hover:bg-gray-600/30 focus:ring-primaryLight dark:focus:ring-primaryDark focus:ring-2 focus:ring-offset-2 leading-5 text-sm font-medium',
     whiteDanger:
-      'border shadow-sm border-gray-300 dark:border-gray-500 bg-transparent dark:bg-transparent text-red-700 dark:text-red-500 hover:bg-gray-200 hover:bg-opacity-30 dark:hover:bg-gray-600 dark:hover:bg-opacity-30 focus:ring-primaryLight dark:focus:ring-primaryDark focus:ring-2 focus:ring-offset-2 leading-5 text-sm font-medium',
-    ai: 'group border shadow-sm border-gray-300 dark:border-gray-500 bg-transparent dark:bg-transparent enabled:hover:bg-gray-200 enabled:hover:bg-opacity-70 dark:enabled:hover:bg-gray-600 dark:enabled:hover:bg-opacity-30 focus:ring-primaryLight dark:focus:ring-primaryDark focus:ring-2 focus:ring-offset-2 leading-5 text-sm font-medium',
+      'border shadow-xs border-gray-300 dark:border-gray-500 bg-transparent dark:bg-transparent text-red-700 dark:text-red-500 hover:bg-gray-200/30 dark:hover:bg-gray-600/30 focus:ring-primaryLight dark:focus:ring-primaryDark focus:ring-2 focus:ring-offset-2 leading-5 text-sm font-medium',
+    ai: 'group border shadow-xs border-gray-300 dark:border-gray-500 bg-transparent dark:bg-transparent enabled:hover:bg-gray-200/70 dark:enabled:hover:bg-gray-600/30 focus:ring-primaryLight dark:focus:ring-primaryDark focus:ring-2 focus:ring-offset-2 leading-5 text-sm font-medium',
     ghost:
-      'border border-transparent text-primary dark:text-primaryDark hover:bg-gray-200 hover:bg-opacity-30 dark:hover:bg-gray-600 dark:hover:bg-opacity-30 focus:ring-2 focus:ring-primaryLight dark:focus:ring-primaryDark focus:ring-offset-2 leading-5 text-sm font-medium',
+      'border border-transparent text-primary dark:text-primaryDark hover:bg-gray-200/30 dark:hover:bg-gray-600/30 focus:ring-2 focus:ring-primaryLight dark:focus:ring-primaryDark focus:ring-offset-2 leading-5 text-sm font-medium',
     dashboard:
       'border-gray-300 text-primary dark:text-primaryDark hover:bg-gray-200 dark:border-gray-600  dark:hover:bg-gray-700 dark:hover:disabled:bg-transparent hover:disabled:bg-transparent dark:focus:ring-primaryDark',
     danger:
       'border border-transparent focus:ring-rose-500 bg-rose-600 hover:bg-rose-700 text-white dark:focus:ring-rose-600 dark:bg-rose-700 dark:hover:bg-rose-800 dark:text-white focus:ring-2 focus:ring-offset-2',
-    call: 'bg-phoneIslandCall dark:bg-phoneIslandCallDark hover:bg-phoneIslandCallHover dark:hover:bg-phoneIslandCallHoverDark focus:ring-green-500 focus:dark:ring-200 text-iconPrimaryInvert dark:text-iconPrimaryInvertDark h-12 pi-w-12 rounded-full',
+    call: 'bg-phoneIslandCall dark:bg-phoneIslandCallDark hover:bg-phoneIslandCallHover dark:hover:bg-phoneIslandCallHoverDark focus:ring-green-500 text-iconPrimaryInvert dark:text-iconPrimaryInvertDark h-12 pi-w-12 rounded-full',
     primaryPhoneIsland:
       'bg-phoneIslandActive dark:bg-phoneIslandActiveDark hover:bg-gray-500 dark:hover:bg-gray-50 focus:ring-emerald-500 dark:focus:ring-emerald-300 text-phoneIslandPrimaryInvert dark:text-phoneIslandPrimaryInvertDark h-12 w-12 rounded-full',
     rounded: {
-      small: 'rounded',
+      small: 'rounded-sm',
       base: 'rounded-md',
       full: 'rounded-full',
     },
@@ -44,9 +44,9 @@ const theme = {
   },
   switch: {
     background:
-      'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primaryLight dark:focus:ring-primaryDark',
+      'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-primaryLight dark:focus:ring-primaryDark',
     circle:
-      'pointer-events-none inline-block h-5 w-5 transform rounded-full shadow ring-0 transition duration-200 ease-in-out bg-white dark:bg-gray-200',
+      'pointer-events-none inline-block h-5 w-5 transform rounded-full shadow-sm ring-0 transition duration-200 ease-in-out bg-white dark:bg-gray-200',
     on: {
       translate: 'translate-x-5',
       gray: 'bg-gray-400 dark:bg-gray-500',
@@ -59,7 +59,7 @@ const theme = {
     },
   },
   iconSwitch: {
-    base: 'transition-colors duration-200 transform focus:outline-none focus:ring-2 focus:z-20 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed inline-block cursor-pointer rounded-md text-gray-700 hover:bg-gray-200 focus:ring-primaryLight dark:text-gray-100 dark:hover:bg-gray-900 dark:focus:ring-primaryDark',
+    base: 'transition-colors duration-200 translate-x-0 focus:outline-hidden focus:ring-2 focus:z-20 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed inline-block cursor-pointer rounded-md text-gray-700 hover:bg-gray-200 focus:ring-primaryLight dark:text-gray-100 dark:hover:bg-gray-900 dark:focus:ring-primaryDark',
     sizes: {
       small: 'px-1.5 py-1 text-xs',
       base: 'px-2 py-1 text-base',
@@ -74,7 +74,7 @@ const theme = {
     iconDisabled: 'text-gray-500 dark:text-gray-400',
   },
   input: {
-    base: 'block w-full relative focus:z-[8] disabled:cursor-not-allowed bg-bgInput dark:bg-bgInputDark text-gray-900  dark:text-gray-100  disabled:border-gray-200 disabled:bg-gray-50 disabled:text-gray-500 dark:disabled:border-gray-700 dark:disabled:bg-gray-900 dark:disabled:text-gray-400',
+    base: 'block w-full relative focus:z-8 disabled:cursor-not-allowed bg-bgInput dark:bg-bgInputDark text-gray-900  dark:text-gray-100  disabled:border-gray-200 disabled:bg-gray-50 disabled:text-gray-500 dark:disabled:border-gray-700 dark:disabled:bg-gray-900 dark:disabled:text-gray-400',
     label: 'text-sm font-medium text-inputText dark:text-inputTextDark',
     placeholder: {
       base: 'placeholder:text-placeHolderInputText dark:placeholder:text-placeHolderInputTextDark',
@@ -97,7 +97,7 @@ const theme = {
         'border-rose-500 focus:border-rose-500 focus:ring-rose-500 dark:border-rose-400 dark:focus:border-rose-400 dark:focus:ring-rose-400',
     },
     icon: {
-      base: 'absolute flex items-center z-[9]',
+      base: 'absolute flex items-center z-9',
       gray: 'text-inputIcon dark:text-inputIconDark autofill:text-red-500',
       red: 'text-red-500 dark:text-red-400',
       left: 'inset-y-0 left-0 pl-3',
@@ -119,7 +119,7 @@ const theme = {
     },
   },
   textarea: {
-    base: 'block w-full rounded-md border px-3 py-2 text-sm shadow-sm resize-y focus:z-[8] disabled:cursor-not-allowed bg-surfaceBackgroundInput dark:bg-surfaceBackgroundInputDark text-gray-900 dark:text-gray-100 disabled:border-gray-200 disabled:bg-gray-50 disabled:text-gray-500 dark:disabled:border-gray-700 dark:disabled:bg-gray-900 dark:disabled:text-gray-400',
+    base: 'block w-full rounded-md border px-3 py-2 text-sm shadow-xs resize-y focus:z-8 disabled:cursor-not-allowed bg-surfaceBackgroundInput dark:bg-surfaceBackgroundInputDark text-gray-900 dark:text-gray-100 disabled:border-gray-200 disabled:bg-gray-50 disabled:text-gray-500 dark:disabled:border-gray-700 dark:disabled:bg-gray-900 dark:disabled:text-gray-400',
     label: 'text-sm font-medium text-inputText dark:text-inputTextDark',
     optional: 'text-xs text-gray-500 dark:text-gray-400',
     placeholder: {
@@ -141,7 +141,7 @@ const theme = {
   },
   modal: {
     panel: {
-      base: 'relative transform overflow-hidden rounded-lg text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-lg bg-white dark:bg-gray-900',
+      base: 'relative translate-x-0 overflow-hidden rounded-lg text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-lg bg-white dark:bg-gray-900',
       transition: {
         enter: 'ease-out duration-300',
         enterFrom: 'opacity-0',
@@ -154,7 +154,7 @@ const theme = {
     content:
       'px-4 pt-5 pb-4 sm:p-6 sm:pb-4 sm:flex sm:items-start bg-white text-gray-900 dark:bg-gray-900 dark:text-gray-100',
     background: {
-      base: 'fixed inset-0 bg-opacity-75 dark:bg-opacity-75 transition-opacity bg-gray-500 dark:bg-gray-500',
+      base: 'fixed inset-0 transition-opacity bg-gray-500/75 dark:bg-gray-500/75',
       transition: {
         enter: 'ease-out duration-300',
         enterFrom: 'opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95',
@@ -348,7 +348,7 @@ const theme = {
   badge: {
     base: 'inline-flex font-medium items-center',
     rounded: {
-      base: 'rounded',
+      base: 'rounded-sm',
       full: 'rounded-full',
     },
     sizes: {
@@ -420,7 +420,7 @@ const theme = {
     },
     deleteAvatar: {
       button:
-        'absolute -top-1 -right-1 block bg-gray-200 dark:bg-gray-500 hover:bg-gray-400 hover:dark:bg-gray-600 rounded-full h-8 w-8  flex items-center justify-center p-[0.25 rem] text-gray-500 hover:text-gray-300 dark:text-gray-300',
+        'absolute -top-1 -right-1 block bg-gray-200 dark:bg-gray-500 hover:bg-gray-400 dark:hover:bg-gray-600 rounded-full h-8 w-8  flex items-center justify-center p-[0.25 rem] text-gray-500 hover:text-gray-300 dark:text-gray-300',
       base: 'h-5 w-5',
     },
     rounded: {
@@ -449,7 +449,7 @@ const theme = {
       centered: 'justify-center',
     },
     items: {
-      base: 'absolute z-10 origin-top-right rounded-md  shadow-lg ring-1 ring-opacity-5 focus:outline-none bg-white ring-black dark:bg-gray-900 dark:ring-gray-700',
+      base: 'absolute z-10 origin-top-right rounded-md  shadow-lg ring-1 focus:outline-hidden bg-white ring-black/5 dark:bg-gray-900 dark:ring-gray-700',
       position: {
         right: 'left-0 w-60 mt-2',
         left: 'right-0 w-60 mt-2',
@@ -475,7 +475,7 @@ const theme = {
     },
   },
   card: {
-    base: 'block max-w-md rounded-lg border shadow bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700',
+    base: 'block max-w-md rounded-lg border shadow-sm bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700',
     wrapper: {
       border: 'border-t-2',
       rounded: 'rounded-lg',
@@ -518,7 +518,7 @@ const theme = {
     },
   },
   toast: {
-    base: 'pointer-events-auto relative max-w-xl overflow-hidden rounded-lg bg-elevationL2Invert dark:bg-elevationL2InvertDark shadow-lg ring-1 ring-black ring-opacity-5 border border-gray-200/60 dark:border-gray-700/60 rounded-lg p-6 pr-16 w-full flex items-center',
+    base: 'pointer-events-auto relative max-w-xl overflow-hidden rounded-lg bg-elevationL2Invert dark:bg-elevationL2InvertDark shadow-lg ring-1 ring-black/5 border border-gray-200/60 dark:border-gray-700/60 rounded-lg p-6 pr-16 w-full flex items-center',
     type: {
       info: '',
       error: '',
@@ -552,7 +552,7 @@ const theme = {
     base: 'bg-white mt-1 w-full border-gray-300 dark:bg-gray-900 dark:border-gray-600 dark:disabled:bg-gray-900 dark:disabled:border-gray-700 dark:disabled:text-gray-400 dark:focus:border-primaryDark dark:focus:ring-primaryDark dark:placeholder:text-gray-500 dark:text-gray-100 disabled:bg-gray-50 disabled:border-gray-200 disabled:cursor-not-allowed disabled:text-gray-500 focus:border-primaryLight focus:ring-primaryLight placeholder:text-gray-500 rounded-md sm:text-sm text-gray-900',
   },
   datePicker: {
-    base: 'bg-white border-gray-300 dark:bg-gray-900 dark:border-gray-600 dark:disabled:bg-gray-900 dark:disabled:border-gray-700 dark:disabled:text-gray-400 dark:focus:border-primaryDark dark:focus:ring-primaryDark dark:placeholder:text-gray-400 dark:placeholder:text-gray-500 dark:text-gray-100 disabled:bg-gray-50 disabled:border-gray-200 disabled:cursor-not-allowed disabled:text-gray-500 focus:border-primaryLight focus:ring-primaryLight placeholder:text-gray-400 placeholder:text-gray-500 rounded-md sm:text-sm text-gray-900 w-full',
+    base: 'bg-white border-gray-300 dark:bg-gray-900 dark:border-gray-600 dark:disabled:bg-gray-900 dark:disabled:border-gray-700 dark:disabled:text-gray-400 dark:focus:border-primaryDark dark:focus:ring-primaryDark dark:placeholder:text-gray-400 dark:placeholder:text-gray-500 dark:text-gray-100 disabled:bg-gray-50 disabled:border-gray-200 disabled:cursor-not-allowed disabled:text-gray-500 focus:border-primaryLight focus:ring-primaryLight placeholder:text-gray-400 placeholder:text-gray-500 rounded-md sm:text-sm text-gray-900 w-full [&~div>.shadow-sm]:shadow-xs',
   },
 }
 

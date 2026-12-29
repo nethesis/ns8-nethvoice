@@ -76,12 +76,12 @@ export const DeviceMenu: React.FC<DeviceMenuProps> = ({
               onMouseEnter={() => setDeviceMenuOpen(true)}
               onMouseLeave={() => setDeviceMenuOpen(false)}
             >
-              <div className='overflow-hidden shadow-lg ring-1 ring-gray-200 dark:ring-gray-700 ring-opacity-1 rounded-md'>
+              <div className='overflow-hidden shadow-lg ring-1 ring-gray-200 dark:ring-gray-700 rounded-md'>
                 <div className='relative bg-white dark:border-gray-700 dark:bg-gray-900 py-2'>
                   {filteredDevices.map((device: any) => (
                     <Dropdown.Item key={device?.id} onClick={() => setMainDeviceId(device)}>
                       <div className='min-w-0'>
-                        <div className='flex items-center space-x-2 min-w-0'>
+                        <div className='flex items-center gap-x-2 min-w-0'>
                           {device?.id === profile?.default_device?.id ? (
                             <FontAwesomeIcon
                               icon={faCheck}

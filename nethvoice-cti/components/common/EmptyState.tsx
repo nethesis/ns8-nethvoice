@@ -25,7 +25,7 @@ export const EmptyState: FC<EmptyStateProps> = ({
     <div
       className={classNames(
         'w-full text-sm',
-        variant === 'card' && 'bg-white shadow dark:bg-gray-800 px-6 py-7 sm:rounded-md sm:px-8',
+        variant === 'card' && 'bg-white shadow-sm dark:bg-gray-800 px-6 py-7 sm:rounded-md sm:px-8',
         variant === 'plain' && 'px-6 py-7 sm:px-8',
         className,
       )}
@@ -33,7 +33,7 @@ export const EmptyState: FC<EmptyStateProps> = ({
       <div className='flex flex-col items-center text-center'>
         {icon && (
           // the size is set here, whatever the caller passes, so every empty state matches
-          <div className='mb-5 text-gray-400 dark:text-gray-400 [&_svg]:!h-14 [&_svg]:!w-14'>
+          <div className='mb-5 text-gray-400 dark:text-gray-400 [&_svg]:h-14! [&_svg]:w-14!'>
             {icon}
           </div>
         )}

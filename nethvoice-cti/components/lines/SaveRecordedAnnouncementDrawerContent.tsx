@@ -113,7 +113,7 @@ export const SaveRecordedAnnouncementDrawerContent = forwardRef<
           <legend className='sr-only'>Announcement type</legend>
           <div className='space-y-4 sm:flex sm:items-center sm:space-y-0 sm:space-x-10'>
             {dateRuleInformations.map((dateRuleInformation) => (
-              <div key={dateRuleInformation.id} className='flex items-center justify-between mt-1'>
+              <div key={dateRuleInformation.id} className='flex items-center justify-between first:mt-1'>
                 <div className='flex items-center'>
                   <input
                     id={dateRuleInformation.id}

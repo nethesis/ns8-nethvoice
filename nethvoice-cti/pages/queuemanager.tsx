@@ -129,7 +129,7 @@ const QueueManager: NextPage = () => {
                 <select
                   id='tabs'
                   name='tabs'
-                  className='block w-full rounded-md py-2 pl-3 pr-10 text-base focus:outline-none sm:text-sm border-gray-300 focus:border-primary focus:ring-primary dark:border-gray-600 dark:focus:border-primaryDark dark:focus:ring-primaryDark dark:bg-gray-900'
+                  className='block w-full rounded-md py-2 pl-3 pr-10 text-base focus:outline-hidden sm:text-sm border-gray-300 focus:border-primary focus:ring-primary dark:border-gray-600 dark:focus:border-primaryDark dark:focus:ring-primaryDark dark:bg-gray-900'
                   defaultValue={currentSection}
                   onChange={(event) => changeSection(event.target.value)}
                 >
@@ -139,7 +139,7 @@ const QueueManager: NextPage = () => {
                 </select>
               </div>
               {/* desktop tabs */}
-              <div className='hidden sm:block overflow-y-hidden scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25'>
+              <div className='hidden sm:block overflow-y-hidden custom-scrollbar'>
                 <div className='border-b border-gray-300 dark:border-gray-600'>
                   <nav className='-mb-px flex space-x-8' aria-label='Tabs'>
                     {items.map((item: any) => (

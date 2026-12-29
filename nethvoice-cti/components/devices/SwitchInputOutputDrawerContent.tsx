@@ -67,7 +67,7 @@ export const SwitchInputOutputDrawerContent = forwardRef<
     inputTheme.base,
     inputTheme.rounded.base,
     inputTheme.colors.gray,
-    'relative w-full cursor-default border px-3 py-1.5 pr-10 text-left text-sm leading-5 shadow-sm focus:outline-none data-[disabled]:opacity-50 data-[disabled]:cursor-not-allowed',
+    'relative w-full cursor-default border px-3 py-1.5 pr-10 text-left text-sm leading-5 shadow-xs focus:outline-hidden data-disabled:opacity-50 data-disabled:cursor-not-allowed',
   )
 
   useEffect(() => {
@@ -224,11 +224,11 @@ export const SwitchInputOutputDrawerContent = forwardRef<
                       leaveFrom='opacity-100'
                       leaveTo='opacity-0'
                     >
-                      <ListboxOptions className='absolute z-10 mt-1 w-full overflow-auto  scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25 rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-gray-500/5 dark:bg-gray-950 focus:outline-none sm:text-sm h-auto'>
+                      <ListboxOptions className='absolute z-10 mt-1 w-full overflow-auto  custom-scrollbar rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-gray-500/5 dark:bg-gray-950 focus:outline-hidden sm:text-sm h-auto'>
                         {Object.entries<any>(audioInputs)?.map(([audioInputId, audioInputInfo]) => (
                           <ListboxOption
                             key={audioInputId}
-                            className='relative cursor-default select-none py-2 pl-3 pr-9 text-gray-900 dark:text-gray-100 data-[focus]:cursor-pointer data-[focus]:bg-gray-100 data-[focus]:text-gray-950 data-[focus]:dark:bg-gray-800 data-[focus]:dark:text-gray-100'
+                            className='relative cursor-default select-none py-2 pl-3 pr-9 text-gray-900 dark:text-gray-100 data-focus:cursor-pointer data-focus:bg-gray-100 data-focus:text-gray-950 dark:data-focus:bg-gray-800 dark:data-focus:text-gray-100'
                             value={audioInputInfo}
                           >
                             {({ selected, active }) => (
@@ -322,12 +322,12 @@ export const SwitchInputOutputDrawerContent = forwardRef<
                       leaveFrom='opacity-100'
                       leaveTo='opacity-0'
                     >
-                      <ListboxOptions className='absolute z-10 mt-1 w-full overflow-auto  scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25 rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-gray-500/5 dark:bg-gray-950 focus:outline-none sm:text-sm h-auto'>
+                      <ListboxOptions className='absolute z-10 mt-1 w-full overflow-auto  custom-scrollbar rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-gray-500/5 dark:bg-gray-950 focus:outline-hidden sm:text-sm h-auto'>
                         {Object.entries<any>(audioOutputs)?.map(
                           ([audioOutputId, audioOutputInfo]) => (
                             <ListboxOption
                               key={audioOutputId}
-                              className='relative cursor-default select-none py-2 pl-3 pr-9 text-gray-900 dark:text-gray-100 data-[focus]:cursor-pointer data-[focus]:bg-gray-100 data-[focus]:text-gray-950 data-[focus]:dark:bg-gray-800 data-[focus]:dark:text-gray-100'
+                              className='relative cursor-default select-none py-2 pl-3 pr-9 text-gray-900 dark:text-gray-100 data-focus:cursor-pointer data-focus:bg-gray-100 data-focus:text-gray-950 dark:data-focus:bg-gray-800 dark:data-focus:text-gray-100'
                               value={audioOutputInfo}
                             >
                               {({ selected }) => (
@@ -422,11 +422,11 @@ export const SwitchInputOutputDrawerContent = forwardRef<
                       leaveFrom='opacity-100'
                       leaveTo='opacity-0'
                     >
-                      <ListboxOptions className='absolute z-10 mt-1 w-full overflow-auto  scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25 rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-gray-500/5 dark:bg-gray-950 focus:outline-none sm:text-sm h-auto'>
+                      <ListboxOptions className='absolute z-10 mt-1 w-full overflow-auto  custom-scrollbar rounded-md bg-white py-1 text-base shadow-lg ring-1 ring-gray-500/5 dark:bg-gray-950 focus:outline-hidden sm:text-sm h-auto'>
                         {videoInputs?.map((videoInputInfo, videoInputId) => (
                           <ListboxOption
                             key={videoInputId}
-                            className='relative cursor-default select-none py-2 pl-3 pr-9 text-gray-900 dark:text-gray-100 data-[focus]:cursor-pointer data-[focus]:bg-gray-100 data-[focus]:text-gray-950 data-[focus]:dark:bg-gray-800 data-[focus]:dark:text-gray-100'
+                            className='relative cursor-default select-none py-2 pl-3 pr-9 text-gray-900 dark:text-gray-100 data-focus:cursor-pointer data-focus:bg-gray-100 data-focus:text-gray-950 dark:data-focus:bg-gray-800 dark:data-focus:text-gray-100'
                             value={videoInputInfo}
                           >
                             {({ selected, active }) => (

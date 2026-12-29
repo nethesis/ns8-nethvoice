@@ -245,10 +245,10 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
 
   return (
     <header className='w-full'>
-      <div className='relative z-50 flex h-16 flex-shrink-0 border-b shadow-sm border-gray-200 dark:border-gray-700 bg-topbar dark:bg-topbarDark'>
+      <div className='relative z-50 flex h-16 shrink-0 border-b shadow-xs border-gray-200 dark:border-gray-700 bg-topbar dark:bg-topbarDark'>
         <button
           type='button'
-          className='border-r px-4 focus:outline-none focus:ring-2 focus:ring-inset md:hidden focus:ring-primaryLight border-gray-200 text-gray-500 dark:focus:ring-primaryDark dark:border-gray-700 dark:text-gray-400'
+          className='border-r px-4 focus:outline-hidden focus:ring-2 focus:ring-inset md:hidden focus:ring-primaryLight border-gray-200 text-gray-500 dark:focus:ring-primaryDark dark:border-gray-700 dark:text-gray-400'
           onClick={openMobileCb}
         >
           <span className='sr-only'>{t('TopBar.Open sidebar')}</span>
@@ -269,7 +269,7 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
                 }
                 rounded='full'
                 size='small'
-                className='z-[100]'
+                className='z-100'
               >
                 <FontAwesomeIcon
                   icon={

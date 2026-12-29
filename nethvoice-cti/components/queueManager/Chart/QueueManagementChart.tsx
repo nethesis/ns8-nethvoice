@@ -407,7 +407,7 @@ export const QueueManagementChart: FC<QueueManagementChartProps> = ({
                   numericTooltip={true}
                 />
               </div>
-              <div className='overflow-auto  scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25 mt-4 max-h-56 w-full'>
+              <div className='overflow-auto  custom-scrollbar mt-4 max-h-56 w-full'>
                 <ul
                   role='list'
                   className='bg-cardBackgroud dark:bg-cardBackgroudDark text-sm'
@@ -439,7 +439,7 @@ export const QueueManagementChart: FC<QueueManagementChartProps> = ({
                           <div className='min-w-0 flex-1 px-2 py-2'>
                             <div className='flex flex-col justify-center'>
                               {/* line skeleton */}
-                              <div className='animate-pulse h-3 rounded bg-gray-300 dark:bg-gray-600'></div>
+                              <div className='animate-pulse h-3 rounded-sm bg-gray-300 dark:bg-gray-600'></div>
                             </div>
                           </div>
                         </div>

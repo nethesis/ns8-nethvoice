@@ -695,7 +695,7 @@ export default function Login() {
       data-tooltip-id='tooltip-login-password-visibility'
       data-tooltip-content={passwordToggleLabel}
       data-tooltip-hidden={passwordTooltipHidden}
-      className='flex items-center justify-center rounded text-inputIcon focus:outline-none focus-visible:ring-2 focus-visible:ring-primaryLight dark:text-inputIconDark dark:focus-visible:ring-primaryDark'
+      className='flex items-center justify-center rounded-sm text-inputIcon focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primaryLight dark:text-inputIconDark dark:focus-visible:ring-primaryDark'
     >
       <FontAwesomeIcon icon={pwdVisible ? faEyeSlash : faEye} className='h-4 w-4' aria-hidden='true' />
     </button>
@@ -799,7 +799,7 @@ export default function Login() {
                 type='checkbox'
                 checked={rememberUsername}
                 onChange={(event) => setRememberUsername(event.target.checked)}
-                className='h-4 w-4 rounded border-gray-300 text-primary focus:ring-primaryLight focus:ring-offset-gray-50 dark:border-gray-600 dark:bg-bgInputDark dark:text-primaryDark dark:checked:bg-primaryDark dark:focus:ring-primaryDark dark:focus:ring-offset-gray-900'
+                className='h-4 w-4 rounded-sm border-gray-300 text-primary focus:ring-primaryLight focus:ring-offset-gray-50 dark:border-gray-600 dark:bg-bgInputDark dark:text-primaryDark dark:checked:bg-primaryDark dark:focus:ring-primaryDark dark:focus:ring-offset-gray-900'
               />
               <label
                 htmlFor='remember-username'
@@ -828,7 +828,7 @@ export default function Login() {
 
   return (
     <div
-      className='fixed inset-0 overflow-y-auto bg-body bg-cover bg-center bg-no-repeat text-gray-700 [--density:1] [--spacing:0.25rem] bg-[image:var(--login-bg-light)] dark:bg-bodyDark dark:bg-[image:var(--login-bg-dark)] dark:text-gray-100'
+      className='fixed inset-0 overflow-y-auto bg-body bg-cover bg-center bg-no-repeat text-gray-700 [--density:1] [--spacing:0.25rem] bg-(image:--login-bg-light) dark:bg-bodyDark dark:bg-(image:--login-bg-dark) dark:text-gray-100'
       style={backgroundStyle}
     >
       <Head>

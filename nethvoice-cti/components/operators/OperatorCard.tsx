@@ -126,7 +126,7 @@ const OperatorCard = ({
           {isRinging && (
             <>
               {hasAnyPermission && !isCalledByCurrentUser && !currentUserIsInConversation ? (
-                <div className='flex justify-center space-x-2'>
+                <div className='flex justify-center gap-x-2'>
                   {permissions.pickup && (
                     <Button
                       variant='white'
@@ -257,7 +257,7 @@ const OperatorCard = ({
               <span className='sr-only'>{t('Common.Chat')}</span>
             </Button>
           )}
-          <CustomThemedTooltip id={`tooltip-card-actions-${index}`} className='[&_.react-tooltip-content-wrapper]:!p-0' />
+          <CustomThemedTooltip id={`tooltip-card-actions-${index}`} className='[&_.react-tooltip-content-wrapper]:p-0!' />
         </span>
       </div>
 

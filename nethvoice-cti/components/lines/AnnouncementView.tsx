@@ -463,8 +463,8 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
                   rowKey={(announcement: any) => announcement.id}
                   trClassName='h-[calc(84px*var(--density))]'
                   scrollable={true}
-                  theadClassName='sticky top-0 bg-gray-100 dark:bg-gray-800 z-[1]'
-                  tbodyClassName='text-sm divide-y divide-gray-200 bg-white dark:bg-gray-950 text-gray-700 dark:divide-gray-700 dark:text-gray-200'
+                  theadClassName='sticky top-0 bg-gray-100 dark:bg-gray-800 z-1'
+                  tbodyClassName='text-sm [&>tr]:border-gray-200 bg-white dark:bg-gray-950 text-gray-700 dark:[&>tr]:border-gray-700 dark:text-gray-200'
                   footer={
                     !linesError && isLinesLoaded && dataPagination?.count > 0 ? (
                       <Pagination
@@ -485,7 +485,7 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
                         }}
                         isLoading={!isLinesLoaded}
                         itemsName={t('Lines.Lines') || ''}
-                        className='!mb-0 !px-6'
+                        className='mb-0! px-6!'
                       />
                     ) : undefined
                   }

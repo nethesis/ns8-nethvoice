@@ -122,7 +122,7 @@ export const RulesView: FC<RulesViewProps> = ({ className }): JSX.Element => {
                   />
                 )
               ) : (
-                <div className='overflow-hidden shadow ring-1 md:rounded-lg ring-opacity-5 dark:ring-opacity-5 ring-gray-900 dark:ring-gray-100'>
+                <div className='overflow-hidden shadow-sm ring-1 md:rounded-lg ring-gray-900/5 dark:ring-gray-100/5'>
                   <table className='min-w-full divide-y divide-gray-300 dark:divide-gray-600'>
                     <thead className='bg-white dark:bg-gray-900'>
                       <tr>
@@ -169,7 +169,7 @@ export const RulesView: FC<RulesViewProps> = ({ className }): JSX.Element => {
                                 {Array.from(Array(5)).map((e, j) => (
                                   <td key={j}>
                                     <div className='px-4 py-6'>
-                                      <div className='animate-pulse h-5 rounded bg-gray-300 dark:bg-gray-600'></div>
+                                      <div className='animate-pulse h-5 rounded-sm bg-gray-300 dark:bg-gray-600'></div>
                                     </div>
                                   </td>
                                 ))}

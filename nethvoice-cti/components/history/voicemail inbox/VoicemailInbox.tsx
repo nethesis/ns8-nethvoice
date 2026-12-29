@@ -543,7 +543,7 @@ export const VoicemailInbox: FC<VoicemailInboxProps> = ({ className }): JSX.Elem
                           }}
                           isLoading={!isVoicemailLoaded}
                           itemsName={t('History.voicemails') || ''}
-                          className='!mb-0 !px-6'
+                          className='mb-0! px-6!'
                         />
                       ) : undefined
                     }

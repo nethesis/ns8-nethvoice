@@ -441,7 +441,7 @@ export const SpeedDialContent = () => {
                 </>
               )}
               <Dropdown items={speedDialMenuTemplate} anchor='bottom end'>
-                <Button variant='ghost' className='!py-2 !px-2 h-9 w-9'>
+                <Button variant='ghost' className='py-2! px-2! h-9 w-9'>
                   <FontAwesomeIcon icon={faEllipsisVertical} className='h-4 w-4' />
                   <span className='sr-only'>{t('SpeedDial.Open speed dial menu')}</span>
                 </Button>
@@ -526,7 +526,7 @@ export const SpeedDialContent = () => {
                           <div className='flex items-center truncate text-sm'>
                             <FontAwesomeIcon
                               icon={faPhone}
-                              className='mr-1.5 h-4 w-4 flex-shrink-0 text-iconSecondaryNeutral dark:text-iconSecondaryNeutralDark'
+                              className='mr-1.5 h-4 w-4 shrink-0 text-iconSecondaryNeutral dark:text-iconSecondaryNeutralDark'
                               aria-hidden='true'
                             />
                             <span
@@ -605,7 +605,7 @@ export const SpeedDialContent = () => {
         onClose={() => closeModal('importCsv')}
       >
         <Modal.Content>
-          <div className='mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full sm:mx-0 bg-green-100 dark:bg-green-900'>
+          <div className='mx-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full sm:mx-0 bg-green-100 dark:bg-green-900'>
             <FontAwesomeIcon
               icon={faCheckCircle}
               className='h-6 w-6 text-green-600 dark:text-green-200'

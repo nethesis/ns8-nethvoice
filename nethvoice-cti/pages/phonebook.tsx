@@ -169,7 +169,7 @@ const Phonebook: NextPage = () => {
       header: t('Phonebook.Full name/Company'),
       cell: (contact: any) => (
         <div className='flex items-center'>
-          <div className='h-10 w-10 flex-shrink-0'>
+          <div className='h-10 w-10 shrink-0'>
             {contact?.kind === 'person' ? (
               <Avatar className='cursor-pointer' placeholderType='person' />
             ) : (
@@ -193,7 +193,7 @@ const Phonebook: NextPage = () => {
               <div className='mt-1 flex items-center text-sm text-gray-500 dark:text-gray-400'>
                 <FontAwesomeIcon
                   icon={faPhone}
-                  className='mr-2 h-4 w-4 flex-shrink-0 text-secondaryNeutral dark:text-secondaryNeutralDark'
+                  className='mr-2 h-4 w-4 shrink-0 text-secondaryNeutral dark:text-secondaryNeutralDark'
                   aria-hidden='true'
                 />
                 <span
@@ -223,7 +223,7 @@ const Phonebook: NextPage = () => {
               <div className='mt-1 flex items-center text-sm text-gray-500 dark:text-gray-400'>
                 <FontAwesomeIcon
                   icon={faSuitcase}
-                  className='mr-2 h-4 w-4 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                  className='mr-2 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500'
                   aria-hidden='true'
                 />
                 <span className='truncate'>{contact?.company}</span>
@@ -241,7 +241,7 @@ const Phonebook: NextPage = () => {
             <div className='mt-1 flex items-center text-sm font-normal text-iconPrimary dark:text-iconPrimaryDark'>
               <FontAwesomeIcon
                 icon={faPhone}
-                className='mr-2 h-4 w-4 flex-shrink-0 text-secondaryNeutral dark:text-secondaryNeutralDark'
+                className='mr-2 h-4 w-4 shrink-0 text-secondaryNeutral dark:text-secondaryNeutralDark'
                 aria-hidden='true'
               />
               <span
@@ -279,7 +279,7 @@ const Phonebook: NextPage = () => {
             <div className='mt-1 flex items-center text-sm font-normal text-iconPrimary dark:text-iconPrimaryDark'>
               <FontAwesomeIcon
                 icon={faMobileScreenButton}
-                className='mr-2 h-4 w-4 flex-shrink-0 text-secondaryNeutral dark:text-secondaryNeutralDark'
+                className='mr-2 h-4 w-4 shrink-0 text-secondaryNeutral dark:text-secondaryNeutralDark'
                 aria-hidden='true'
               />
               <span
@@ -401,7 +401,7 @@ const Phonebook: NextPage = () => {
                             }}
                             isLoading={!isPhonebookLoaded}
                             itemsName={t('Phonebook.contacts') || ''}
-                            className='!mb-0 !px-6'
+                            className='mb-0! px-6!'
                           />
                         ) : undefined
                       }

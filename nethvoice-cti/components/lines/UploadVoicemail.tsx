@@ -473,7 +473,7 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
                     <div className='rounded-md border-2 border-gray-400 bg-gray-200 dark:bg-gray-700 dark:border-gray-500'>
                       <div className='flex items-center justify-between py-4 pl-3 pr-4'>
                         <div className='flex w-0 flex-1 items-center pl-2'>
-                          <div className='h-9 w-9 bg-gray-100 dark:bg-gray-800 flex items-center rounded justify-center'>
+                          <div className='h-9 w-9 bg-gray-100 dark:bg-gray-800 flex items-center rounded-sm justify-center'>
                             <FontAwesomeIcon
                               icon={faFileArrowUp}
                               className='h-4 w-4 text-gray-600 dark:text-gray-300'
@@ -488,7 +488,7 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
                             <span className='text-sm'>{formatFileSize(selectedFile.size)}</span>
                           </div>
                         </div>
-                        <div className='ml-4 flex-shrink-0'>
+                        <div className='ml-4 shrink-0'>
                           <Button variant='ghost' onClick={() => deleteUploadedAnnouncement()}>
                             <FontAwesomeIcon
                               icon={faXmark}

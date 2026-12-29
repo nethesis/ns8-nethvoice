@@ -113,13 +113,13 @@ export const StatisticsView: FC<StatisticsViewProps> = ({ className }): JSX.Elem
                 Array.from(Array(3)).map((e, i) => (
                   <li
                     key={i}
-                    className='col-span-1 rounded-lg divide-y shadow divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-900'
+                    className='col-span-1 rounded-lg divide-y shadow-sm divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-900'
                   >
                     <div className='px-5 py-4'>
                       {Array.from(Array(3)).map((e, j) => (
                         <div key={j} className='space-y-4 mb-4'>
-                          <div className='animate-pulse h-5 rounded bg-gray-300 dark:bg-gray-600'></div>
-                          <div className='animate-pulse h-5 rounded max-w-[75%] bg-gray-300 dark:bg-gray-600'></div>
+                          <div className='animate-pulse h-5 rounded-sm bg-gray-300 dark:bg-gray-600'></div>
+                          <div className='animate-pulse h-5 rounded-sm max-w-[75%] bg-gray-300 dark:bg-gray-600'></div>
                         </div>
                       ))}
                     </div>
@@ -129,7 +129,7 @@ export const StatisticsView: FC<StatisticsViewProps> = ({ className }): JSX.Elem
                 <>
                   {/* login stats */}
                   <div>
-                    <li className='col-span-1 rounded-lg divide-y shadow divide-gray-200 bg-cardBackgroud dark:bg-cardBackgroudDark text-gray-700 dark:divide-gray-700  dark:text-gray-200'>
+                    <li className='col-span-1 rounded-lg divide-y shadow-sm divide-gray-200 bg-cardBackgroud dark:bg-cardBackgroudDark text-gray-700 dark:divide-gray-700  dark:text-gray-200'>
                       {/* card header */}
                       <div className='px-5 py-4'>
                         <h3 className='truncate text-base leading-6 font-medium'>
@@ -161,7 +161,7 @@ export const StatisticsView: FC<StatisticsViewProps> = ({ className }): JSX.Elem
                     </li>
                   </div>
                   {/* call stats */}
-                  <li className='col-span-1 rounded-lg divide-y shadow divide-gray-200 bg-cardBackgroud dark:bg-cardBackgroudDark text-gray-700 dark:divide-gray-700 dark:text-gray-200'>
+                  <li className='col-span-1 rounded-lg divide-y shadow-sm divide-gray-200 bg-cardBackgroud dark:bg-cardBackgroudDark text-gray-700 dark:divide-gray-700 dark:text-gray-200'>
                     {/* card header */}
                     <div className='px-5 py-4'>
                       <h3 className='truncate text-base leading-6 font-medium'>
@@ -213,7 +213,7 @@ export const StatisticsView: FC<StatisticsViewProps> = ({ className }): JSX.Elem
                     </div>
                   </li>
                   {/* calls duration */}
-                  <li className='col-span-1 rounded-lg divide-y shadow divide-gray-200 bg-cardBackgroud dark:bg-cardBackgroudDark text-gray-700 dark:divide-gray-700 dark:text-gray-200'>
+                  <li className='col-span-1 rounded-lg divide-y shadow-sm divide-gray-200 bg-cardBackgroud dark:bg-cardBackgroudDark text-gray-700 dark:divide-gray-700 dark:text-gray-200'>
                     {/* card header */}
                     <div className='px-5 py-4'>
                       <h3 className='truncate text-base leading-6 font-medium'>
@@ -302,13 +302,13 @@ export const StatisticsView: FC<StatisticsViewProps> = ({ className }): JSX.Elem
                 Array.from(Array(3)).map((e, i) => (
                   <li
                     key={i}
-                    className='col-span-1 rounded-lg divide-y shadow divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-900'
+                    className='col-span-1 rounded-lg divide-y shadow-sm divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-900'
                   >
                     <div className='px-5 py-4 space-y-4'>
                       {Array.from(Array(6)).map((e, j) => (
                         <div
                           key={j}
-                          className='animate-pulse h-5 rounded bg-gray-300 dark:bg-gray-600'
+                          className='animate-pulse h-5 rounded-sm bg-gray-300 dark:bg-gray-600'
                         ></div>
                       ))}
                     </div>
@@ -320,7 +320,7 @@ export const StatisticsView: FC<StatisticsViewProps> = ({ className }): JSX.Elem
                   const currentQueueMember = queue?.members?.[mainextension]
                   return (
                     <div key={index}>
-                      <li className='col-span-1 rounded-lg divide-y shadow divide-gray-200 bg-cardBackgroud dark:bg-cardBackgroudDark text-gray-700 dark:divide-gray-700 dark:text-gray-200'>
+                      <li className='col-span-1 rounded-lg divide-y shadow-sm divide-gray-200 bg-cardBackgroud dark:bg-cardBackgroudDark text-gray-700 dark:divide-gray-700 dark:text-gray-200'>
                         {/* card header */}
                         <div className='flex justify-between items-center px-5 py-4 space-x-4'>
                           <div className='flex overflow-hidden items-center space-x-2'>

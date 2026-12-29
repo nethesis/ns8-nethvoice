@@ -352,7 +352,7 @@ export const IncomingCalls = () => {
                   {({ open }) => (
                     <>
                       <div className='relative'>
-                        <ListboxButton className='relative w-full cursor-default rounded-md bg-white dark:bg-gray-950 py-1.5 pr-10 text-left focus:outline-none sm:text-sm sm:leading-6 border dark:border-gray-700'>
+                        <ListboxButton className='relative w-full cursor-default rounded-md bg-white dark:bg-gray-950 py-1.5 pr-10 text-left focus:outline-hidden sm:text-sm sm:leading-6 border dark:border-gray-700'>
                           <span
                             className={`${
                               selectedRingtone?.name
@@ -382,7 +382,7 @@ export const IncomingCalls = () => {
                           leaveFrom='opacity-100'
                           leaveTo='opacity-0'
                         >
-                          <ListboxOptions className='absolute z-10 mt-1 w-full overflow-auto scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25 rounded-md bg-white py-1 text-base shadow-lg ring-1 dark:bg-gray-950 ring-black dark:ring-gray-600 ring-opacity-5 focus:outline-none sm:text-sm max-h-60'>
+                          <ListboxOptions className='absolute z-10 mt-1 w-full overflow-auto custom-scrollbar rounded-md bg-white py-1 text-base shadow-lg ring-1 dark:bg-gray-950 ring-black/5 dark:ring-gray-600 focus:outline-hidden sm:text-sm max-h-60'>
                             {ringtonesStore.ringtones.length === 0 ? (
                               <div className='px-3 py-2 text-sm text-gray-500 dark:text-gray-400'>
                                 {ringtonesStore.isLoaded
@@ -471,7 +471,7 @@ export const IncomingCalls = () => {
               {({ open }) => (
                 <>
                   <div className='relative'>
-                    <ListboxButton className='relative w-full cursor-default rounded-md bg-white dark:bg-gray-950 py-1.5 pr-10 text-left focus:outline-none sm:text-sm sm:leading-6 border dark:border-gray-700'>
+                    <ListboxButton className='relative w-full cursor-default rounded-md bg-white dark:bg-gray-950 py-1.5 pr-10 text-left focus:outline-hidden sm:text-sm sm:leading-6 border dark:border-gray-700'>
                       <span
                         className={`${
                           selectedOutputDevice?.label
@@ -499,7 +499,7 @@ export const IncomingCalls = () => {
                       leaveFrom='opacity-100'
                       leaveTo='opacity-0'
                     >
-                      <ListboxOptions className='absolute z-30 mt-1 w-full overflow-auto scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25 rounded-md bg-white py-1 text-base shadow-lg ring-1 dark:bg-gray-950 ring-black dark:ring-gray-600 ring-opacity-5 focus:outline-none sm:text-sm max-h-60'>
+                      <ListboxOptions className='absolute z-30 mt-1 w-full overflow-auto custom-scrollbar rounded-md bg-white py-1 text-base shadow-lg ring-1 dark:bg-gray-950 ring-black/5 dark:ring-gray-600 focus:outline-hidden sm:text-sm max-h-60'>
                         {audioOutputDevices.map((device) => (
                           <ListboxOption
                             key={device.deviceId}
@@ -768,7 +768,7 @@ export const IncomingCalls = () => {
                     onChange={(event) =>
                       updateAutoDndSetting('auto_dndoff_login', event.target.checked)
                     }
-                    className='h-4 w-4 rounded border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
+                    className='h-4 w-4 rounded-sm border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
                   />
                 </div>
                 <div className='ml-3 text-sm leading-6'>
@@ -796,7 +796,7 @@ export const IncomingCalls = () => {
                     onChange={(event) =>
                       updateAutoDndSetting('auto_dndon_logout', event.target.checked)
                     }
-                    className='h-4 w-4 rounded border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
+                    className='h-4 w-4 rounded-sm border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
                   />
                 </div>
                 <div className='ml-3 text-sm leading-6'>
