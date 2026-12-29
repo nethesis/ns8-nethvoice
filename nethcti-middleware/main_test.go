@@ -26,12 +26,14 @@ import (
 	"github.com/gin-gonic/gin"
 	jwtv5 "github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/nethesis/nethcti-middleware/configuration"
 	"github.com/nethesis/nethcti-middleware/db"
 	"github.com/nethesis/nethcti-middleware/logs"
 	"github.com/nethesis/nethcti-middleware/middleware"
 	"github.com/nethesis/nethcti-middleware/models"
+	"github.com/nethesis/nethcti-middleware/notifications"
 	"github.com/nethesis/nethcti-middleware/store"
 	"github.com/nethesis/nethcti-middleware/utils"
 )
@@ -1457,3 +1459,133 @@ func TestTTSRoutesRequireCTI(t *testing.T) {
 }
 
 // ** End of Text to speech Tests **
+
+func notificationRequest(t *testing.T, method, path, token, body string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, testServerURL+path, strings.NewReader(body))
+	require.NoError(t, err)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	content, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return resp.StatusCode, string(content)
+}
+
+func TestNotificationRoutesRequireAuthentication(t *testing.T) {
+	configuration.Config.SuperAdminToken = "test-super-admin-token"
+	configuration.Config.SuperAdminAllowedIPs = []string{"127.0.0.1"}
+
+	for _, route := range []string{
+		"GET /notifications", "PATCH /notifications/1", "POST /notifications/read-all", "DELETE /notifications",
+		"DELETE /notifications/1", "GET /notifications/preferences", "PUT /notifications/preferences",
+		"POST /user/settings",
+	} {
+		method, path, _ := strings.Cut(route, " ")
+		status, _ := notificationRequest(t, method, path, "", "{}")
+		assert.Equal(t, http.StatusUnauthorized, status, route)
+	}
+
+	event := `{"event":"cdr","uniqueid":"1.1"}`
+	for _, token := range []string{"", "wrong"} {
+		status, _ := notificationRequest(t, "POST", "/admin/notifications/events", token, event)
+		assert.Equal(t, http.StatusUnauthorized, status)
+	}
+	status, _ := notificationRequest(t, "POST", "/admin/notifications/events", "test-super-admin-token", event)
+	assert.Equal(t, http.StatusAccepted, status)
+}
+
+func TestNotificationLifecycle(t *testing.T) {
+	resetTestState()
+	token := utils.PerformLogin(testServerURL)
+	ctx := context.Background()
+	_, err := db.GetDB().Exec(`CREATE TABLE IF NOT EXISTS user_settings (
+		id int(11) NOT NULL auto_increment PRIMARY KEY,
+		username varchar(50) NOT NULL,
+		key_name varchar(50) NOT NULL,
+		value MEDIUMTEXT default NULL,
+		UNIQUE KEY username_key_name (username, key_name)
+	) ENGINE=MyISAM DEFAULT CHARSET=utf8`)
+	require.NoError(t, err)
+	for _, username := range []string{"testuser", "otheruser"} {
+		_, err := db.GetDB().Exec("DELETE FROM notifications WHERE username = ?", username)
+		require.NoError(t, err)
+		_, err = db.GetDB().Exec("DELETE FROM notification_preferences WHERE username = ?", username)
+		require.NoError(t, err)
+	}
+	create := func(username string) int64 {
+		n, created, err := notifications.Create(ctx, notifications.NewNotification{
+			Username: username, Type: notifications.TypeMissedCall, DedupeKey: "1.1",
+			Data: notifications.Data{Number: "0721000000"}, CreatedAt: time.Now(),
+		})
+		require.NoError(t, err)
+		require.True(t, created)
+		return n.ID
+	}
+	own, other := create("testuser"), create("otheruser")
+
+	status, body := notificationRequest(t, "GET", "/notifications?category=calls", token, "")
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Contains(t, body, fmt.Sprintf(`"id":%d`, own))
+	assert.NotContains(t, body, fmt.Sprintf(`"id":%d,`, other))
+	assert.Contains(t, body, `"unread_count":1`)
+
+	for _, method := range []string{"PATCH", "DELETE"} {
+		status, _ = notificationRequest(t, method, fmt.Sprintf("/notifications/%d", other), token, `{"read":true}`)
+		assert.Equal(t, http.StatusNotFound, status, method)
+	}
+	status, body = notificationRequest(t, "PATCH", fmt.Sprintf("/notifications/%d", own), token, `{"read":true}`)
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Contains(t, body, `"read":true`)
+	status, body = notificationRequest(t, "DELETE", fmt.Sprintf("/notifications/%d", own), token, "")
+	require.Equal(t, http.StatusOK, status, body)
+	status, _ = notificationRequest(t, "DELETE", fmt.Sprintf("/notifications/%d", own), token, "")
+	assert.Equal(t, http.StatusNotFound, status)
+
+	status, body = notificationRequest(t, "PUT", "/notifications/preferences", token, `{"hide_details":true}`)
+	require.Equal(t, http.StatusOK, status, body)
+	status, body = notificationRequest(t, "GET", "/notifications/preferences", token, "")
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Contains(t, body, `"hide_details":true`)
+
+	remaining, err := notifications.UnreadCount(ctx, "otheruser")
+	require.NoError(t, err)
+	assert.Equal(t, 1, remaining)
+}
+
+func TestNotificationEventsAreNotRateLimited(t *testing.T) {
+	average, burst := configuration.Config.GlobalRateLimitAverage, configuration.Config.GlobalRateLimitBurst
+	t.Cleanup(func() {
+		configuration.Config.GlobalRateLimitAverage, configuration.Config.GlobalRateLimitBurst = average, burst
+	})
+	configuration.Config.GlobalRateLimitAverage, configuration.Config.GlobalRateLimitBurst = 1, 2
+	configuration.Config.SuperAdminToken = "test-super-admin-token"
+	configuration.Config.SuperAdminAllowedIPs = []string{"127.0.0.1"}
+	router := createRouter()
+	serve := func(path, token, body string) int {
+		req := httptest.NewRequest("POST", path, strings.NewReader(body))
+		req.RemoteAddr = "127.0.0.1:40000"
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w.Code
+	}
+
+	for range 10 {
+		require.Equal(t, http.StatusAccepted, serve("/admin/notifications/events", "test-super-admin-token", `{"event":"cdr","uniqueid":"1.1"}`))
+	}
+	assert.Equal(t, http.StatusUnauthorized, serve("/admin/notifications/events", "wrong", `{}`))
+	large := `{"event":"cdr","uniqueid":"` + strings.Repeat("1", 64<<10) + `"}`
+	assert.Equal(t, http.StatusBadRequest, serve("/admin/notifications/events", "test-super-admin-token", large))
+
+	var codes []int
+	for range 3 {
+		codes = append(codes, serve("/admin/reload/profiles", "wrong", ""))
+	}
+	assert.Equal(t, []int{http.StatusUnauthorized, http.StatusUnauthorized, http.StatusTooManyRequests}, codes)
+}

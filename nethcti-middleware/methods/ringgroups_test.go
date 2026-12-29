@@ -5,7 +5,10 @@
 
 package methods
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestEnrichRingGroupRows_UnansweredShowsGroupName(t *testing.T) {
 	// A ring-group call nobody answered: a single CDR row with dst=600 (the group
@@ -122,12 +125,12 @@ func TestEnrichRingGroupRows_EmptyMapNoop(t *testing.T) {
 
 func TestExtensionFromChannel(t *testing.T) {
 	cases := map[string]string{
-		"PJSIP/201-00000012":            "201",
-		"SIP/202-abcd":                  "202",
+		"PJSIP/201-00000012":             "201",
+		"SIP/202-abcd":                   "202",
 		"Local/203@from-internal-0001;1": "203",
-		"PJSIP/trunk-name-1":            "", // non-numeric endpoint
-		"":                             "",
-		"garbage":                      "",
+		"PJSIP/trunk-name-1":             "", // non-numeric endpoint
+		"":                               "",
+		"garbage":                        "",
 	}
 	for in, want := range cases {
 		if got := extensionFromChannel(in); got != want {
@@ -173,6 +176,24 @@ func TestRingGroupFailoverToHangupIsNotAnAnsweredCall(t *testing.T) {
 	for _, l := range legs {
 		if l["dcontext"] == "app-blackhole" {
 			t.Fatalf("the hangup leg must not be listed: %v", l)
+		}
+	}
+}
+
+func TestIsRingGroup(t *testing.T) {
+	ringGroupCacheMu.Lock()
+	previous, previousAt := ringGroupCache, ringGroupCacheAt
+	ringGroupCache, ringGroupCacheAt = map[string]string{"601": "Sales", "602": ""}, time.Now()
+	ringGroupCacheMu.Unlock()
+	defer func() {
+		ringGroupCacheMu.Lock()
+		ringGroupCache, ringGroupCacheAt = previous, previousAt
+		ringGroupCacheMu.Unlock()
+	}()
+
+	for number, want := range map[string]bool{"601": true, "602": true, "202": false, "": false} {
+		if got := IsRingGroup(number); got != want {
+			t.Errorf("IsRingGroup(%q) = %v, want %v", number, got, want)
 		}
 	}
 }

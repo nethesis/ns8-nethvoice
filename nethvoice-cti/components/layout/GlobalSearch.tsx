@@ -43,6 +43,9 @@ export const GlobalSearch: FC<GlobalSearchProps> = () => {
   const [isLoaded, setLoaded]: any[] = useState(true)
   const [phonebookError, setPhonebookError] = useState('')
   const authStore = useSelector((state: RootState) => state.authentication)
+  const hasPresenceBadge = useSelector((state: RootState) =>
+    ['callforward', 'cellphone', 'voicemail'].includes(state.user.mainPresence),
+  )
   const { username } = store.getState().user
   const allowedGroupsIds = store.select.user.allowedOperatorGroupsIds(store.getState())
   const presencePanelPermissions = store.select.user.presencePanelPermissions(store.getState())
@@ -280,7 +283,14 @@ export const GlobalSearch: FC<GlobalSearchProps> = () => {
         id='globalSearch'
         className={classNames(
           'absolute left-[calc(53px*var(--density))] md:left-0 sm:w-[70%] md:w-[75%] 2xl:w-[50vw] transform divide-y overflow-hidden transition-all rounded-lg z-[60] bg-topbar dark:bg-topbarDark divide-gray-200  dark:divide-gray-700',
-          globalSearchStore?.isFocused ? 'w-[calc(100vw - 52px)]' : 'w-[50%]',
+          globalSearchStore?.isFocused
+            ? 'w-[calc(100vw - 52px)]'
+            : classNames(
+                'w-[50%] sm:max-w-none',
+                hasPresenceBadge
+                  ? 'max-w-[calc(100%_-_13.75rem)]'
+                  : 'max-w-[calc(100%_-_11.25rem)]',
+              ),
         )}
       >
         <Combobox onChange={resultSelected}>

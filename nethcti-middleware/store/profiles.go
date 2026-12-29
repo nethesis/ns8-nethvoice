@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -161,6 +162,66 @@ func UserExists(username string) bool {
 
 	_, ok := users[strings.ToLower(username)]
 	return ok
+}
+
+func CanonicalUsername(username string) string {
+	profileMutex.RLock()
+	defer profileMutex.RUnlock()
+
+	if user, ok := users[strings.ToLower(username)]; ok {
+		return user.Username
+	}
+	return username
+}
+
+func UsersLoaded() bool {
+	profileMutex.RLock()
+	defer profileMutex.RUnlock()
+
+	return len(users) > 0
+}
+
+func UserByExtension(ext string) (string, bool) {
+	matches := matchingUsernames(func(user *UserProfile) bool {
+		return hasEndpoint(user.Endpoints.MainExtension, ext) || hasEndpoint(user.Endpoints.Extension, ext)
+	})
+	if len(matches) == 0 {
+		return "", false
+	}
+	return matches[0], true
+}
+
+func UsersByVoicemail(mailbox string) []string {
+	return matchingUsernames(func(user *UserProfile) bool {
+		return hasEndpoint(user.Endpoints.Voicemail, mailbox)
+	})
+}
+
+func UsersByNumbers(numbers []string) []string {
+	return matchingUsernames(func(user *UserProfile) bool {
+		return slices.ContainsFunc(user.PhoneNumbers, func(number string) bool {
+			return number != "" && slices.Contains(numbers, number)
+		})
+	})
+}
+
+func hasEndpoint[V any](endpoints map[string]V, id string) bool {
+	_, ok := endpoints[id]
+	return ok && id != ""
+}
+
+func matchingUsernames(match func(*UserProfile) bool) []string {
+	profileMutex.RLock()
+	defer profileMutex.RUnlock()
+
+	var usernames []string
+	for _, user := range users {
+		if match(user) {
+			usernames = append(usernames, user.Username)
+		}
+	}
+	slices.Sort(usernames)
+	return usernames
 }
 
 // GetUserProfile returns the profile data for a given username

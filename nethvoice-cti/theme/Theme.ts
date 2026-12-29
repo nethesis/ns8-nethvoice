@@ -54,8 +54,8 @@ const theme = {
     },
     off: {
       translate: 'translate-x-0',
-      gray: 'bg-gray-200 dark:bg-gray-600 cursor-not-allowed',
-      primary: 'bg-primaryLighter dark:bg-primaryDarker cursor-not-allowed',
+      gray: 'bg-gray-400 dark:bg-gray-500 opacity-50 disabled:cursor-not-allowed',
+      primary: 'bg-primary dark:bg-primary opacity-50 disabled:cursor-not-allowed',
     },
   },
   iconSwitch: {

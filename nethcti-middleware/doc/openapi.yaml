@@ -28,6 +28,221 @@ components:
       description: Super admin bearer token for administrative endpoints
 
   schemas:
+    NotificationData:
+      type: object
+      required:
+        - number
+        - name
+      properties:
+        number:
+          type: string
+          description: Phone number of the other party, empty when unknown
+        name:
+          type: string
+          description: Name of the other party, empty when unknown
+        linkedid:
+          type: string
+        uniqueid:
+          type: string
+        origin:
+          type: string
+          description: How a missed call reached the user
+          enum: [direct, group, queue]
+        origin_number:
+          type: string
+          description: Number of the group or queue of a missed call
+        mailbox:
+          type: string
+        voicemail_id:
+          type: integer
+          format: int64
+        transcript_id:
+          type: integer
+          format: int64
+        duration:
+          type: integer
+          description: Duration of the voicemail in seconds
+
+    Notification:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        type:
+          type: string
+          enum: [missed_call, voicemail, summary_ready, transcription_ready]
+        data:
+          $ref: '#/components/schemas/NotificationData'
+        created_at:
+          type: string
+          format: date-time
+        read:
+          type: boolean
+
+    NotificationPage:
+      type: object
+      properties:
+        notifications:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        unread_count:
+          type: integer
+          description: Unread notifications of the user, in every category
+        next_cursor:
+          type: string
+          description: Cursor of the next page, empty on the last one
+
+    NotificationTypePreference:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          description: Whether notifications of this type are created
+        alert:
+          type: boolean
+          description: Whether they raise a system alert
+
+    NotificationPreferences:
+      type: object
+      properties:
+        types:
+          type: object
+          additionalProperties: false
+          properties:
+            missed_call:
+              $ref: '#/components/schemas/NotificationTypePreference'
+            voicemail:
+              $ref: '#/components/schemas/NotificationTypePreference'
+            summary_ready:
+              $ref: '#/components/schemas/NotificationTypePreference'
+            transcription_ready:
+              $ref: '#/components/schemas/NotificationTypePreference'
+        missed_call_groups:
+          type: boolean
+        missed_call_queues:
+          type: boolean
+        hide_details:
+          type: boolean
+        mute_in_dnd:
+          type: boolean
+          description: Applied by the clients, not by the server; the WebSocket alert flag does not consider it
+        quiet_hours:
+          type: object
+          description: Applied by the clients, not by the server; the WebSocket alert flag does not consider them
+          properties:
+            enabled:
+              type: boolean
+            start:
+              type: string
+              description: HH:MM, required when quiet hours are enabled
+            end:
+              type: string
+              description: HH:MM, required when quiet hours are enabled
+
+    NotificationSocketEvent:
+      type: object
+      properties:
+        action:
+          type: string
+          enum: [created, updated, removed, read_all, cleared, preferences_updated]
+        notification:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Notification'
+          description: Null for preferences_updated, omitted for read_all and cleared
+        unread_count:
+          type: integer
+        alert:
+          type: boolean
+          description: Show a system alert, true only for created
+
+    NotificationResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/Notification'
+
+    NotificationPageResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/NotificationPage'
+
+    NotificationPreferencesResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/NotificationPreferences'
+
+    NotificationEmptyResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          nullable: true
+
+    NotificationEvent:
+      oneOf:
+        - type: object
+          required: [event, uniqueid]
+          properties:
+            event:
+              type: string
+              enum: [cdr]
+            uniqueid:
+              type: string
+              description: uniqueid of the call record just written
+        - type: object
+          required: [event, mailbox, id, origtime]
+          properties:
+            event:
+              type: string
+              enum: [voicemail_new]
+            mailbox:
+              type: string
+            id:
+              type: integer
+              format: int64
+              minimum: 1
+            callerid:
+              type: string
+            duration:
+              type: integer
+              minimum: 0
+            origtime:
+              type: integer
+              format: int64
+              minimum: 1
+              description: Unix time of the message, older messages are ignored
+        - type: object
+          required: [event, mailbox, new_count]
+          properties:
+            event:
+              type: string
+              enum: [voicemail_update]
+            mailbox:
+              type: string
+            new_count:
+              type: integer
+              minimum: 0
+
     LoginRequest:
       type: object
       required:
@@ -2302,6 +2517,45 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /user/settings:
+    post:
+      summary: Save user settings
+      operationId: saveUserSettings
+      tags:
+        - User
+      description: |
+        Forwards the settings to nethcti-server and returns its answer. When the saved settings
+        include `call_summary_notifications`, every connected client of the user receives a
+        `notification` WebSocket event with action `preferences_updated`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              properties:
+                call_summary_notifications:
+                  type: boolean
+                  description: Notify when a call summary is ready
+      responses:
+        '200':
+          description: Settings saved
+        '400':
+          description: The request body cannot be read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /user/nethlink:
     post:
       summary: Record a NethLink heartbeat (last-seen)
@@ -2356,6 +2610,325 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /notifications:
+    get:
+      summary: List the notifications
+      operationId: listNotifications
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      description: |
+        Notifications of the authenticated user, newest first.
+
+        Changes are also pushed on the WebSocket (/ws/) as a socket.io `notification`
+        event, whose payload is the NotificationSocketEvent schema. `notification` is
+        present for created, updated and removed, and null for preferences_updated.
+        preferences_updated is sent when the preferences are saved, also through the
+        call_summary_notifications setting of POST /user/settings: read them again with
+        GET /notifications/preferences.
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [calls, voicemail, ai]
+        - name: cursor
+          in: query
+          schema:
+            type: string
+          description: next_cursor of the previous page
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 30
+            maximum: 100
+      responses:
+        '200':
+          description: A page of notifications
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPageResponse'
+        '400':
+          description: Invalid category, cursor or limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Notification request failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      summary: Remove all the notifications
+      operationId: clearNotifications
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Notifications removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationEmptyResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Notification request failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /notifications/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    patch:
+      summary: Mark a notification as read or unread
+      operationId: updateNotification
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [read]
+              properties:
+                read:
+                  type: boolean
+      responses:
+        '200':
+          description: Updated notification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationResponse'
+        '400':
+          description: Invalid id or body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such notification of the user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Notification request failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      summary: Remove a notification
+      operationId: deleteNotification
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Notification removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationEmptyResponse'
+        '400':
+          description: Invalid id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such notification of the user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Notification request failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /notifications/read-all:
+    post:
+      summary: Mark all the notifications as read
+      operationId: readAllNotifications
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Notifications marked as read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationEmptyResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Notification request failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /notifications/preferences:
+    get:
+      summary: Get the notification preferences
+      operationId: getNotificationPreferences
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Preferences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferencesResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Notification request failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      summary: Replace the notification preferences
+      operationId: updateNotificationPreferences
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      description: >-
+        Omitted settings take their default value. The summary_ready switch is also written to the
+        call_summary_notifications user setting, which decides its value when the preferences are read.
+        Every connection of the user receives a WebSocket `notification` event with action
+        preferences_updated.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationPreferences'
+      responses:
+        '200':
+          description: Preferences as saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferencesResponse'
+        '400':
+          description: Malformed body, unknown type or invalid quiet hours
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Notification request failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/notifications/events:
+    post:
+      summary: Report a call or voicemail event (Super Admin only)
+      operationId: adminNotificationEvent
+      tags:
+        - Administration
+      security:
+        - superAdminAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationEvent'
+      responses:
+        '202':
+          description: Event accepted, processed in the background
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationEmptyResponse'
+        '400':
+          description: Invalid event
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: IP not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
 tags:
   - name: Authentication
@@ -2380,5 +2953,7 @@ tags:
     description: Speech generation with Deepgram, within the monthly limits of characters
   - name: Administration
     description: Administrative operations requiring super admin authentication
+  - name: Notifications
+    description: Notifications of the user and their preferences
   - name: NethLink
     description: NethLink desktop client endpoints (heartbeat / last-seen)

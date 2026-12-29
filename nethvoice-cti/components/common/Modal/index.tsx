@@ -15,6 +15,7 @@
 
 import { FC, ComponentProps, PropsWithChildren, RefObject } from 'react'
 import { Fragment, createRef } from 'react'
+import { useRegisterModal } from '../../../hooks/useOpenModals'
 import { useTheme } from '../../../theme/Context'
 import { cleanClassName, customScrollbarClass } from '../../../lib/utils'
 import { ModalContent } from './ModalContent'
@@ -42,6 +43,7 @@ const ModalComponent: FC<ModalProps> = ({
 }) => {
   const { modal: theme } = useTheme().theme
   const cleanProps = cleanClassName(props)
+  useRegisterModal(Boolean(show))
 
   return (
     <Transition show={show} as={Fragment} afterLeave={() => afterLeave && afterLeave()}>

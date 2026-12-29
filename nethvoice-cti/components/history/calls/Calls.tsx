@@ -501,6 +501,15 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
     loadSummaryStatus()
   })
 
+  useEventListener('phone-island-notification', ({ action, notification }) => {
+    if (
+      action === 'created' &&
+      ['summary_ready', 'transcription_ready'].includes(notification?.type)
+    ) {
+      loadSummaryStatus()
+    }
+  })
+
   // Poll for summary status updates if any call is summarizing/in progress
   useEffect(() => {
     // Check if any call has state 'summarizing' or 'progress'

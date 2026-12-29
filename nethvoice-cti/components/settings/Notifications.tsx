@@ -1,132 +1,299 @@
 // Copyright (C) 2026 Nethesis S.r.l.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { faCircleInfo } from '@fortawesome/free-solid-svg-icons'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { useEffect, useState } from 'react'
+import { FC, ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { debounce } from 'lodash'
 import { useTranslation } from 'react-i18next'
 import { useDispatch, useSelector } from 'react-redux'
-import { InlineNotification, Switch } from '../common'
-import { CustomThemedTooltip } from '../common/CustomThemedTooltip'
-import { Skeleton } from '../common/Skeleton'
-import { RootState, Dispatch } from '../../store'
-import { setNotificationSettings } from '../../lib/notifications'
+import { useEventListener } from '../../lib/hooks/useEventListener'
+import type { NotificationPreferences } from '../../lib/notificationCenter'
+import {
+  areQuietHoursValid,
+  callSummaryCapability,
+  quietHoursNotice,
+  systemAlertStatus,
+  turnOffQuietHours,
+  updateType,
+  visibleQuietHoursErrors,
+  visibleTypes,
+  wantsSystemAlerts,
+} from '../../lib/notificationPreferences'
+import { getErrorDescription } from '../../lib/notifications'
+import type { PreferencesResult, PreferencesUpdate } from '../../lib/notificationSync'
 import { getUserInfo } from '../../services/user'
+import { Dispatch, RootState, store } from '../../store'
+import { Button, InlineNotification, Switch, TextInput } from '../common'
+import { Skeleton } from '../common/Skeleton'
+import { getNotificationTitle } from '../notifications/notificationTexts'
 
-type NotificationSettingsItem = {
-  id: 'call-summary'
-  titleKey: string
-  tooltipKey: string
-  switchLabelKey: string
-}
+const SKELETON_GROUPS = 3
+const TYPING_DELAY_MS = 1000
 
-export function getAvailableNotificationSettings(callSummaryEnabled: boolean): NotificationSettingsItem[] {
-  const items: NotificationSettingsItem[] = []
+type QuietHours = NotificationPreferences['quiet_hours']
 
-  if (callSummaryEnabled) {
-    items.push({
-      id: 'call-summary',
-      titleKey: 'Settings.Call summary ready',
-      tooltipKey: 'Settings.Call summary ready tooltip',
-      switchLabelKey: 'Settings.Enabled',
-    })
+const PreferenceGroup: FC<{ title: string; children: ReactNode }> = ({ title, children }) => (
+  <fieldset className='flex min-w-0 flex-col gap-3'>
+    <legend className='mb-3 text-sm font-medium leading-5 text-secondaryNeutral dark:text-secondaryNeutralDark'>
+      {title}
+    </legend>
+    {children}
+  </fieldset>
+)
+
+const PreferenceSwitch: FC<{
+  label: string
+  description?: string
+  on: boolean
+  disabled?: boolean
+  onChange: (on: boolean) => void
+}> = ({ onChange, ...props }) => <Switch {...props} changed={onChange} className='justify-end' />
+
+const SystemAlertNotice: FC<{ onAnswer: () => void }> = ({ onAnswer }) => {
+  const { t } = useTranslation()
+  const [status, setStatus] = useState(() => systemAlertStatus(window))
+
+  useEffect(() => {
+    const refresh = () => setStatus(systemAlertStatus(window))
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [])
+
+  const askPermission = async () => {
+    await Notification.requestPermission()
+    setStatus(systemAlertStatus(window))
+    if (Notification.permission !== 'default') {
+      onAnswer()
+    }
   }
 
-  return items
+  switch (status) {
+    case 'default':
+      return (
+        <div className='flex flex-col items-start gap-4'>
+          <InlineNotification
+            type='info'
+            title={t('Notifications.System notifications not allowed yet')}
+          >
+            {t('Notifications.System notifications not allowed yet description')}
+          </InlineNotification>
+          <Button type='button' variant='white' onClick={askPermission}>
+            {t('Notifications.Allow system notifications')}
+          </Button>
+        </div>
+      )
+    case 'denied':
+      return (
+        <InlineNotification type='warning' title={t('Notifications.System notifications blocked')}>
+          {t('Notifications.System notifications blocked description')}
+        </InlineNotification>
+      )
+    case 'unavailable':
+      return (
+        <InlineNotification type='info' title={t('Notifications.System notifications unavailable')}>
+          {t('Notifications.System notifications unavailable description')}
+        </InlineNotification>
+      )
+    default:
+      return null
+  }
+}
+
+const QuietHoursFields: FC<{ saved: QuietHours; onSave: (quietHours: QuietHours) => void }> = ({
+  saved,
+  onSave,
+}) => {
+  const { t } = useTranslation()
+  const [draft, setDraft] = useState<QuietHours | null>(null)
+  const [visited, setVisited] = useState({ start: false, end: false })
+  const startId = useId()
+  const endId = useId()
+  const onSaveRef = useRef(onSave)
+  onSaveRef.current = onSave
+
+  const saveLater = useMemo(
+    () =>
+      debounce((quietHours: QuietHours) => {
+        onSaveRef.current(quietHours)
+        setDraft(null)
+      }, TYPING_DELAY_MS),
+    [],
+  )
+  useEffect(() => () => void saveLater.flush(), [saveLater])
+
+  const quietHours = draft ?? saved
+  const notice = quietHoursNotice(saved, quietHours)
+  const errors = visibleQuietHoursErrors(quietHours, visited)
+  const startError = errors.start && t('Notifications.Enter a start time')
+  const endError =
+    errors.end &&
+    t(
+      errors.end === 'same'
+        ? 'Notifications.Enter a different end time'
+        : 'Notifications.Enter an end time',
+    )
+
+  const change = (changes: Partial<QuietHours>) => {
+    const next = { ...quietHours, ...changes }
+    setDraft(next)
+    if (areQuietHoursValid(next)) {
+      saveLater(next)
+    } else {
+      saveLater.cancel()
+    }
+  }
+
+  const toggle = (enabled: boolean) => {
+    setVisited({ start: false, end: false })
+    if (enabled) {
+      change({ enabled })
+      saveLater.flush()
+      return
+    }
+    saveLater.cancel()
+    setDraft(null)
+    if (saved.enabled) {
+      onSave(turnOffQuietHours(saved, quietHours))
+    }
+  }
+
+  const leave = (field: 'start' | 'end') => {
+    setVisited((current) => ({ ...current, [field]: true }))
+    saveLater.flush()
+  }
+
+  return (
+    <>
+      <PreferenceSwitch
+        label={t('Notifications.Quiet hours')}
+        description={t('Notifications.Quiet hours description') || ''}
+        on={quietHours.enabled}
+        onChange={toggle}
+      />
+      {quietHours.enabled && (
+        <div className='flex flex-col gap-3'>
+          {notice && (
+            <p className='text-sm leading-5 text-tertiaryNeutral dark:text-tertiaryNeutralDark'>
+              {notice === 'previous'
+                ? t('Notifications.Previous quiet hours in use', {
+                    start: saved.start,
+                    end: saved.end,
+                  })
+                : t('Notifications.Quiet hours not saved')}
+            </p>
+          )}
+          <div className='flex max-w-md flex-col gap-4 sm:flex-row'>
+            <TextInput
+              id={startId}
+              type='time'
+              className='dark:[color-scheme:dark]'
+              label={t('Notifications.Start time') || ''}
+              value={quietHours.start}
+              error={Boolean(startError)}
+              helper={startError || undefined}
+              aria-invalid={Boolean(startError)}
+              aria-describedby={startError ? `${startId}-helper` : undefined}
+              onChange={(event) => change({ start: event.target.value })}
+              onBlur={() => leave('start')}
+            />
+            <TextInput
+              id={endId}
+              type='time'
+              className='dark:[color-scheme:dark]'
+              label={t('Notifications.End time') || ''}
+              value={quietHours.end}
+              error={Boolean(endError)}
+              helper={endError || undefined}
+              aria-invalid={Boolean(endError)}
+              aria-describedby={endError ? `${endId}-helper` : undefined}
+              onChange={(event) => change({ end: event.target.value })}
+              onBlur={() => leave('end')}
+            />
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+const PreferencesSkeleton: FC = () => {
+  const { t } = useTranslation()
+
+  return (
+    <div
+      role='status'
+      aria-busy='true'
+      aria-label={t('Common.Loading') || ''}
+      className='flex flex-col gap-8'
+    >
+      {Array.from({ length: SKELETON_GROUPS }).map((_, group) => (
+        <div key={group} className='flex flex-col gap-3'>
+          <Skeleton className='mb-3 w-40' />
+          {['w-16', 'w-32'].map((width) => (
+            <div key={width} className='flex items-center gap-3'>
+              <Skeleton variant='circular' className='h-6 w-11' />
+              <Skeleton className={width} />
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const refreshCallSummaryCapability = async (dispatch: Dispatch) => {
+  const user = (await getUserInfo())?.data
+  const isEnabled = callSummaryCapability(user, store.getState().authentication.username)
+  if (isEnabled !== null) {
+    dispatch.user.updateCallSummaryEnabled(isEnabled)
+  }
 }
 
 export const Notifications = () => {
   const { t } = useTranslation()
   const dispatch = useDispatch<Dispatch>()
-  const userStore = useSelector((state: RootState) => state.user)
-  const isCallSummaryEnabled = userStore?.call_summary_enabled === true
-  const userStoreCallSummaryNotifications = userStore.settings?.call_summary_notifications
-  const availableNotificationSettings = getAvailableNotificationSettings(isCallSummaryEnabled)
-  const [callSummaryNotifications, setCallSummaryNotifications] = useState<boolean | null>(
-    typeof userStoreCallSummaryNotifications === 'undefined'
-      ? null
-      : userStoreCallSummaryNotifications !== false,
+  const isCallSummaryEnabled = useSelector(
+    (state: RootState) => state.user.call_summary_enabled === true,
   )
-  const [saveError, setSaveError] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
+  const preferences = useSelector((state: RootState) => state.notifications.preferences)
+  const [status, setStatus] = useState<'loading' | PreferencesResult>('loading')
+  const isMounted = useRef(true)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const types = visibleTypes(isCallSummaryEnabled)
+
+  const focusContent = () => contentRef.current?.focus()
+
+  const load = useCallback(async () => {
+    setStatus('loading')
+    refreshCallSummaryCapability(dispatch)
+    const result = await dispatch.notifications.loadPreferences()
+    if (isMounted.current) {
+      setStatus(result)
+    }
+  }, [dispatch])
 
   useEffect(() => {
-    let isMounted = true
-
-    const refreshUserSettings = async () => {
-      if (availableNotificationSettings.length === 0) {
-        setIsLoading(false)
-        return
-      }
-
-      setIsLoading(true)
-      try {
-        const userInfo = await getUserInfo()
-
-        if (!isMounted || !userInfo?.data) {
-          return
-        }
-
-        dispatch.user.update({
-          default_device: userInfo?.data?.default_device,
-          name: userInfo?.data?.name,
-          username: userInfo?.data?.username,
-          mainextension: userInfo?.data?.endpoints?.mainextension?.[0]?.id || '',
-          mainPresence: userInfo?.data?.mainPresence,
-          endpoints: userInfo?.data?.endpoints,
-          profile: userInfo?.data?.profile,
-          avatar: userInfo?.data?.settings?.avatar,
-          settings: userInfo?.data?.settings,
-          recallOnBusy: userInfo?.data?.recallOnBusy,
-          lkhash: userInfo?.data?.lkhash,
-          call_summary_enabled: userInfo?.data?.call_summary_enabled === true,
-          urlOpened: false,
-          feature_codes: userStore.feature_codes,
-        })
-
-        setCallSummaryNotifications(userInfo.data.settings?.call_summary_notifications !== false)
-      } catch (error) {
-        // Keep the current local value to avoid unnecessary UI flicker on fetch failures.
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    refreshUserSettings()
-
+    isMounted.current = true
+    load()
     return () => {
-      isMounted = false
+      isMounted.current = false
     }
-  }, [
-    availableNotificationSettings.length,
-    dispatch,
-    userStore.feature_codes,
-  ])
+  }, [load])
 
-  const onToggleSummaryNotifications = async (enabled: boolean) => {
-    setCallSummaryNotifications(enabled)
-    setSaveError('')
-
-    try {
-      await setNotificationSettings({
-        call_summary_notifications: enabled,
-      })
-
-      dispatch.user.updateSettings({
-        call_summary_notifications: enabled,
-      })
-    } catch (error) {
-      setCallSummaryNotifications(userStoreCallSummaryNotifications !== false)
-      setSaveError(String(t('Settings.Notifications save failed') || ''))
+  useEventListener('focus', () => {
+    if (status === 'ready') {
+      dispatch.notifications.loadPreferences()
     }
-  }
+  })
+
+  const change = (update: PreferencesUpdate) => dispatch.notifications.savePreferences(update)
+
+  const changeSetting = (changes: Partial<NotificationPreferences>) =>
+    change((current) => ({ ...current, ...changes }))
 
   return (
     <div className='pb-8'>
-      <div className='flex flex-col gap-8'>
-        <div className='flex max-w-[calc(672px*var(--density))] flex-col gap-2'>
+      <div className='flex max-w-2xl flex-col gap-8'>
+        <div className='flex flex-col gap-2'>
           <h2 className='text-base font-medium leading-6 text-secondaryNeutral dark:text-secondaryNeutralDark'>
             {t('Settings.Notifications')}
           </h2>
@@ -136,57 +303,93 @@ export const Notifications = () => {
           </div>
         </div>
 
-        {saveError ? (
-          <div className='max-w-[calc(672px*var(--density))]'>
-            <InlineNotification type='error' title={saveError} />
-          </div>
-        ) : null}
+        <div ref={contentRef} tabIndex={-1} className='flex flex-col gap-8 focus:outline-none'>
+          {status === 'loading' && <PreferencesSkeleton />}
 
-        {availableNotificationSettings.length > 0 ? (
-          <div className='flex w-full flex-col gap-2'>
-            <h3 className='text-base font-medium leading-6 text-secondaryNeutral dark:text-secondaryNeutralDark'>
-              {t('Settings.Ai features')}
-            </h3>
+          {(status === 'error' || status === 'network_error') && (
+            <div className='flex flex-col items-start gap-4'>
+              <InlineNotification
+                type='error'
+                title={t('Notifications.Cannot retrieve notification preferences')}
+              >
+                {getErrorDescription(status === 'network_error')}
+              </InlineNotification>
+              <Button
+                type='button'
+                variant='white'
+                onClick={() => {
+                  focusContent()
+                  load()
+                }}
+              >
+                {t('Notifications.Try again')}
+              </Button>
+            </div>
+          )}
 
-            {availableNotificationSettings.map((notificationItem) => {
-              const tooltipId = `notification-setting-${notificationItem.id}`
-
-              return (
-                <div key={notificationItem.id} className='flex flex-col gap-4'>
-                  <div className='flex items-center gap-2'>
-                    <p className='text-sm font-medium leading-5 text-secondaryNeutral dark:text-secondaryNeutralDark'>
-                      {t(notificationItem.titleKey)}
-                    </p>
-                    <FontAwesomeIcon
-                      icon={faCircleInfo}
-                      className='h-4 w-4 text-iconInfo dark:text-iconInfoDark'
-                      data-tooltip-id={tooltipId}
-                      data-tooltip-content={t(notificationItem.tooltipKey)}
-                      aria-hidden='true'
+          {status === 'ready' && preferences && (
+            <>
+              {wantsSystemAlerts(preferences, types) && (
+                <SystemAlertNotice onAnswer={focusContent} />
+              )}
+              {types.map((type) => {
+                const { enabled, alert } = preferences.types[type]
+                return (
+                  <PreferenceGroup key={type} title={getNotificationTitle({ type }, t)}>
+                    <PreferenceSwitch
+                      label={t('Notifications.Enable')}
+                      on={enabled}
+                      onChange={(on) =>
+                        change((current) => updateType(current, type, { enabled: on }))
+                      }
                     />
-                    <CustomThemedTooltip id={tooltipId} place='top' />
-                  </div>
-
-                  {notificationItem.id === 'call-summary' ? (
-                    !isLoading && callSummaryNotifications !== null ? (
-                      <Switch
-                        on={callSummaryNotifications}
-                        changed={onToggleSummaryNotifications}
-                        label={String(t(notificationItem.switchLabelKey) || '')}
-                        className='justify-end'
-                      />
-                    ) : (
-                      <div className='flex items-center gap-4 pt-0.5'>
-                        <Skeleton variant='rectangular' width={44} height={24} className='rounded-full' />
-                        <Skeleton width={64} height={20} />
-                      </div>
-                    )
-                  ) : null}
-                </div>
-              )
-            })}
-          </div>
-        ) : null}
+                    <PreferenceSwitch
+                      label={t('Notifications.System notification')}
+                      on={alert}
+                      disabled={!enabled}
+                      onChange={(on) =>
+                        change((current) => updateType(current, type, { alert: on }))
+                      }
+                    />
+                    {type === 'missed_call' && (
+                      <>
+                        <PreferenceSwitch
+                          label={t('Notifications.Group calls')}
+                          on={preferences.missed_call_groups}
+                          disabled={!enabled}
+                          onChange={(on) => changeSetting({ missed_call_groups: on })}
+                        />
+                        <PreferenceSwitch
+                          label={t('Notifications.Queue calls')}
+                          on={preferences.missed_call_queues}
+                          disabled={!enabled}
+                          onChange={(on) => changeSetting({ missed_call_queues: on })}
+                        />
+                      </>
+                    )}
+                  </PreferenceGroup>
+                )
+              })}
+              <PreferenceGroup title={t('Notifications.System notifications')}>
+                <PreferenceSwitch
+                  label={t('Notifications.Hide details')}
+                  description={t('Notifications.Hide details description') || ''}
+                  on={preferences.hide_details}
+                  onChange={(on) => changeSetting({ hide_details: on })}
+                />
+                <PreferenceSwitch
+                  label={t('Notifications.Mute in do not disturb')}
+                  on={preferences.mute_in_dnd}
+                  onChange={(on) => changeSetting({ mute_in_dnd: on })}
+                />
+                <QuietHoursFields
+                  saved={preferences.quiet_hours}
+                  onSave={(quietHours) => changeSetting({ quiet_hours: quietHours })}
+                />
+              </PreferenceGroup>
+            </>
+          )}
+        </div>
       </div>
     </div>
   )

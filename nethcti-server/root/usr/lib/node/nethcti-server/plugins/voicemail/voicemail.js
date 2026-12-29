@@ -606,7 +606,7 @@ function updateVoiceMessagesCb(err, voicemail, results) {
     // emits the event with the update list of new voice messages of a voicemail. This event is emitted
     // each time a new voice message has been left, when the user listen a message or delete it
     logger.log.info(IDLOG, 'emit event "' + EVT_UPDATE_NEW_VOICE_MESSAGES + '" for voicemail ' + voicemail);
-    emitter.emit(EVT_UPDATE_NEW_VOICE_MESSAGES, voicemail, results);
+    emitter.emit(EVT_UPDATE_NEW_VOICE_MESSAGES, { voicemail: voicemail, countNew: String(results.length) });
 
   } catch (error) {
     logger.log.error(IDLOG, error.stack);

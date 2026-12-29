@@ -81,3 +81,25 @@ CREATE TABLE IF NOT EXISTS ai_usage (
 	amount bigint unsigned NOT NULL DEFAULT 0,
 	PRIMARY KEY (feature, month, username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS notifications (
+	id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
+	username varchar(255) NOT NULL,
+	type varchar(32) NOT NULL,
+	dedupe_key varchar(191) NOT NULL,
+	data longtext NOT NULL,
+	created_at datetime NOT NULL,
+	read_at datetime DEFAULT NULL,
+	dismissed_at datetime DEFAULT NULL,
+	UNIQUE KEY notifications_dedupe (type, dedupe_key, username),
+	KEY notifications_list (username, dismissed_at, created_at, id),
+	KEY notifications_unread (username, dismissed_at, read_at),
+	KEY notifications_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS notification_preferences (
+	username varchar(255) NOT NULL PRIMARY KEY,
+	preferences longtext NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT IGNORE INTO notification_preferences (username, preferences) VALUES ('', JSON_OBJECT('installed_at', UNIX_TIMESTAMP()));

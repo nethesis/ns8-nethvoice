@@ -9,7 +9,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func writeTempFile(t *testing.T, name, content string) string {
@@ -374,4 +378,127 @@ func TestNonEmptyJSONArrayUsersIsRejected(t *testing.T) {
 	if _, err := loadUsers(usersFile, map[string]*ProfileData{}); err == nil {
 		t.Fatalf("expected parse error for non-empty array users file")
 	}
+}
+
+func initLookupUsers(t *testing.T, usersJSON string) string {
+	t.Helper()
+	profFile := writeTempFile(t, "profiles.json", `{ "1": {"id":"1","name":"Base","macro_permissions": {}} }`)
+	usersFile := writeTempFile(t, "users.json", usersJSON)
+
+	if err := InitProfiles(profFile, usersFile); err != nil {
+		t.Fatalf("InitProfiles failed: %v", err)
+	}
+	return usersFile
+}
+
+func TestUserByExtensionFindsMainAndSecondaryDevices(t *testing.T) {
+	initLookupUsers(t, `{
+        "Mario": {"profile_id":"1","endpoints":{"mainextension":{"201":{}},"extension":{"93201":{"type":"mobile"}}}},
+        "anna": {"profile_id":"1","endpoints":{"mainextension":{"202":{}},"extension":{"":{}}}}
+    }`)
+
+	for _, ext := range []string{"201", "93201"} {
+		username, ok := UserByExtension(ext)
+		if !ok || username != "Mario" {
+			t.Fatalf("UserByExtension(%q) = %q, %v; want %q, true", ext, username, ok, "Mario")
+		}
+	}
+	for _, ext := range []string{"999", ""} {
+		if username, ok := UserByExtension(ext); ok || username != "" {
+			t.Fatalf("UserByExtension(%q) = %q, %v; want empty, false", ext, username, ok)
+		}
+	}
+}
+
+func TestUsersByVoicemailReturnsEveryOwner(t *testing.T) {
+	initLookupUsers(t, `{
+        "mario": {"profile_id":"1","endpoints":{"voicemail":{"300":{}}}},
+        "anna": {"profile_id":"1","endpoints":{"voicemail":{"300":{}}}},
+        "luca": {"profile_id":"1","endpoints":{"voicemail":{"301":{},"":{}}}}
+    }`)
+
+	if got, want := UsersByVoicemail("300"), []string{"anna", "mario"}; !slices.Equal(got, want) {
+		t.Fatalf("UsersByVoicemail(300) = %v; want %v", got, want)
+	}
+	for _, mailbox := range []string{"999", ""} {
+		if got := UsersByVoicemail(mailbox); len(got) != 0 {
+			t.Fatalf("UsersByVoicemail(%q) = %v; want none", mailbox, got)
+		}
+	}
+}
+
+func TestUsersByNumbersReturnsEachUserOnceSorted(t *testing.T) {
+	initLookupUsers(t, `{
+        "mario": {"profile_id":"1","endpoints":{"mainextension":{"201":{}},"extension":{"93201":{"type":"mobile"}}}},
+        "Anna": {"profile_id":"1","endpoints":{"mainextension":{"202":{}}}},
+        "luca": {"profile_id":"1","endpoints":{"mainextension":{"203":{}},"extension":{"":{}}}}
+    }`)
+
+	got := UsersByNumbers([]string{"93201", "202", "201", "202", "999"})
+	if want := []string{"Anna", "mario"}; !slices.Equal(got, want) {
+		t.Fatalf("UsersByNumbers = %v; want %v", got, want)
+	}
+	for _, numbers := range [][]string{nil, {""}, {"999"}} {
+		if got := UsersByNumbers(numbers); len(got) != 0 {
+			t.Fatalf("UsersByNumbers(%q) = %v; want none", numbers, got)
+		}
+	}
+}
+
+func TestUsersWithoutEndpointsAreIgnored(t *testing.T) {
+	initLookupUsers(t, `{
+        "noendpoints": {"profile_id":"1"},
+        "mario": {"profile_id":"1","endpoints":{"mainextension":{"201":{}},"voicemail":{"201":{}}}}
+    }`)
+
+	if username, ok := UserByExtension("201"); !ok || username != "mario" {
+		t.Fatalf("UserByExtension(201) = %q, %v; want %q, true", username, ok, "mario")
+	}
+	want := []string{"mario"}
+	if got := UsersByVoicemail("201"); !slices.Equal(got, want) {
+		t.Fatalf("UsersByVoicemail(201) = %v; want %v", got, want)
+	}
+	if got := UsersByNumbers([]string{"201"}); !slices.Equal(got, want) {
+		t.Fatalf("UsersByNumbers(201) = %v; want %v", got, want)
+	}
+}
+
+func TestLookupsFollowReload(t *testing.T) {
+	usersFile := initLookupUsers(t, `{
+        "mario": {"profile_id":"1","endpoints":{"mainextension":{"201":{}},"voicemail":{"201":{}}}}
+    }`)
+	if _, ok := UserByExtension("201"); !ok {
+		t.Fatalf("expected extension 201 to be found before reload")
+	}
+
+	if err := os.WriteFile(usersFile, []byte("[]"), 0o644); err != nil {
+		t.Fatalf("failed to write users file: %v", err)
+	}
+	if _, err := ReloadProfiles(); err != nil {
+		t.Fatalf("ReloadProfiles failed: %v", err)
+	}
+
+	if username, ok := UserByExtension("201"); ok {
+		t.Fatalf("expected deleted user to be gone, got %q", username)
+	}
+	if got := UsersByVoicemail("201"); len(got) != 0 {
+		t.Fatalf("expected no voicemail owners after reload, got %v", got)
+	}
+	if got := UsersByNumbers([]string{"201"}); len(got) != 0 {
+		t.Fatalf("expected no number owners after reload, got %v", got)
+	}
+}
+
+func TestCanonicalUsername(t *testing.T) {
+	dir := t.TempDir()
+	profFile := filepath.Join(dir, "profiles.json")
+	usersFile := filepath.Join(dir, "users.json")
+	require.NoError(t, os.WriteFile(profFile, []byte(`{"1":{"id":"1","name":"Base","macro_permissions":{}}}`), 0600))
+	require.NoError(t, os.WriteFile(usersFile, []byte(`{"Mario.Rossi":{"profile_id":"1"}}`), 0600))
+	require.NoError(t, InitProfiles(profFile, usersFile))
+
+	for _, typed := range []string{"mario.rossi", "MARIO.ROSSI", "Mario.Rossi"} {
+		assert.Equal(t, "Mario.Rossi", CanonicalUsername(typed), typed)
+	}
+	assert.Equal(t, "Unknown", CanonicalUsername("Unknown"))
 }

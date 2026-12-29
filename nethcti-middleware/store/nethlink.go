@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 
 	"github.com/nethesis/nethcti-middleware/db"
@@ -43,4 +44,18 @@ func SetNethlinkHeartbeat(ctx context.Context, hb NethlinkHeartbeat) error {
 		hb.Arch,
 	)
 	return err
+}
+
+func NethlinkVersion(ctx context.Context, username string) (string, error) {
+	database := db.GetDB()
+	if database == nil {
+		return "", errors.New("database not initialized")
+	}
+
+	var version sql.NullString
+	err := database.QueryRowContext(ctx, "SELECT `nethlink_version` FROM `user_nethlink` WHERE `user` = ?", username).Scan(&version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return version.String, err
 }

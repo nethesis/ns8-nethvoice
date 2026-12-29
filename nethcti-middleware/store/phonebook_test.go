@@ -6,6 +6,7 @@
 package store_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -1129,6 +1130,31 @@ func TestBatchInsertPhonebookEntries_ContextTimeout(t *testing.T) {
 
 	// Should get a context deadline exceeded error
 	assert.Error(t, err, "Should error with timeout context")
+}
+
+func TestBatchInsertPhonebookEntries_DatabaseDown(t *testing.T) {
+	lost, err := sql.Open("mysql", "root:root@tcp(127.0.0.1:1)/")
+	require.NoError(t, err)
+	previous := db.DB
+	db.DB = lost
+	defer func() {
+		db.DB = previous
+		lost.Close()
+	}()
+	var logged bytes.Buffer
+	previousOutput := logs.Logs.Writer()
+	logs.Logs.SetOutput(&logged)
+	defer logs.Logs.SetOutput(previousOutput)
+
+	successful, failed, err := store.BatchInsertPhonebookEntries(context.Background(), []*store.PhonebookEntry{
+		{Name: "Anna Bianchi", Type: "private", OwnerID: "user1"},
+		{Name: "Luca Gialli", Type: "private", OwnerID: "user1"},
+	})
+
+	assert.Equal(t, 0, successful)
+	assert.Equal(t, 2, failed)
+	assert.EqualError(t, err, "database not initialized")
+	assert.Contains(t, logged.String(), "[ERROR][PHONEBOOK] Failed to start the import: dial tcp 127.0.0.1:1")
 }
 
 // Test: Verify transaction rollback on critical failure

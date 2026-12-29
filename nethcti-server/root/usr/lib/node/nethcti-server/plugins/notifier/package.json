@@ -1,0 +1,14 @@
+{
+  "name": "notifier",
+  "main": "arch_notifier.js",
+  "private": true,
+  "plugin": {
+    "consumes": [
+      "logger",
+      "astProxy",
+      "voicemail",
+      "dbconn"
+    ],
+    "provides": []
+  }
+}

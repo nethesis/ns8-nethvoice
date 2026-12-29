@@ -198,6 +198,10 @@ export const user = createModel<RootModel>()({
       state.settings.open_param_url = openParamUrl
       return state
     },
+    updateCallSummaryEnabled: (state, isEnabled: boolean) => {
+      state.call_summary_enabled = isEnabled
+      return state
+    },
     setUrlOpened: (state, opened: boolean) => {
       state.urlOpened = opened
       return state

@@ -153,6 +153,7 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
         </div>
         {helper && (
           <p
+            id={id && `${id}-helper`}
             className={classNames(
               theme.helper.base,
               error ? theme.helper.color.error : theme.helper.color.base,

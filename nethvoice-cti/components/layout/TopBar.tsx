@@ -24,13 +24,15 @@ import {
   faVoicemail,
 } from '@fortawesome/free-solid-svg-icons'
 import { getUserInfo } from '../../services/user'
-import { loadNotificationsFromStorage } from '../../lib/notifications'
 import { GlobalSearch } from './GlobalSearch'
 import { useTranslation } from 'react-i18next'
+import classNames from 'classnames'
 import { isEmpty } from 'lodash'
 import { setMainDevice } from '../../lib/devices'
 import { eventDispatch } from '../../lib/hooks/eventDispatch'
 import { UserMenu } from './UserMenu'
+import { NotificationBell } from '../notifications/NotificationBell'
+import { CustomThemedTooltip } from '../common/CustomThemedTooltip'
 
 interface TopBarProps {
   openMobileCb: () => void
@@ -43,12 +45,10 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
   const { theme } = useSelector((state: RootState) => state.darkTheme)
   const auth = useSelector((state: RootState) => state.authentication)
   const sideDrawer = useSelector((state: RootState) => state.sideDrawer)
-  const [firstNotificationsRender, setFirstNotificationsRender]: any = useState(true)
-  const authStore = useSelector((state: RootState) => state.authentication)
-  const notificationsStore = useSelector((state: RootState) => state.notifications)
   const operators = useSelector((state: RootState) => state.operators.operators)
   const profile = useSelector((state: RootState) => state.user)
   const operatorsStore: any = useSelector((state: RootState) => state.operators)
+  const isSearchFocused = useSelector((state: RootState) => state.globalSearch.isFocused)
 
   const [mainDeviceType, setMainDeviceType] = useState('')
   const [noMobileListDevice, setNoMobileListDevice]: any = useState([])
@@ -91,30 +91,6 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
       }
     }
   }, [profile?.endpoints])
-
-  // Get notifications on page load
-  useEffect(() => {
-    if (firstNotificationsRender) {
-      setFirstNotificationsRender(false)
-      return
-    }
-
-    if (!notificationsStore.isLoaded) {
-      store.dispatch.notifications.setLoaded(false)
-      const notifications = loadNotificationsFromStorage(authStore.username)
-      store.dispatch.notifications.setNotifications(notifications)
-      store.dispatch.notifications.setLoaded(true)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [firstNotificationsRender, notificationsStore.isLoaded])
-
-  const openNotificationsDrawer = () => {
-    store.dispatch.sideDrawer.update({
-      isShown: true,
-      contentType: 'notifications',
-      config: null,
-    })
-  }
 
   // Handle presence modal
   const [showPresenceModal, setShowPresenceModal] = React.useState(false)
@@ -223,6 +199,31 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
     }
   }
 
+  const getPresenceBadge = () => {
+    const cellphone = profile?.endpoints?.cellphone[0]?.id
+    const forwardNumber = operatorsStore?.extensions[profile?.mainextension]?.cf
+
+    switch (mainPresence) {
+      case 'callforward':
+        return {
+          variant: 'callforward' as const,
+          icon: faArrowRight,
+          text: `${t('TopBar.Call forward')}${forwardNumber ? `: ${forwardNumber}` : ''}`,
+        }
+      case 'cellphone':
+        return {
+          variant: 'callforward' as const,
+          icon: faMobile,
+          text: `${t('TopBar.Cellphone')}${cellphone ? `: ${cellphone}` : ''}`,
+        }
+      case 'voicemail':
+        return { variant: 'voicemail' as const, icon: faVoicemail, text: t('TopBar.Voicemail') }
+      default:
+        return null
+    }
+  }
+  const presenceBadge = getPresenceBadge()
+
   // Prepare user menu
   const userMenu = (
     <UserMenu
@@ -254,52 +255,52 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
           <span className='sr-only'>{t('TopBar.Open sidebar')}</span>
           <FontAwesomeIcon icon={faBars} className='h-5 w-5' aria-hidden='true' />
         </button>
-        <div className='flex flex-1 justify-end px-4 sm:px-6'>
+        <div className='flex min-w-0 flex-1 justify-end px-4 sm:px-6'>
           <GlobalSearch />
-          <div className='ml-2 flex items-center space-x-2'>
+          <div className='ml-6 flex min-w-0 items-center space-x-2'>
             {/* Status badge (voicemail or callforward) */}
-            {(mainPresence === 'callforward' ||
-              mainPresence === 'voicemail' ||
-              mainPresence === 'cellphone') && (
-              <Badge
-                variant={
-                  mainPresence === 'callforward' || mainPresence === 'cellphone'
-                    ? 'callforward'
-                    : 'voicemail'
-                }
-                rounded='full'
-                size='small'
-                className='z-[100]'
-              >
-                <FontAwesomeIcon
-                  icon={
-                    mainPresence === 'callforward'
-                      ? faArrowRight
-                      : mainPresence === 'cellphone'
-                      ? faMobile
-                      : faVoicemail
-                  }
-                  className='h-4 w-4 mr-1 text-primary dark:text-topBarTextDark'
-                  aria-hidden='true'
-                />
-                <span>
-                  {mainPresence === 'callforward'
-                    ? t('TopBar.Call forward')
-                    : mainPresence === 'cellphone'
-                    ? t('TopBar.Cellphone')
-                    : t('TopBar.Voicemail')}
-                </span>
-                {profile?.endpoints?.cellphone[0]?.id &&
-                  mainPresence === 'cellphone' &&
-                  `${': ' + profile?.endpoints?.cellphone[0]?.id}`}
-                {operatorsStore?.extensions[profile?.mainextension]?.cf !== '' &&
-                  mainPresence === 'callforward' &&
-                  `${': ' + operatorsStore?.extensions[profile?.mainextension]?.cf}`}
-              </Badge>
+            {presenceBadge && (
+              <>
+                <Badge
+                  variant={presenceBadge.variant}
+                  rounded='full'
+                  size='small'
+                  className='z-[100] hidden min-w-0 sm:inline-flex'
+                >
+                  <FontAwesomeIcon
+                    icon={presenceBadge.icon}
+                    className='h-4 w-4 mr-1 shrink-0 text-primary dark:text-topBarTextDark'
+                    aria-hidden='true'
+                  />
+                  <span className='truncate'>{presenceBadge.text}</span>
+                </Badge>
+                <button
+                  type='button'
+                  aria-label={presenceBadge.text}
+                  data-tooltip-id='tooltip-presence-badge'
+                  data-tooltip-content={presenceBadge.text}
+                  className={classNames(
+                    'z-[100] shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primaryLight dark:focus-visible:ring-primaryDark sm:hidden',
+                    isSearchFocused ? 'hidden' : 'flex',
+                  )}
+                >
+                  <Badge variant={presenceBadge.variant} rounded='full' size='small'>
+                    <FontAwesomeIcon
+                      icon={presenceBadge.icon}
+                      className='h-4 w-4 text-primary dark:text-topBarTextDark'
+                      aria-hidden='true'
+                    />
+                  </Badge>
+                </button>
+                <CustomThemedTooltip id='tooltip-presence-badge' place='bottom' />
+              </>
             )}
 
-            {/* Profile dropdown */}
-            {userMenu}
+            <div className='flex shrink-0 items-center gap-2'>
+              <NotificationBell />
+              {/* Profile dropdown */}
+              {userMenu}
+            </div>
           </div>
 
           {/* Call forward modal */}
