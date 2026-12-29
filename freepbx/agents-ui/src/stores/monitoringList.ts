@@ -8,7 +8,6 @@ export type MonitoringListState = {
   periodFilter: Option[];
   from: string;
   to: string;
-  windowEnd: Date;
   agentFilter: Option[];
   providerFilter: Option[];
   outcomeFilter: Option[];

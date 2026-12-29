@@ -116,7 +116,7 @@ watch(search, (value, _, cleanup) => {
   }, 300);
   cleanup(() => clearTimeout(timer));
 });
-const windowEnd = ref(saved?.windowEnd ?? new Date());
+const windowEnd = ref(new Date());
 const ids = (options: Option[]) => options.map((o) => o.id).join(",");
 const common = computed(() => {
   const filters: Record<string, string> = {};
@@ -228,6 +228,15 @@ const runs = useQuery({
   enabled: validRange,
   refetchInterval: 30000,
 });
+
+// The calls can become fewer than the ones before the current page.
+watch(
+  () => runs.data.value,
+  (data) => {
+    if (data && !data.items?.length && page.value > 1) page.value = 1;
+  },
+  { immediate: true },
+);
 
 type RunPage = {
   items: Run[];
@@ -614,12 +623,12 @@ onBeforeRouteLeave((next) => {
     periodFilter: periodFilter.value,
     from: from.value,
     to: to.value,
-    windowEnd: windowEnd.value,
     agentFilter: agentFilter.value,
     providerFilter: providerFilter.value,
     outcomeFilter: outcomeFilter.value,
     search: search.value,
-    page: page.value,
+    // A search still being typed starts from its first page.
+    page: search.value.trim() === debouncedSearch.value ? page.value : 1,
     pageSize: pageSize.value,
     openedRun: id,
     rowTop: runRow(id)?.getBoundingClientRect().top,

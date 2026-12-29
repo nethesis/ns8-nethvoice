@@ -424,3 +424,94 @@ for (const scrolls of [false, true]) {
     if (!scrolls) expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(position + 200);
   });
 }
+
+test('leaving a call while the session is expired drops the saved list', async ({page}) => {
+  await mock(page, 'en');
+  await page.route('**/freepbx/rest/agents/runs/search', route => route.fulfill({json: {total: 25, page_size: 25, has_more: false, items: found(0)}}));
+  await page.route('**/freepbx/rest/agents/trunks', route => route.fulfill({json: {items: []}}));
+  await openFoundCall(page, 's-10');
+  const session = (key: string | null) => page.evaluate(key => {
+    if (key) localStorage.setItem('secretkey', key);
+    else localStorage.removeItem('secretkey');
+    window.dispatchEvent(new StorageEvent('storage', {key: 'secretkey'}));
+  }, key);
+  await session(null);
+  await expect(page.getByText('Administrator login required')).toBeVisible();
+  await page.locator('#main-sidebar a[href="#/trunks"]').click();
+  await expect(page).toHaveURL(/#\/trunks$/);
+  await session(JSON.stringify({user: 'administrator', hash: 'renewed'}));
+  await expect(page.getByText('Administrator login required')).toHaveCount(0);
+  await page.locator('#main-sidebar a[href="#/activity"]').click();
+  await expect(page.getByPlaceholder('Caller name, number, agent or run ID')).toHaveValue('');
+});
+
+test('a relative period restarts from now after a long time in the details', async ({page}) => {
+  await page.clock.install();
+  const seen = await mock(page, 'en');
+  await page.route('**/freepbx/rest/agents/runs/search', route => route.fulfill({json: {total: 25, page_size: 25, has_more: false, items: found(0)}}));
+  await page.goto('./#/activity');
+  await page.getByRole('button', {name: 'Open filter Period'}).click();
+  await page.getByRole('radio', {name: 'Last 24 hours'}).check();
+  await page.keyboard.press('Escape');
+  await page.route(/\/runs\/7[^/]+$/, route => route.fulfill({json: run}));
+  await page.route(/\/runs\/7[^/]+\/trace/, route => route.fulfill({json: {items: [], next_cursor: null}}));
+  const from = () => Date.parse(seen.summary.at(-1)!.get('from') || '');
+  await expect.poll(from).toBeGreaterThan(0);
+  const before = from();
+  await page.getByRole('button', {name: 'Details'}).first().click();
+  await expect(page.getByTestId('run-summary')).toBeVisible();
+  await page.clock.fastForward(16 * 3600000);
+  await page.getByRole('button', {name: 'Back', exact: true}).click();
+  await expect.poll(() => (from() - before) / 3600000).toBe(16);
+});
+
+test('a page that no longer exists goes back to the first one', async ({page}) => {
+  const seen = await mock(page, 'en');
+  let total = 30;
+  await page.route('**/freepbx/rest/agents/runs/search', async route => {
+    const body = route.request().postDataJSON();
+    seen.searches.push(body);
+    const start = (body.page - 1) * 25;
+    const items = Array.from({length: Math.max(0, Math.min(25, total - start))}, (_, i) => ({...run, run_id: `s-${start + i}`}));
+    await route.fulfill({json: {total, page_size: 25, has_more: false, items}});
+  });
+  await page.route(/\/runs\/s-[^/]+$/, route => route.fulfill({json: {...run, run_id: 's-27'}}));
+  await page.route(/\/runs\/s-[^/]+\/trace/, route => route.fulfill({json: {items: [], next_cursor: null}}));
+  await page.clock.install();
+  await page.goto('./#/activity');
+  const search = page.getByPlaceholder('Caller name, number, agent or run ID');
+  await search.fill('555');
+  const pagination = page.getByTestId('calls-pagination');
+  await expect(pagination).toContainText('1 - 25 of 30');
+  await pagination.getByRole('button', {name: '2', exact: true}).click();
+  await page.locator('[data-run-id="s-27"]').getByRole('button', {name: 'Details'}).click();
+  await expect(page.getByTestId('run-summary')).toBeVisible();
+  total = 20;
+  await page.clock.fastForward(11000);
+  await page.getByRole('button', {name: 'Back', exact: true}).click();
+  await expect(pagination).toContainText('1 - 20 of 20');
+  await expect(page.getByTestId('run-caller')).toHaveCount(20);
+  await expect(search).toHaveValue('555');
+});
+
+test('opening a call before the typed search starts goes back to its first page', async ({page}) => {
+  const seen = await mock(page, 'en', {paged: true, total: true, pagedSearch: true});
+  await page.route(/\/runs\/p2-[^/]+$/, route => route.fulfill({json: {...run, run_id: 'p2-0'}}));
+  await page.route(/\/runs\/p2-[^/]+\/trace/, route => route.fulfill({json: {items: [], next_cursor: null}}));
+  await page.goto('./#/activity');
+  const pagination = page.getByTestId('calls-pagination');
+  await pagination.getByRole('button', {name: '2', exact: true}).click();
+  await expect(page.locator('[data-run-id="p2-0"]')).toBeVisible();
+  // Type and open the call in the same task, before the search starts.
+  await page.evaluate(() => {
+    const input = document.querySelector<HTMLInputElement>('[data-testid="run-search"]')!;
+    input.value = '555';
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+    document.querySelector<HTMLButtonElement>('[data-run-id="p2-0"] button')!.click();
+  });
+  await expect(page.getByTestId('run-summary')).toBeVisible();
+  await page.getByRole('button', {name: 'Back', exact: true}).click();
+  await expect(page.getByPlaceholder('Caller name, number, agent or run ID')).toHaveValue('555');
+  await expect.poll(() => seen.searches.at(-1)).toMatchObject({query: '555', page: 1});
+  expect(seen.searches.every(body => body.page === 1)).toBe(true);
+});

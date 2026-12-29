@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { onBeforeRouteLeave, useRoute } from "vue-router";
+import { useRoute } from "vue-router";
 import { useQuery, useInfiniteQuery } from "@tanstack/vue-query";
 import {
   NeBadgeV2,
@@ -29,7 +29,6 @@ import {
 import { useI18n } from "vue-i18n";
 import { useLoadError } from "../composables/useLoadError";
 import { request } from "../api";
-import { useMonitoringList } from "../stores/monitoringList";
 import PageHeader from "../components/PageHeader.vue";
 import CounterCard from "../components/CounterCard.vue";
 import StatusBadge from "../components/StatusBadge.vue";
@@ -48,12 +47,7 @@ import {
 } from "../monitoring";
 const { t, te, locale } = useI18n(),
   loadError = useLoadError(),
-  route = useRoute(),
-  list = useMonitoringList();
-// Only the way back to Monitoring restores its filters and position.
-onBeforeRouteLeave((to) => {
-  if (to.path !== "/activity") list.saved = undefined;
-});
+  route = useRoute();
 const lang = computed(() => String(locale.value));
 const query = useQuery({
   queryKey: ["run", computed(() => route.params.id)],
