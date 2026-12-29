@@ -11,16 +11,23 @@ $db = new PDO($argv[1], 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION
 $db->exec('CREATE DATABASE asterisk');
 $script = tempnam(sys_get_temp_dir(), 'mailbox-migration-');
 try {
+    foreach (['sip', 'rest_devices_phones'] as $table) {
+        $db->exec(file_get_contents(__DIR__ . "/../mariadb/docker-entrypoint-initdb.d/10_asterisk.$table-schema.sql"));
+    }
     $db->exec("CREATE TABLE asterisk.admin (variable varchar(80) PRIMARY KEY, value varchar(80));
-        CREATE TABLE asterisk.sip (id varchar(20), keyword varchar(80), data varchar(255), flags int DEFAULT 0);
-        CREATE TABLE asterisk.rest_devices_phones (extension varchar(20));
+        INSERT INTO asterisk.rest_devices_phones (extension, type) VALUES
+            ('201', 'physical'), ('201', 'physical'), ('204', 'physical'), ('205', 'mobile'),
+            ('206', 'customphysical'), (NULL, 'physical'), ('', 'physical');
         CREATE TABLE asterisk.sipsettings (keyword varchar(50), data varchar(255), seq int, type int);
         CREATE TABLE asterisk.kvstore_Sipsettings (`key` varchar(255) PRIMARY KEY, val text);
         CREATE TABLE asterisk.soundlang_packages (
             type varchar(20), module varchar(20), language varchar(20), author varchar(80),
             installed varchar(20), version varchar(20));
         CREATE TABLE asterisk.soundlang_prompts (filename varchar(255))");
-    $source = file_get_contents(__DIR__ . '/../freepbx/initdb.d/migration.php');
+    $initDir = __DIR__ . '/../freepbx/initdb.d';
+    $source = file_get_contents($initDir . '/migration.php');
+    // Resolve sibling migration scripts from the original directory.
+    $source = str_replace('__DIR__', var_export($initDir, true), $source);
     $source = str_replace("include_once '/etc/freepbx_db.conf';",
         '$db = new PDO($argv[1], "root", "", [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); $db->exec("USE asterisk");', $source, $replacements);
     if ($replacements !== 1) {
@@ -28,7 +35,7 @@ try {
     }
     file_put_contents($script, $source);
 
-    foreach ([1, 2] as $version) {
+    foreach ([1, 2, 3] as $version) {
         $db->exec("TRUNCATE asterisk.sip;
             TRUNCATE asterisk.sipsettings;
             REPLACE INTO asterisk.kvstore_Sipsettings VALUES
@@ -60,6 +67,15 @@ try {
             }
         }
         unset($setting);
+        $db->exec("INSERT INTO asterisk.sip VALUES
+            ('204', 'send_connected_line', 'yes', 11),
+            ('206', 'send_connected_line', 'no', 12),
+            ('tr-peer-1', 'send_connected_line', 'no', 13)");
+        // Only the original FreePBX 17 upgrade changes an existing 'no' to 'yes'.
+        $expectedConnectedLine = [
+            ['201', 'yes', 0], ['204', 'yes', 11], ['205', 'yes', 0],
+            ['206', $version === 1 ? 'yes' : 'no', 12], ['tr-peer-1', 'no', 13],
+        ];
         $expected = array_values(array_filter($before, static function ($row) {
             return !($row['keyword'] === 'mailbox' && in_array($row['id'], ['202', '203'], true));
         }));
@@ -71,7 +87,12 @@ try {
             if (proc_close($process) !== 0) {
                 throw new RuntimeException("Migration failed: $output");
             }
-            $actual = $db->query('SELECT * FROM asterisk.sip ORDER BY id, keyword')->fetchAll(PDO::FETCH_ASSOC);
+            $connectedLine = $db->query("SELECT id, data, flags FROM asterisk.sip
+                WHERE keyword = 'send_connected_line' ORDER BY id")->fetchAll(PDO::FETCH_NUM);
+            if ($connectedLine !== $expectedConnectedLine) {
+                throw new RuntimeException("Version $version, run $run: unexpected send_connected_line rows " . json_encode($connectedLine));
+            }
+            $actual = $db->query("SELECT * FROM asterisk.sip WHERE keyword <> 'send_connected_line' ORDER BY id, keyword")->fetchAll(PDO::FETCH_ASSOC);
             if ($actual !== $expected) {
                 throw new RuntimeException("Version $version, run $run: invalid mailbox cleanup or unrelated settings changed");
             }
@@ -81,11 +102,11 @@ try {
             if ($db->query('SELECT * FROM asterisk.kvstore_Sipsettings ORDER BY `key`')->fetchAll(PDO::FETCH_ASSOC) !== $pjsipBefore) {
                 throw new RuntimeException('PJSIP settings changed during chan_sip cleanup');
             }
-            if ($db->query("SELECT value FROM asterisk.admin WHERE variable = 'MIGRATION_SCRIPT'")->fetchColumn() !== '2') {
+            if ($db->query("SELECT value FROM asterisk.admin WHERE variable = 'MIGRATION_SCRIPT'")->fetchColumn() !== '3') {
                 throw new RuntimeException('Migration completion marker changed');
             }
         }
-        echo "PASS: migration version $version, chan_sip TLS disabled, other SIP settings preserved and repeat execution\n";
+        echo "PASS: migration version $version, connected line, mailbox, chan_sip TLS and repeat execution\n";
     }
 } finally {
     unlink($script);
