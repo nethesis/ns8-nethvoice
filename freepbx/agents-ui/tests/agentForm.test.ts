@@ -83,6 +83,16 @@ describe("agent form", () => {
     expect(Object.keys(validateAgent(input(draft), true, t, ["tools"]))).toEqual(["destinations"]);
   });
 
+  it("allows up to 1000 transfer extensions in a draft", () => {
+    const draft = newDraft(catalog, "basic_voice");
+    draft.tool_bindings[0].enabled = true;
+    const extensions = Array.from({ length: 1000 }, (_, i) => `extension:${1000 + i}`);
+    Object.assign(draft.tool_bindings[0].config, { extensions_enabled: true, extension_allowlist: extensions });
+    expect(validateAgent(input(draft), false, t).destinations).toBeUndefined();
+    extensions.push("extension:2000");
+    expect(validateAgent(input(draft), false, t).destinations).toBe('destinations.tooMany{"max":1000}');
+  });
+
   it("requires an assistant and a channel for consultation, even in a draft", () => {
     const draft = newDraft(catalog, "basic_voice");
     draft.consultation = { mode: "attended", phone: true, chat: false, assistant_id: null };

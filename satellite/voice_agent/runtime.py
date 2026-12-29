@@ -33,6 +33,7 @@ from .tools import REASON_TOOL, RETRY_TOOL, ToolRegistry, WIRE_IDS, bounded_call
 LOG=logging.getLogger(__name__)
 SIP_WEBHOOK_TIMEOUT = 10
 CONSULTATION_REASON_WAIT = 8
+REASON_REPLY_QUIET = 4
 TOOL_CALLER_TURN = ContextVar("tool_caller_turn")
 
 
@@ -668,6 +669,9 @@ class Runtime:
             call = Call(str(uuid.uuid4()), str(uuid.uuid4()), new_channel_id(), channel['id'], copy.deepcopy(snapshot), copy.deepcopy(binding), linkedid)
             call.caller_number = normalize_number((channel.get('caller') or {}).get('number'))
             call.activity_caller_number, call.called_number, name_allowed = activity
+            # Honor name presentation for monitoring, greetings and consultations.
+            if name_allowed:
+                call.caller_name = bounded_caller_name((channel.get('caller') or {}).get('name'))
             if call.activity_caller_number is None:
                 # A withheld or unconfirmed number must not find recent calls
                 # or reach the colleague in a consultation.
@@ -692,8 +696,6 @@ class Runtime:
             call.started_at = origin_at
             call.trace = CallTrace(self.monitoring, call.run_id, origin=origin)
             call.deadline = time.monotonic()+snapshot['max_call_duration_seconds']
-            # A withheld name stays out of the greeting and the consultation.
-            call.caller_name = bounded_caller_name((channel.get('caller') or {}).get('name')) if name_allowed else ''
             if snapshot.get('consultation', {}).get('mode') == 'attended':
                 try:
                     assistant = await asyncio.wait_for(asyncio.to_thread(
@@ -1053,10 +1055,10 @@ class Runtime:
         if kind == 'input_speech':
             if call.private_consultation:
                 call.private_consultation.colleague_spoke = True
-            if call.reason_requested_for_turn == call.caller_turn and self.transcripts.enabled(call):
-                # Timestamp only the first input after a reason request. The
-                # synthetic caller can compare this with its playback and tool trace.
-                LOG.info('Consultation reason input run=%s', call.run_id)
+            if call.reason_requested_for_turn == call.caller_turn:
+                if self.transcripts.enabled(call):
+                    LOG.info('Consultation reason input run=%s', call.run_id)
+                self.spawn(self.recover_reason_reply(call, call.caller_turn), call)
             call.caller_turn += 1
             if call.reason_prompt_task:
                 call.reason_prompt_task.cancel()
@@ -1141,9 +1143,12 @@ class Runtime:
         token = None
         try:
             name = event.get('name')
-            # Consultation tools continue an attended transfer.
-            consultation_tools = ('nv_consultation_voicemail_v1', 'nv_consultation_message_v1', REASON_TOOL['name'], RETRY_TOOL['name'])
-            tool_id = 'pbx.transfer' if name in consultation_tools else WIRE_IDS.get(name, name if name in WIRE_IDS.values() else None)
+            if name == REASON_TOOL['name']:
+                tool_id = 'consultation.request_reason'
+            elif name in ('nv_consultation_voicemail_v1', 'nv_consultation_message_v1', RETRY_TOOL['name']):
+                tool_id = 'pbx.transfer'
+            else:
+                tool_id = WIRE_IDS.get(name, name if name in WIRE_IDS.values() else None)
             arguments = event.get('arguments')
             destination = arguments.get('destination_id') if isinstance(arguments, dict) and tool_id == 'pbx.transfer' else None
             if not isinstance(destination, str) or not re.fullmatch(r'(extension|queue|ivr):[0-9]{1,20}', destination):
@@ -1234,6 +1239,19 @@ class Runtime:
     async def end_after_playback(self, call):
         await asyncio.sleep(max(0, call.hangup_deadline - time.monotonic()))
         await self.finish(call, 'ended_by_agent', fallback=False)
+
+    async def recover_reason_reply(self, call, requested_turn):
+        def waiting():
+            return (call.reason_requested_for_turn == requested_turn and call.media_connected
+                    and not (call.terminal or call.caller_left or call.ending_by_agent
+                             or call.transfer_target or call.consultation)
+                    and time.monotonic() < call.deadline)
+
+        try:
+            await call.adapter.recover_reason_reply(requested_turn, REASON_REPLY_QUIET, waiting)
+        except Exception:
+            if waiting():
+                await self.finish(call, 'fallback', 'provider_live_backend_failed', fallback=True)
 
     async def prompt_reason(self, call, turn):
         def waiting():

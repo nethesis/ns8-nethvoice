@@ -35,6 +35,7 @@ class OpenAILiveWebSocketSession(OpenAILiveAdapter):
     close_timeout = 15
     primary_audio = True
     greeting_timeout = 10.0
+    reason_backend_timeout = 10.0
     greeting_confirmation = .2
     private_greeting_activation_delay = 3.0
 
@@ -167,6 +168,40 @@ class OpenAILiveWebSocketSession(OpenAILiveAdapter):
             fragment = self._hold_prefix + delta
             self._hold_cue = any(phrase in fragment for phrase in HOLD_PHRASES)
             self._hold_prefix = next((p for p in HOLD_PREFIXES if fragment.endswith(p)), '')
+
+    async def recover_reason_reply(self, requested_turn, quiet, waiting):
+        # Input activity can span many frames and pauses. Never run this timer
+        # on the media writer or infer confirmation from the presence of speech.
+        # Steady line noise must not postpone recovery indefinitely.
+        quiet_limit = time.monotonic() + 2 * quiet
+        start_deadline = None
+        while (waiting() and self._audio_enabled and not self._closed and not self._closed_event.is_set()
+               and self._backend_turn <= requested_turn):
+            remaining = min(quiet_limit, self._consultation_input_at + quiet) - time.monotonic()
+            if remaining > 0:
+                await asyncio.sleep(remaining)
+                continue
+            # The question itself may still be starting or finishing. Recheck
+            # caller activity and normal delegation after earlier work drains.
+            if self._respond_lock.locked() or any(not r['done'] or r['pending'] for r in self._responses.values()):
+                await asyncio.sleep(.05)
+                continue
+            if any(turn >= requested_turn for turn, _ in self._continuations.values()):
+                # Don't overlap a create already on the wire. Apply the same
+                # start timeout if the provider never acknowledges it.
+                if start_deadline is None:
+                    start_deadline = time.monotonic() + self.reason_backend_timeout
+                if time.monotonic() >= start_deadline:
+                    raise TimeoutError
+                await asyncio.sleep(.05)
+                continue
+            # Use the session's managed conversation and normal tool permissions.
+            # Never replay a previous transfer, invent a reason or resend a result.
+            self._backend_started.clear()
+            async with asyncio.timeout(self.reason_backend_timeout):
+                await self._send({'type': 'response.create'})
+                await self._backend_started.wait()
+            return
 
     async def ask_reason(self, language):
         question, phrase = {

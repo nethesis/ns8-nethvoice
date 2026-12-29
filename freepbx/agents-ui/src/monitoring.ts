@@ -28,8 +28,13 @@ export function duration(
 }
 
 /** Phone numbers are shown exactly as stored; older runs have none. */
-export function phoneNumber(value: unknown): string {
-  return typeof value === "string" && value.trim() ? value : "—";
+export function phoneNumber(value: unknown, name?: string | null): string {
+  if (typeof value !== "string" || !value.trim()) return "—";
+  const label = name?.trim();
+  // A number used as the name may have a different dialing prefix or formatting.
+  if (!label || label === value.trim() || /^[\d\s+().#*/-]+$/.test(label))
+    return value;
+  return `${label} (${value})`;
 }
 
 function dateLocale(locale: string): string {

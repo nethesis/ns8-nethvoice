@@ -28,7 +28,7 @@ const router = useRouter();
     ]"
   >
     <div class="max-w-2xl">
-      <p v-if="description" class="text-muted mt-2">
+      <p v-if="description" class="text-muted mt-2 wrap-anywhere">
         {{ description }}
       </p>
     </div>

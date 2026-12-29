@@ -20,9 +20,11 @@ def live_runtime():
 async def test_zero_bridge_capacity_records_overload_before_native_fallback(monkeypatch):
     runtime, storage, controller = live_runtime()
     monkeypatch.setenv('VOICE_AGENT_LIVE_WS_MAX_CALLS', '0')
-    await runtime.admit({'id': 'test', 'dialplan': {'context': 'voice-agent-basic_voice'}}, 'basic_voice')
+    await runtime.admit({'id': 'test', 'caller': {'number': '203', 'name': 'Alice Example'},
+                         'dialplan': {'context': 'voice-agent-basic_voice'}}, 'basic_voice')
     storage.admit.assert_called_once()
     assert storage.admit.call_args.kwargs == {'capacity_fallback': True}
+    assert storage.admit.call_args.args[0].caller_name == 'Alice Example'
     runtime.adapter_factory.assert_not_called()
     controller.create_media_channel.assert_not_awaited()
     controller.set_variable.assert_any_await('test', 'VOICE_AGENT_CAPACITY_EXCEEDED', '1')

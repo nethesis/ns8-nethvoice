@@ -1675,6 +1675,7 @@ async def test_reason_reminder_waits_for_confirmed_question_playback(monkeypatch
     call.audio_bridge = SimpleNamespace(stop=AsyncMock())
     call.tools = ToolRegistry(call.snapshot, storage.routing_targets, Transfer(runtime, call))
     call.adapter.respond = AsyncMock()
+    call.adapter.recover_reason_reply = AsyncMock()
     call.adapter.send_result = AsyncMock()
     entered, played = asyncio.Event(), asyncio.Event()
 
@@ -1688,9 +1689,9 @@ async def test_reason_reminder_waits_for_confirmed_question_playback(monkeypatch
     assert REASON_TOOL['name'] in {tool['name'] for tool in call.tools.advertised()}
     try:
         await runtime.handle_tool(call, {'name': REASON_TOOL['name'], 'invocation_id': 'reason', 'arguments': {}})
-        # Monitoring shows the reason request as part of the transfer.
-        started = [e for e in runtime.monitoring.queue._queue if e['event_type'] == 'tool_started']
-        assert started and started[-1]['tool_id'] == 'pbx.transfer'
+        events = [e for e in runtime.monitoring.queue._queue if e.get('tool_id')]
+        assert {e['event_type'] for e in events} >= {'tool_started', 'tool_completed'}
+        assert {e['tool_id'] for e in events} == {'consultation.request_reason'}
         prompt = call.reason_prompt_task
         await asyncio.wait_for(entered.wait(), 1)
         await asyncio.sleep(.025)
@@ -2320,3 +2321,120 @@ async def test_persistent_invitation_uses_same_verified_identity_as_relay():
         caller.message_identity = identity
         assert expected in await conversation.opening()
         assert PrivateTools(None, c).context()['caller_name'] == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('progress', [
+    'missing', 'noise', 'slow_question', 'early_reply', 'late_start', 'overtaken',
+    'delegated', 'responded', 'pending', 'ended', 'consulting', 'timeout', 'question_timeout',
+])
+async def test_live_reason_reply_recovery_uses_the_backend_once(monkeypatch, progress):
+    from aiohttp.test_utils import TestServer
+    from test_agent_models import snapshot
+    from test_live import PrimaryLiveEmulator
+    from test_provider_emulators import eventually
+    from voice_agent.providers.live_primary import OpenAILiveWebSocketSession
+    from voice_agent.runtime import Transfer
+    from voice_agent.tools import REASON_TOOL, ToolRegistry
+
+    monkeypatch.setattr('voice_agent.runtime.REASON_REPLY_QUIET', .05)
+    runtime, storage, controller, call, client = await prepared()
+    call.binding['adapter'] = 'live_ws'
+    call.snapshot['conversation']['language'] = 'it'
+    call.audio_bridge = SimpleNamespace(play_reason_question=AsyncMock(return_value=True), stop=AsyncMock())
+    call.tools = ToolRegistry(call.snapshot, storage.routing_targets, Transfer(runtime, call))
+    session = call.adapter = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
+    emulator = PrimaryLiveEmulator()
+    async with TestServer(emulator.app) as server:
+        session.ws_base = str(server.make_url('/v1/live/sessions')).replace('http:', 'ws:')
+        try:
+            profile = dict(snapshot('gpt-live-1')['conversation'], _attended_public=True)
+            await session.start(profile, call.tools.advertised())
+            wire = next(k for k, v in session._wire_tools.items() if v == REASON_TOOL['name'])
+            await emulator.tool(wire, arguments={})
+            await eventually(lambda: 'c1' in session._invocations and session._responses['r1']['done'])
+            await runtime.handle_tool(call, await asyncio.wait_for(session._queue.get(), 1))
+
+            def requests():
+                return sum(e['type'] == 'response.create' for e in emulator.received)
+
+            await eventually(lambda: requests() == 1)  # Normal continuation for the question.
+            if progress not in ('early_reply', 'late_start', 'overtaken', 'question_timeout'):
+                await emulator.event('response.created', response='follow')
+                await eventually(lambda: 'follow' in session._responses)
+                if progress != 'slow_question':
+                    await emulator.event('response.completed', response='follow')
+                    await eventually(lambda: session._responses['follow']['done'])
+            await session.send_audio(b'\x80' * 160)
+            async for event in session.events():
+                runtime.observe(call, event)
+                if event['type'] == 'input_speech':
+                    break
+            if progress in ('slow_question', 'early_reply', 'late_start', 'overtaken'):
+                if progress != 'early_reply':
+                    await asyncio.sleep(.09)
+                    assert requests() == 1
+                if progress == 'overtaken':
+                    # The normal reply wins even if the question acknowledges last.
+                    await emulator.event('response.created', response='new', delegation='d2')
+                    await emulator.event('response.completed', response='new', delegation='d2')
+                if progress != 'slow_question':
+                    await emulator.event('response.created', response='follow')
+                await emulator.event('response.completed', response='follow')
+                await eventually(lambda: session._responses.get('follow', {}).get('done'))
+                assert session._backend_turn == (1 if progress == 'overtaken' else 0)
+                if progress != 'overtaken':
+                    await eventually(lambda: requests() == 2)
+                    await emulator.event('response.created', response='recovery', delegation='d2')
+            elif progress == 'noise':
+                # Steady PCMU noise at about -42 dBFS never meets the quiet threshold.
+                async with asyncio.timeout(.5):
+                    while requests() == 1:
+                        await session.send_audio(b'\x67' * 160)
+                        await asyncio.sleep(.01)
+                await emulator.event('response.created', response='recovery', delegation='d2')
+            elif progress == 'delegated':
+                await session._handle({'type': 'session.delegation.created', 'target': 'responses'})
+            elif progress in ('responded', 'pending'):
+                await emulator.event('response.created', response='normal', delegation='d2')
+                await eventually(lambda: 'normal' in session._responses)
+                if progress == 'responded':
+                    await session._response_event({'type': 'response.completed', 'response_id': 'normal'}, 'd2')
+            elif progress in ('timeout', 'question_timeout'):
+                session.reason_backend_timeout = .05
+                await eventually(lambda: controller.continue_channel.await_count == 1)
+                assert requests() == (1 if progress == 'question_timeout' else 2)
+                assert controller.continue_channel.await_args.args[1]['context'].startswith('voice-agent-fallback-')
+                return
+            elif progress == 'ended':
+                await runtime.finish(call, 'completed')
+            elif progress == 'consulting':
+                call.consultation = object()
+            else:
+                # Do not evaluate while the caller is still speaking.
+                for _ in range(3):
+                    await asyncio.sleep(.02)
+                    await session.send_audio(b'\x80' * 160)
+                assert requests() == 1
+                await eventually(lambda: requests() == 2)
+                transfer = next(k for k, v in session._wire_tools.items() if v == 'nv_pbx_transfer_v3')
+                await emulator.tool(transfer, response='recovery', delegation='d2', invocation='c2',
+                                    arguments={'destination_id': 'extension:203', 'reason': 'delivery'})
+            await asyncio.sleep(.1)
+            recovered = progress in ('missing', 'noise', 'slow_question', 'early_reply', 'late_start')
+            assert requests() == (2 if recovered else 1)
+            if progress == 'missing':
+                # The recovery response still needs explicit confirmation.
+                async with asyncio.timeout(1):
+                    async for event in session.events():
+                        if event['type'] == 'tool_call':
+                            await runtime.handle_tool(call, event)
+                            break
+                outcomes = [(e['tool_id'], e['error_code']) for e in runtime.monitoring.queue._queue
+                            if e['event_type'] in ('tool_completed', 'tool_failed')]
+                assert outcomes == [('consultation.request_reason', None), ('pbx.transfer', 'confirmation_required')]
+            client.recipient.assert_not_awaited()
+            controller.continue_channel.assert_not_awaited()
+        finally:
+            call.consultation = None
+            await runtime.finish(call, 'completed')

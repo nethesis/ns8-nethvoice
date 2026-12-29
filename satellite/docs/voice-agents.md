@@ -40,10 +40,24 @@ bounded to 256 UTF-8 bytes with control characters removed. The model is asked t
 use a confidently identified first name and otherwise greet neutrally, including
 for anonymous, numeric, company-only or ambiguous names. This display data grants
 no permissions and does not change the configured welcome or language policy.
-It is call-local; it is not added to publications or monitoring metadata. Actual
-pronunciation and name selection still require human listening acceptance.
+The name stays out of publications. Monitoring stores it with the run only when
+both the name and number can be displayed. It expires with the run metadata.
+Administrators can search for part of a stored caller name or phone number
+through `POST /runs/search`. The list and details show the number once when
+the caller name contains only digits and phone punctuation.
+Actual pronunciation and name selection still require human listening acceptance.
 
 A published v9 receptionist can use a consultation assistant for attended transfer.
+On GPT-Live WebSocket calls, only the consultation coordinator cues the hold
+announcement. After a reason question, the first caller input cancels the
+reminder. Satellite waits for four seconds of quiet, capped at eight seconds
+from the first input in case of persistent noise. It lets earlier backend
+work finish and checks whether the reply already triggered a delegation.
+If the reply still needs a response, Satellite requests one in the same
+session with the usual tools and consent checks. If the question's pending
+continuation or the recovery request fails to start within ten seconds of
+waiting for it, the call takes the configured fallback.
+
 Public GPT-Live calls and private GPT-Live consultations share the default limit of
 two. Overload takes the native fallback. ARI disconnect also attempts fallback
 while Asterisk REST is available. After reconnect, new admissions resume.

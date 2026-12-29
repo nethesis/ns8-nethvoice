@@ -82,6 +82,8 @@ final class Service
                 $tool['description']='Find people who recently called the current caller or had an answered conversation when the caller called in. Use the configured lookback and exclusions; ask the caller to confirm or select a contact before transferring.';
             }
             if ($tool['id']==='pbx.transfer') {
+                // Advertise the published configuration limit without changing stored tool manifests.
+                $tool['configuration_schema']['properties']['extension_allowlist']['maxItems']=1000;
                 unset($tool['configuration_schema']['properties']['ivrs_enabled'],$tool['configuration_schema']['properties']['ivr_denylist']);
                 $tool['configuration_schema']['required']=array_values(array_diff($tool['configuration_schema']['required'],['ivrs_enabled','ivr_denylist']));
             }
@@ -978,7 +980,7 @@ PROMPT;
         return (new Monitoring($this->db))->runs($filters);
     }
     public function monitoringSummary(array $filters): array { return (new Monitoring($this->db))->summary($filters); }
-    public function searchRuns(array $filters): array { return (new Monitoring($this->db))->runs($filters,searchNumbers:true); }
+    public function searchRuns(array $filters): array { return (new Monitoring($this->db))->runs($filters,searchCallDetails:true); }
     public function messagingSettings(string $id): array
     {
         $this->get($id);

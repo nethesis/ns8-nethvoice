@@ -40,7 +40,7 @@ def test_idempotent_projection_and_hourly_histograms(monitor_database):
     call = Call(str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4()), 'synthetic',
         {'agent_id': 'receptionist', 'workflow_version': 11, 'max_call_duration_seconds': 60},
         {'binding_id': 'synthetic', 'provider': 'openai', 'adapter': 'realtime', 'model': 'synthetic-model'}, None,
-        activity_caller_number='+12025550159', called_number='02')
+        activity_caller_number='+12025550159', caller_name='Alice Example', called_number='02')
     storage = module.Storage()
     storage.admit(call)
     monitor = Monitoring(storage)
@@ -59,11 +59,12 @@ def test_idempotent_projection_and_hourly_histograms(monitor_database):
         storage.event(event)
     with database('monitor') as db:
         cursor=db.cursor(dictionary=True)
-        cursor.execute('SELECT duration_ms,usage_json,trace_status,provider,adapter,caller_number,called_number '
+        cursor.execute('SELECT duration_ms,usage_json,trace_status,provider,adapter,caller_number,caller_name,called_number '
                        'FROM asteriskcdrdb.voice_agent_runs WHERE run_id=%s',(call.run_id,))
         row=cursor.fetchone()
         assert row['trace_status']=='complete'
         assert (row['caller_number'],row['called_number'])==('+12025550159','02')
+        assert row['caller_name']=='Alice Example'
         assert json.loads(row['usage_json'])['response_input_tokens']==12
         cursor.execute("SELECT SUM(samples) samples FROM asteriskcdrdb.voice_agent_metric_hours WHERE agent_id='receptionist' AND metric='tool_duration' AND dimension='pbx.transfer'")
         assert cursor.fetchone()['samples']==1
@@ -96,7 +97,9 @@ def test_idempotent_projection_and_hourly_histograms(monitor_database):
     storage.event({'event_id':str(uuid.uuid4()),'run_id':committed.run_id,'event_type':'transfer_committed',
         'outcome':'transferred','error_code':None,'tool_id':'pbx.transfer','destination_id':'extension:203',
         'monitoring_version':2,'occurred_at':datetime.now(timezone.utc).isoformat()})
-    newer=Call(str(uuid.uuid4()),str(uuid.uuid4()),str(uuid.uuid4()),'synthetic',call.snapshot,call.binding,None)
+    # A name alone must not identify a caller whose number was withheld.
+    newer=Call(str(uuid.uuid4()),str(uuid.uuid4()),str(uuid.uuid4()),'synthetic',call.snapshot,call.binding,None,
+               caller_name='Alice Example')
     newer.started_at=datetime.now(timezone.utc)+timedelta(seconds=10)
     storage.admit(newer)
     storage.recover()
@@ -104,8 +107,8 @@ def test_idempotent_projection_and_hourly_histograms(monitor_database):
         cursor=db.cursor(dictionary=True)
         cursor.execute('SELECT outcome,trace_status FROM asteriskcdrdb.voice_agent_runs WHERE run_id=%s',(committed.run_id,))
         assert cursor.fetchone()=={'outcome':'transferred','trace_status':'partial'}
-        cursor.execute('SELECT outcome,trace_status FROM asteriskcdrdb.voice_agent_runs WHERE run_id=%s',(newer.run_id,))
-        assert cursor.fetchone()=={'outcome':'running','trace_status':'recording'}
+        cursor.execute('SELECT outcome,trace_status,caller_name FROM asteriskcdrdb.voice_agent_runs WHERE run_id=%s',(newer.run_id,))
+        assert cursor.fetchone()=={'outcome':'running','trace_status':'recording','caller_name':None}
         cursor.execute('SELECT state FROM asteriskcdrdb.voice_agent_pending_calls WHERE run_id=%s',(newer.run_id,))
         assert cursor.fetchone()['state']=='pending'
 

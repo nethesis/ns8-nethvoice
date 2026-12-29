@@ -75,8 +75,9 @@ Each agent owns its own enabled bindings, configuration and grants.
 | Setting | Fresh default |
 | --- | --- |
 | Directory discovery and transfer | Enabled |
-| Direct extensions | Disabled, empty explicit allowlist |
+| Direct extensions | Disabled, empty explicit allowlist of up to 1,000 extensions |
 | Queues | Enabled, empty explicit allowlist |
+| Routing descriptions | None, up to 100 in total across extensions and queues |
 | Recent callbacks | Enabled, seven-day window, separate extension denylist |
 | Agent-controlled hangup | Disabled; optional bounded goodbye playback |
 | Debug transcripts | Disabled; encrypted text, 1–24 hour retention when enabled |
@@ -158,6 +159,11 @@ to the native record under existing CDR permissions and retention. Missing or in
 restart; confirmed transfers may still have incomplete delivery. Bounded durable
 outboxes retry idempotently. Audio is never persisted by the Live bridge. Automated
 first-audio measurements do not prove intelligible speech or human playback.
+
+New traces identify requests for the caller's reason as
+`consultation.request_reason`. Older traces grouped these questions under
+`pbx.transfer`. A completed question does not establish that a colleague
+was contacted. Check the subsequent consultation events and the run outcome.
 
 Metadata retention defaults to 90 days. `VOICE_AGENT_MONITORING_RETENTION_DAYS`
 accepts 1–3650 days, is passed through module configuration and requires the normal

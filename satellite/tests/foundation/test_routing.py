@@ -50,6 +50,41 @@ def test_v6_contract_and_manifest_parity():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('version', [8, 9])
+async def test_transfer_extension_limit_and_large_directory_lookup(version):
+    value = snapshot()
+    transfer = value['tool_bindings'][1]
+    if version == 9:
+        value.update(contract_version=9, role='public', chat_model=None,
+                     consultation={'mode': 'direct', 'phone': False, 'chat': False, 'assistant_id': None})
+        transfer['tool_version'] = 3
+    inventory = [{'id': f'extension:{i}', 'name': f'Person {i}'} for i in range(1000, 2001)]
+    allowed = [row['id'] for row in inventory[:-1]]
+    transfer['config'].update(extensions_enabled=True, extension_allowlist=allowed)
+    validator = ['php', str(ROOT / 'freepbx/tests/agents/validate.php')]
+    subprocess.run(validator, input=json.dumps(value), text=True, check=True)
+    controller = AsyncMock()
+    controller.transfer.return_value = {'outcome': 'transferred'}
+    registry = ToolRegistry(value, lambda: inventory, controller)
+    context = await registry.routing_context()
+    assert 'use paginated lookup' in context and 'Person 1000' not in context
+    page = await registry.invoke('last', 'pbx.find_destinations', {'offset': 999})
+    assert [row['id'] for row in page['destinations']] == ['extension:1999']
+    assert page['next_offset'] is None
+    args = {'confirmed': True, 'destination_id': 'extension:1999'}
+    if version == 9:
+        args['reason'] = 'delivery'
+    assert await registry.invoke('allowed', 'pbx.transfer', args) == {'outcome': 'transferred'}
+    args['destination_id'] = 'extension:2000'
+    assert await registry.invoke('denied', 'pbx.transfer', args) == {'error': 'destination_denied'}
+    assert controller.transfer.await_count == 1
+    allowed.append('extension:2000')
+    with pytest.raises(ValueError, match='invalid_snapshot'):
+        validate_snapshot(value)
+    assert subprocess.run(validator, input=json.dumps(value), text=True, capture_output=True).returncode == 1
+
+
+@pytest.mark.asyncio
 async def test_policy_filter_pagination_disabled_and_deleted():
     controller = AsyncMock()
     controller.transfer.return_value = {'outcome': 'transferred'}

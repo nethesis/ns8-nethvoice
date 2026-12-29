@@ -5,12 +5,12 @@ test.use({timezoneId: 'Europe/Rome'});
 const histogram = {samples: 12, mean_ms: 850, p50_ms: 1000, p95_ms: 2500, approximate: true};
 const run = {run_id: '77777777-7777-4777-a777-777777777777',agent_id: 'receptionist',agent_name: 'Receptionist',workflow_version: 11,
   started_at: '2026-10-20 12:00:00',ended_at: '2026-10-20 12:00:20',outcome: 'fallback',
-  caller_number: '+39 333 1234567',called_number: '0721405500',
+  caller_name: 'Alice Example',caller_number: '+12025550159',called_number: '0721405500',
   error_code: 'provider_http_503',provider: 'openai',adapter: 'realtime',model: 'synthetic-model',
   monitoring_version: 2,trace_status: 'partial',incomplete: false,duration_ms: 20000,
   usage: {response_input_tokens: 12},usage_complete: false,events: [],transcripts: []};
 const olderRun = {...run, run_id: '88888888-8888-4888-a888-888888888888', outcome: 'completed', error_code: null,
-  caller_number: null, called_number: null, duration_ms: 1500};
+  caller_name: null, caller_number: null, called_number: null, duration_ms: 1500};
 const summary = {coverage:{total_runs:180,instrumented_runs:180,partial_runs:2,incomplete_runs:1},
   outcomes:[{outcome:'completed',count:36},{outcome:'transferred',count:90},{outcome:'fallback',count:40},{outcome:'failed',count:14}],
   trends:[{day:'2026-10-20',outcome:'transferred',count:120},{day:'2026-10-20',outcome:'failed',count:3}],
@@ -46,7 +46,11 @@ async function mock(page: Page, language: string, options: {timezoneUnavailable?
         }});
         return;
       }
-      await route.fulfill({json: options.pagedSearch ? {items:Array.from({length:25},(_,i)=>({...olderRun,run_id:'s-'+i})),has_more:true} : {items:String(body.query).includes('333')?[run]:[],has_more:false}});
+      const query = String(body.query).toLowerCase();
+      const matches = [run.caller_number, run.caller_name].some(value => value.toLowerCase().includes(query));
+      await route.fulfill({json: options.pagedSearch
+        ? {items:Array.from({length:25},(_,i)=>({...olderRun,run_id:'s-'+i})),has_more:true}
+        : {items:matches ? [run] : [],has_more:false}});
       return;
     }
     if(path==='/monitoring/summary') {
@@ -89,8 +93,16 @@ for (const scenario of [{language:'en',width:1440}, {language:'it',width:390}]) 
     const daily = page.getByTestId('daily-outcomes');
     await expect(daily).toContainText(en ? 'Daily outcomes' : 'Esiti giornalieri');
     await expect(daily).toContainText('123');
-    // Numbers are shown exactly as stored, a dash for older runs.
-    await expect(page.getByTestId('run-caller').first()).toHaveText('+39 333 1234567');
+    const caller = page.getByTestId('run-caller').first();
+    await expect(caller).toHaveText('Alice Example (+12025550159)');
+    // The name can wrap, but keep the phone number readable on one line.
+    expect(await caller.evaluate(async el => {
+      await document.fonts.ready;
+      const number = document.createRange();
+      number.selectNodeContents(el);
+      number.setStart(el.firstChild!, el.textContent!.indexOf('('));
+      return number.getClientRects().length;
+    })).toBe(1);
     await expect(page.getByTestId('run-called').first()).toHaveText('0721405500');
     await expect(page.getByTestId('run-caller').nth(1)).toHaveText('—');
     await expect(page.getByTestId('calls-table')).toContainText(en ? 'The provider replied with HTTP error 503' : 'Il provider ha risposto con errore HTTP 503');
@@ -103,13 +115,19 @@ for (const scenario of [{language:'en',width:1440}, {language:'it',width:390}]) 
     await expect(page.getByTestId('diagnostics')).toContainText(en ? 'Calls with partial traces' : 'Chiamate con tracce parziali');
     await expect(page.getByTestId('diagnostics')).toContainText(en ? 'Time to first answer' : 'Tempo alla prima risposta');
     await expect(page.getByTestId('diagnostics')).toContainText(en ? '2.5 s' : '2,5 s');
-    // Searching by number goes in the request body, not in the URL.
-    await page.getByPlaceholder(en ? 'Filter by number, agent or run ID' : 'Filtra per numero, agente o ID esecuzione').fill('333');
-    await expect.poll(() => seen.searches.map(body => body.query)).toContain('333');
+    // Search terms stay in the request body.
+    const search = page.getByPlaceholder(en ? 'Caller name, number, agent or run ID' : 'Nome, numero, agente o ID');
+    await search.fill('555');
+    await expect.poll(() => seen.searches.map(body => body.query)).toContain('555');
     expect(seen.runs.some(params => params.has('query'))).toBe(false);
     await expect(page.getByTestId('run-caller')).toHaveCount(1);
-    await page.getByPlaceholder(en ? 'Filter by number, agent or run ID' : 'Filtra per numero, agente o ID esecuzione').fill('nobody');
+    await search.fill('nobody');
     await expect(page.getByText(en ? 'No calls found' : 'Nessuna chiamata trovata')).toBeVisible();
+    await search.fill('Alice');
+    await expect.poll(() => seen.searches.map(body => body.query)).toContain('Alice');
+    await expect(page.getByTestId('run-caller')).toHaveText('Alice Example (+12025550159)');
+    expect(seen.runs.some(params => params.has('query'))).toBe(false);
+    expect(page.url()).not.toContain('Alice');
     await page.getByRole('button',{name:en ? 'Reset filters' : 'Reimposta filtri'}).last().click();
     await expect(page.getByTestId('run-caller')).toHaveCount(2);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -217,7 +235,7 @@ test('calls pagination offers page sizes when the API returns a total', async ({
 test('a search without a total keeps Previous and Next', async ({page}) => {
   await mock(page, 'en', {paged: true, pagedSearch: true});
   await page.goto('./#/activity');
-  await page.getByPlaceholder('Filter by number, agent or run ID').fill('Receptionist');
+  await page.getByPlaceholder('Caller name, number, agent or run ID').fill('Receptionist');
   const pagination = page.getByTestId('calls-pagination');
   await expect(pagination).toContainText('Calls 1–25');
   await expect(pagination.getByRole('button', {name: 'Next', exact: true})).toBeEnabled();
@@ -227,7 +245,7 @@ test('search pagination uses the filtered total and keeps page size in the reque
   const seen = await mock(page, 'en', {pagedSearch: true, total: true});
   await page.goto('./#/activity');
   const search = '333';
-  await page.getByPlaceholder('Filter by number, agent or run ID').fill(search);
+  await page.getByPlaceholder('Caller name, number, agent or run ID').fill(search);
   const pagination = page.getByTestId('calls-pagination');
   await expect(pagination).toContainText('1 - 25 of 28');
   await pagination.getByRole('button', {name: '2', exact: true}).click();
