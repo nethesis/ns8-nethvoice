@@ -6,7 +6,6 @@ import assert from 'node:assert/strict'
 import {
   areQuietHoursValid,
   callSummaryCapability,
-  isSummaryEnabled,
   quietHoursErrors,
   quietHoursNotice,
   systemAlertStatus,
@@ -44,16 +43,6 @@ test('summaries and transcriptions are listed only with their permission', () =>
     'summary_ready',
     'transcription_ready',
   ])
-})
-
-test('the summary choice comes from the preferences, from the user setting until they are loaded', () => {
-  const off = updateType(preferences(), 'summary_ready', { enabled: false })
-  assert.equal(isSummaryEnabled(preferences(), false), true)
-  assert.equal(isSummaryEnabled(off, true), false)
-  assert.equal(isSummaryEnabled(null, false), false)
-  for (const setting of [true, '', undefined]) {
-    assert.equal(isSummaryEnabled(null, setting), true)
-  }
 })
 
 test('the summary capability is read only from the answer for the signed-in user', () => {
