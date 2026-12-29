@@ -9,6 +9,7 @@ import {
   NeRadioSelection,
 } from "@nethesis/vue-components";
 import FieldCombobox from "./FieldCombobox.vue";
+import InfoTip from "./InfoTip.vue";
 import type { AgentForm } from "../composables/useAgentForm";
 import type { Agent, Catalog } from "../types";
 // Transfer to people: direct, or consult the colleague first through a
@@ -175,8 +176,18 @@ function openAssistant() {
         @update:model-value="setAssistant"
       />
       <fieldset class="flex flex-col gap-3">
-        <legend class="text-primary-neutral mb-2 text-sm font-medium">
+        <legend
+          class="text-primary-neutral mb-2 flex items-center gap-2 text-sm font-medium"
+        >
           {{ t("agentEditor.consultation.channels") }}
+          <InfoTip
+            :text="t('agentEditor.consultation.bothChannelsTip')"
+            :label="
+              t('agentEditor.moreInfo', {
+                name: t('agentEditor.consultation.channels'),
+              })
+            "
+          />
         </legend>
         <NeCheckbox
           id="consult-phone"

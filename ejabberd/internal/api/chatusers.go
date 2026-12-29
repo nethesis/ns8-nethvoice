@@ -28,6 +28,16 @@ func (s *Server) chatUsers(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503, "CTI configuration not available")
 		return
 	}
+	// The CTI composer also checks this list for direct agent chats.
+	// An unavailable directory must not hide regular CTI users.
+	if s.ChatAgents != nil {
+		if agents, err := s.ChatAgents(r.Context()); err == nil {
+			for _, agent := range agents {
+				allowed[agent.Username] = true
+			}
+		}
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	out := make([]string, 0, len(allowed))
 	for u := range allowed {
 		out = append(out, u)

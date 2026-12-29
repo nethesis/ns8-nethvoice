@@ -57,6 +57,20 @@ const Chat: NextPage = () => {
   const avatars = useSelector((state: RootState) => state.operators.avatars) as any
   const [query, setQuery] = useState('')
   const allowed = useChatAllowed()
+  const token = useSelector((state: RootState) => state.authentication.token)
+  const [agents, setAgents] = useState<{ username: string; name: string }[]>([])
+  useEffect(() => {
+    setAgents([])
+    if (!allowed || !token) return
+    const controller = new AbortController()
+    fetch('/chat-gw/agents', { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((result) => {
+        if (!controller.signal.aborted && Array.isArray(result?.agents)) setAgents(result.agents)
+      })
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [allowed, token])
   const [toDelete, setToDelete] = useState<ChatConversation | null>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
@@ -370,6 +384,19 @@ const Chat: NextPage = () => {
           </Button>
         </div>
       </div>
+      {agents.length > 0 && (
+        <section className='mb-6' aria-label={t('Chat.Voice agents')}>
+          <h2 className='mb-2 text-sm font-medium'>{t('Chat.Voice agents')}</h2>
+          <div className='flex flex-wrap gap-2'>
+            {agents.map((agent) => (
+              <Button key={agent.username} variant='secondary' disabled={status !== 'online'}
+                onClick={() => openChatWith(agent.username)}>
+                {agent.name}
+              </Button>
+            ))}
+          </div>
+        </section>
+      )}
       <Table
         columns={columns}
         data={rows}

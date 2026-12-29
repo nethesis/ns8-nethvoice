@@ -18,6 +18,9 @@ def test_only_public_attended_calls_suppress_the_generic_backend_acknowledgment(
         config = session.configuration({**profile, '_attended_public': attended}, [])
         assert ('Briefly acknowledge a request' in config['instructions']) is not attended
         assert ('wait silently' in config['instructions']) is attended
+        assert ('for every transfer or callback request' in config['instructions']) is attended
+        assert ('supplies the reason' in config['instructions']) is attended
+        assert ('a brief clarification' in config['instructions']) is not attended
 
 
 @pytest.mark.asyncio

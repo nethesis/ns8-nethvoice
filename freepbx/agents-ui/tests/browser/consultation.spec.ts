@@ -97,3 +97,18 @@ test("chat consultation uses catalog availability without an assistant profile",
   await attended.check();
   await expect(chat).toBeEnabled();
 });
+
+test("consultation channels explain that chat comes first", async ({ page }) => {
+  await mockApi(page, {
+    assistants: [{ agent_id: "internal", name: "Private assistant", workflow_version: 1, model: "gpt-live-1", chat_model: null }],
+  });
+  await page.goto("./#/agents/receptionist");
+  await page.getByRole("radio", { name: /Consult before connecting/ }).check();
+  const info = page.getByRole("button", { name: "More information about Consult the colleague by" });
+  // The explanation is available whatever channels are selected.
+  await expect(info).toBeVisible();
+  await page.getByRole("checkbox", { name: "Chat message", exact: true }).check();
+  await expect(info).toBeVisible();
+  await info.hover();
+  await expect(page.getByText(/If you select both, the assistant writes to the colleague in the chat first/)).toBeVisible();
+});

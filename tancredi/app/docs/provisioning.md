@@ -100,14 +100,15 @@ If you need to restart first-access provisioning, call
 Some vendors first fetch a configuration file without presenting a token. The
 tokenless `GET /{filename}` path is intentionally restricted:
 
-- All variables whose name contains `account_`, `adminpw` or `userpw` are
-  blanked before rendering.
+- Variables whose names contain `account_`, `ldap_user`, `ldap_password`,
+  `adminpw`, `userpw`, `door_rtsp_password` or `door_dtmf_code` are blanked
+  before rendering.
 - The render context forces `tok2 = tok1`, so the generated bootstrap payload
   can direct the phone to the first-access tokenized URL.
 - `provisioning_complete` is left empty.
 
 This path is security-sensitive. It is designed to bootstrap the phone without
-leaking line credentials or administrative passwords.
+leaking SIP or LDAP credentials, administrative passwords or door access codes.
 
 ## Runtime variables added during provisioning
 

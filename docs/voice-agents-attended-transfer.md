@@ -111,7 +111,8 @@ two conversations may show the same title.
 
 Satellite prepares Italian and English invitations locally using the configured
 greeting, available caller name and reason. Other languages use the configured
-chat model for the opening. The chat model interprets replies in all languages.
+chat model for the opening. Satellite handles standalone **Accetta**, **Accetto**,
+**Accept** and **I accept** directly. Other replies go to the chat model.
 
 Reply in the room with ordinary text such as **Accetto**, **Rifiuto** or
 **Digli che lo richiamo tra dieci minuti**. The Receptionist addresses the
@@ -122,8 +123,10 @@ server timestamp. It ignores quoted text,
 attachments, duplicates and direct messages. Satellite watches the main
 extension's DND device through ARI for changes between polls and rechecks the
 colleague's permission before acting on a decision and again before connecting
-a call accepted in chat. If the colleague accepts in DND,
-the assistant waits for availability, asks again and requires a new answer.
+a call accepted in chat. If the colleague accepts while on another call,
+the assistant asks them to finish that call. In DND it asks them to turn off
+DND themselves. In both cases it waits for availability, asks again and
+requires a fresh answer.
 The original deadline still applies. Push suppression uses native presence
 without a human login.
 
@@ -249,6 +252,10 @@ The private opening now addresses the colleague and immediately identifies the
 waiting caller and concise reason using the available PBX context. GPT-Live gets
 this data in its speaking-model startup history, rather than only its delegated
 backend. Generic configured welcomes do not replace the consultation opening.
+
+A caller can ask to return a missed call without naming the colleague.
+After the caller confirms a contact, the assistant uses the recent contact
+reference. Returning the missed call supplies the reason for consultation.
 
 Recent contacts include people reached when the external caller called in, as
 well as people who called them. Answered incoming history must identify the

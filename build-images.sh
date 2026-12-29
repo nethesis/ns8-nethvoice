@@ -339,7 +339,7 @@ if should_build "${reponame}" && ! reuse_image "${reponame}"; then
     container=$(buildah from docker.io/bluenviron/mediamtx:1.22.1@sha256:6f34ff2cb70de9822abf090b51e9a99cebf90f763b764e2364931df9cc27219a)
     # The upstream image has no CA certificates: add them, to verify the
     # rtsps:// devices that do not skip the TLS verification
-    buildah copy --from docker.io/library/alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc "${container}" \
+    buildah copy --from docker.io/library/alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e "${container}" \
         /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
     buildah commit "${container}" "${repobase}/${reponame}"
     buildah commit "${container}" "${repobase}/${reponame}:${IMAGETAG:-latest}"

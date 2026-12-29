@@ -39,3 +39,32 @@ $q->execute([$current]); assert((int)$q->fetchColumn()===1);
 assert((int)$db->query("SELECT COUNT(*) FROM asteriskcdrdb.voice_agent_metric_hours WHERE agent_id='retention_test'")->fetchColumn()===1);
 putenv('VOICE_AGENT_MONITORING_RETENTION_DAYS');
 echo "Environment-only retention override purges old history and metrics, preserving current runs\n";
+
+// A shorter monitoring policy bounds completed history, including child attempts.
+// A failed user relay must keep its body, attempt history and both parent rows.
+foreach (['delivered','failed','pending','uncertain'] as $state) {
+    $id=md5('synthetic-'.$state);
+    $db->exec("INSERT INTO asteriskcdrdb.voice_agent_message_sessions (id,agent_id,participant,channel,started_at)
+        VALUES ('$id','agent','guest','phone',UTC_TIMESTAMP()-INTERVAL 20 DAY)");
+    $db->exec("INSERT INTO asteriskcdrdb.voice_agent_conversations
+        (id,agent_id,assistant_id,origin,caller_session,recipient_account,recipient_extension,recipient_username,created_at,active_until)
+        VALUES ('$id','agent','assistant','consultation','$id',1,'203','bob',UTC_TIMESTAMP()-INTERVAL 20 DAY,UTC_TIMESTAMP()-INTERVAL 18 DAY)");
+    $db->exec("INSERT INTO asteriskcdrdb.voice_agent_messages
+        (id,conversation_id,direction,kind,state,body,created_at,expires_at)
+        VALUES ('$id','$id','to_recipient','relay','$state','synthetic',UTC_TIMESTAMP()-INTERVAL 20 DAY,UTC_TIMESTAMP()-INTERVAL 18 DAY)");
+    $db->exec("INSERT INTO asteriskcdrdb.voice_agent_message_attempts
+        (message_id,attempt,channel,started_at,outcome) VALUES ('$id',1,'chat',UTC_TIMESTAMP()-INTERVAL 20 DAY,'uncertain')");
+}
+putenv('VOICE_AGENT_MONITORING_RETENTION_DAYS=7');
+\NethVoice\Agents\Retention::clean($db);
+foreach (['delivered','failed','pending','uncertain'] as $state) {
+    $id=md5('synthetic-'.$state);
+    foreach (['messages','message_attempts','conversations','message_sessions'] as $table) {
+        $column=$table==='message_attempts'?'message_id':'id';
+        $where=$table==='messages'?" AND body='synthetic'":'';
+        $count=$db->query("SELECT COUNT(*) FROM asteriskcdrdb.voice_agent_$table WHERE $column='$id'$where")->fetchColumn();
+        assert((int)$count===($state==='delivered'?0:1));
+    }
+}
+putenv('VOICE_AGENT_MONITORING_RETENTION_DAYS');
+echo "Message retention prunes completed history and preserves unresolved relays\n";

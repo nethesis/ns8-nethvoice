@@ -317,11 +317,14 @@ print(json.dumps(records))
     def queue_connected(self, recipient_digits, cursor):
         return self._php("queue_connected", recipient=recipient_digits, cursor=int(cursor))["connected"]
 
-    def bridge(self, caller_digits, recipient_digits):
+    def bridge(self, caller_digits, recipient_digits, *, attended=False):
         owned = set(self.state["extensions"].values())
         carrier = "nvhist" + self.state["owner"].removeprefix("nvtest-")
         if caller_digits not in owned | {carrier} or recipient_digits not in owned:
             raise LabError("unowned bridge leg")
+        # An attended transfer retains both halves of Local/.../n. Match the
+        # exact pair so two unrelated calls cannot satisfy the assertion.
+        legs = [{}, {}]
         rows = self._cli("bridge show all").splitlines()
         for row in rows:
             fields = row.split()
@@ -329,8 +332,19 @@ print(json.dumps(records))
                 continue
             bridge_id = fields[0]
             info = self._cli("bridge show " + bridge_id)
-            if all(re.search(r"\bPJSIP/"+n+r"-[a-fA-F0-9]+\b", info) for n in (caller_digits, recipient_digits)):
+            endpoints = [re.search(r"\bPJSIP/"+n+r"-[a-fA-F0-9]+\b", info)
+                         for n in (caller_digits, recipient_digits)]
+            if not attended and all(endpoints):
                 return bridge_id
+            if attended:
+                for index, endpoint in enumerate(endpoints):
+                    if endpoint:
+                        pattern = rf"\bLocal/{recipient_digits}@voice-agent-consult-([a-fA-F0-9]+);{index+1}\b"
+                        for suffix in re.findall(pattern, info):
+                            legs[index][suffix] = bridge_id
+        for suffix in legs[0].keys() & legs[1].keys():
+            if legs[0][suffix] != legs[1][suffix]:
+                return legs[0][suffix]
         return None
 
     def restart_satellite(self):

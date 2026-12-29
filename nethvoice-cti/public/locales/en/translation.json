@@ -1406,6 +1406,7 @@
     "Sentiment score tooltip": "Sentiment score: {{score}}/10"
   },
   "Chat": {
+    "Voice agents": "Voice agents",
     "Date": "Date",
     "Mute": "Mute notifications",
     "Unmute": "Unmute notifications",

@@ -68,7 +68,7 @@ func handle(req string, who func(string) string, now time.Time) bool {
 		if svcauth.IsService(f[3]) {
 			return (validNick(f[1]) || guestRe.MatchString(f[1])) && svcauth.Valid(secret, f[1], f[2], f[3], now)
 		}
-		if f[1] == consultation.Identity {
+		if f[1] == consultation.Identity || strings.HasPrefix(f[1], consultation.AgentPrefix) {
 			return false
 		}
 		return validNick(f[1]) && who(f[3]) == f[1]

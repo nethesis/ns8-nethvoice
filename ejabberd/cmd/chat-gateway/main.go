@@ -199,6 +199,7 @@ func startConsultation(ctx context.Context, srv *api.Server, router *push.Router
 	}
 	private.Token, private.Read = token, read
 	srv.MobileConsultation = private.MobileAllowed
+	srv.ChatAgents = consultation.AgentDirectory(os.Getenv("VOICE_AGENT_RECIPIENT_URL"), os.Getenv("VOICE_AGENT_RECIPIENT_TOKEN"))
 	privateHTTP := &http.Server{Addr: listen, Handler: private.Handler(), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 15 * time.Second, MaxHeaderBytes: 8192}
 	srv.Store.SeenUser(consultation.Identity, "Call consultation assistant")
 	router.DND = func(ctx context.Context, user string) bool {

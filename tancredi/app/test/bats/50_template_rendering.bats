@@ -131,6 +131,9 @@ EOF
     ! assert_http_body "testpass123"
     ! assert_http_body "admin,1234"
     ! assert_http_body "user,1234"
+    assert_http_body_re '^ldap\.user = [[:space:]]*$'
+    assert_http_body_re '^ldap\.password = [[:space:]]*$'
+    assert_http_body "ldap.host = ldap.example.com"
 
     run GET_PROVISIONING "Yealink SIP-T46G 41.0.0.0 00:15:65:aa:bb:cc" "/provisioning/${tok1}/001565aabbcc.cfg"
     assert_http_code "200"
@@ -210,6 +213,18 @@ EOF
     run GET_PROVISIONING "Yealink SIP-T46G 41.0.0.0 00:15:65:aa:bb:cc" "/provisioning/${tok1}/001565aabbcc.cfg"
     assert_http_code "200"
     assert_http_header "Content-Type" "application/x-rw-pattern-override"
+}
+
+@test "GET /provisioning/{tok2}/001565aabbcc.cfg retains LDAP credentials" {
+    run GET /tancredi/api/v1/phones/00-15-65-AA-BB-CC
+    assert_http_code "200"
+    tok2=$(extract_field "tok2")
+    [[ -n "$tok2" ]]
+
+    run GET_PROVISIONING "Yealink SIP-T46G 41.0.0.0 00:15:65:aa:bb:cc" "/provisioning/${tok2}/001565aabbcc.cfg"
+    assert_http_code "200"
+    assert_http_body "ldap.user = cn=ldapuser,dc=phonebook,dc=nh"
+    assert_http_body "ldap.password = password"
 }
 
 @test "DELETE /tancredi/api/v1/phones/00-15-65-AA-BB-CC (cleanup)" {
