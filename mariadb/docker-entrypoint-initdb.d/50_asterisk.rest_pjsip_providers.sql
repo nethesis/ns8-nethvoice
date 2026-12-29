@@ -42,4 +42,5 @@ INSERT INTO `rest_pjsip_providers` (`id`,`provider`,`description`) VALUES
 (37,"wic-gnr","WiC VoIP GNR"),
 (38,"eis","Eis"),
 (39,"retetel-gnr","ReteTel GNR"),
-(40,"retetel","ReteTel");
+(40,"retetel","ReteTel"),
+(41,"planetel-voipconnect","Planetel (VoipConnect)");

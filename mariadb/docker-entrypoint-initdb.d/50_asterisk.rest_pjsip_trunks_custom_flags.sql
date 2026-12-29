@@ -78,4 +78,6 @@ INSERT INTO `rest_pjsip_trunks_custom_flags` (`provider_id`,`keyword`,`value`) V
 (39,"disable_topos_header",0),
 (39,"disable_srtp_header",1),
 (40,"disable_topos_header",0),
-(40,"disable_srtp_header",1);
+(40,"disable_srtp_header",1),
+(41,"disable_topos_header",0),
+(41,"disable_srtp_header",1);
