@@ -28,7 +28,11 @@ import {
 import { useSelector } from 'react-redux'
 import { RootState } from '../../store'
 import { savePreference } from '../../lib/storage'
-import { DEFAULT_OUTCOME_FILTER, getFilterValues } from '../../lib/queuesLib'
+import {
+  DEFAULT_CALLS_SORT_ORDER,
+  DEFAULT_OUTCOME_FILTER,
+  getFilterValues,
+} from '../../lib/queuesLib'
 import { useTranslation } from 'react-i18next'
 import { cloneDeep, isEmpty } from 'lodash'
 import { customScrollbarClass } from '../../lib/utils'
@@ -39,19 +43,41 @@ export interface CallsViewFilterProps extends ComponentPropsWithRef<'div'> {
   resetTrigger?: number
   updateTextFilter: Function
   updateOutcomeFilter: Function
+  updateSortOrder: Function
   updateQueuesFilter: Function
 }
 
 export const CallsViewFilter = forwardRef<HTMLButtonElement, CallsViewFilterProps>(
-  ({ updateTextFilter, updateOutcomeFilter, updateQueuesFilter, className, resetTrigger, ...props }, ref) => {
+  (
+    {
+      updateTextFilter,
+      updateOutcomeFilter,
+      updateSortOrder,
+      updateQueuesFilter,
+      className,
+      resetTrigger,
+      ...props
+    },
+    ref,
+  ) => {
     const { t } = useTranslation()
     const auth = useSelector((state: RootState) => state.authentication)
     const [textFilter, setTextFilter] = useState('')
     const textFilterRef = useRef() as React.MutableRefObject<HTMLInputElement>
     const [open, setOpen] = useState(false)
     const [outcome, setOutcome] = useState('')
+    const [sortOrder, setSortOrder] = useState(DEFAULT_CALLS_SORT_ORDER)
     const [selectedQueues, setSelectedQueues]: any = useState([])
     const queuesStore = useSelector((state: RootState) => state.queues)
+
+    const sortFilter = {
+      id: 'sort',
+      name: t('History.Sort by'),
+      options: [
+        { value: 'desc', label: t('History.Newest') },
+        { value: 'asc', label: t('History.Oldest') },
+      ],
+    }
 
     const outcomeFilter = {
       id: 'outcome',
@@ -125,12 +151,20 @@ export const CallsViewFilter = forwardRef<HTMLButtonElement, CallsViewFilterProp
       updateOutcomeFilter(newOutcome)
     }
 
+    function changeSortOrder(newSortOrder: string) {
+      setSortOrder(newSortOrder)
+      savePreference('queuesCallsSortOrder', newSortOrder, auth.username)
+      updateSortOrder(newSortOrder)
+    }
+
     // retrieve filter values from local storage
 
     useEffect(() => {
       const filterValues = getFilterValues(auth.username)
       setOutcome(filterValues.outcome)
       updateOutcomeFilter(filterValues.outcome)
+      setSortOrder(filterValues.sortOrder)
+      updateSortOrder(filterValues.sortOrder)
 
       if (isEmpty(filterValues.selectedQueues)) {
         // set empty array if no queues are selected
@@ -178,6 +212,9 @@ export const CallsViewFilter = forwardRef<HTMLButtonElement, CallsViewFilterProp
       setOutcome(DEFAULT_OUTCOME_FILTER)
       updateOutcomeFilter(DEFAULT_OUTCOME_FILTER) // notify parent component
       savePreference('queuesOutcomeFilter', DEFAULT_OUTCOME_FILTER, auth.username)
+      setSortOrder(DEFAULT_CALLS_SORT_ORDER)
+      updateSortOrder(DEFAULT_CALLS_SORT_ORDER)
+      savePreference('queuesCallsSortOrder', DEFAULT_CALLS_SORT_ORDER, auth.username)
       // deselect all queues
       const allQueueCodes: any = []
       setSelectedQueues(allQueueCodes)
@@ -390,6 +427,59 @@ export const CallsViewFilter = forwardRef<HTMLButtonElement, CallsViewFilterProp
                           </>
                         )}
                       </Disclosure>
+                      {/* sort filter (mobile) */}
+                      <Disclosure
+                        as='div'
+                        key={sortFilter.name}
+                        className='border-t px-4 py-6 border-gray-200 dark:border-gray-700'
+                      >
+                        {({ open }) => (
+                          <>
+                            <h3 className='-mx-2 -my-3 flow-root'>
+                              <DisclosureButton className='flex w-full items-center justify-between px-2 py-3 text-sm bg-white text-gray-400 dark:bg-gray-900 dark:text-gray-500'>
+                                <span className='font-medium text-gray-900 dark:text-gray-100'>
+                                  {sortFilter.name}
+                                </span>
+                                <span className='ml-6 flex items-center'>
+                                  <FontAwesomeIcon
+                                    icon={faChevronDown}
+                                    className={classNames(
+                                      open ? '-rotate-180' : 'rotate-0',
+                                      'h-3 w-3 transform',
+                                    )}
+                                    aria-hidden='true'
+                                  />
+                                </span>
+                              </DisclosureButton>
+                            </h3>
+                            <DisclosurePanel className='pt-6'>
+                              <fieldset>
+                                <legend className='sr-only'>{sortFilter.name}</legend>
+                                <div className='space-y-4'>
+                                  {sortFilter.options.map((option) => (
+                                    <div key={option.value} className='flex items-center'>
+                                      <input
+                                        id={`mobile-sort-${option.value}`}
+                                        name={`mobile-filter-${sortFilter.id}`}
+                                        type='radio'
+                                        checked={option.value === sortOrder}
+                                        onChange={() => changeSortOrder(option.value)}
+                                        className='h-4 w-4 border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
+                                      />
+                                      <label
+                                        htmlFor={`mobile-sort-${option.value}`}
+                                        className='ml-3 block text-sm font-medium text-gray-700 dark:text-gray-200'
+                                      >
+                                        {option.label}
+                                      </label>
+                                    </div>
+                                  ))}
+                                </div>
+                              </fieldset>
+                            </DisclosurePanel>
+                          </>
+                        )}
+                      </Disclosure>
                     </form>
                   </DialogPanel>
                 </TransitionChild>
@@ -564,6 +654,58 @@ export const CallsViewFilter = forwardRef<HTMLButtonElement, CallsViewFilterProp
                         </PopoverPanel>
                       </Transition>
                     </Popover>
+
+                    {/* sort filter */}
+                    <Popover
+                      as='div'
+                      key={sortFilter.name}
+                      id={`desktop-menu-${sortFilter.id}`}
+                      className='relative inline-block text-left shrink-0'
+                    >
+                      <div>
+                        <PopoverButton className='px-3 py-2 text-sm leading-4 p-2 rounded border shadow-sm border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-primaryLight dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus:ring-primaryDark group inline-flex items-center justify-center font-medium  hover:text-gray-900 dark:hover:text-gray-100'>
+                          <span>{sortFilter.name}</span>
+                          <FontAwesomeIcon
+                            icon={faChevronDown}
+                            className='ml-2 h-3 w-3 flex-shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
+                            aria-hidden='true'
+                          />
+                        </PopoverButton>
+                      </div>
+
+                      <Transition
+                        as={Fragment}
+                        enter='transition ease-out duration-100'
+                        enterFrom='transform opacity-0 scale-95'
+                        enterTo='transform opacity-100 scale-100'
+                        leave='transition ease-in duration-75'
+                        leaveFrom='transform opacity-100 scale-100'
+                        leaveTo='transform opacity-0 scale-95'
+                      >
+                        <PopoverPanel className='absolute right-0 z-10 mt-2 origin-top-right rounded-md w-max min-w-full p-4 shadow-2xl ring-1 focus:outline-none ring-opacity-5 bg-white ring-black dark:bg-gray-900 dark:ring-gray-700'>
+                          <form className='space-y-4'>
+                            {sortFilter.options.map((option) => (
+                              <div key={option.value} className='flex items-center'>
+                                <input
+                                  id={`sort-${option.value}`}
+                                  name={`filter-${sortFilter.id}`}
+                                  type='radio'
+                                  checked={option.value === sortOrder}
+                                  onChange={() => changeSortOrder(option.value)}
+                                  className='h-4 w-4 border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
+                                />
+                                <label
+                                  htmlFor={`sort-${option.value}`}
+                                  className='ml-3 block text-sm font-medium text-gray-700 dark:text-gray-200'
+                                >
+                                  {option.label}
+                                </label>
+                              </div>
+                            ))}
+                          </form>
+                        </PopoverPanel>
+                      </Transition>
+                    </Popover>
                   </PopoverGroup>
 
                   <button
@@ -617,6 +759,19 @@ export const CallsViewFilter = forwardRef<HTMLButtonElement, CallsViewFilterProp
                     </div>
                   </div>
                   <CustomThemedTooltip id='tooltip-queues-filter' place='top' />
+                  {/* sort */}
+                  <div className='mt-0'>
+                    <div className='-m-1 flex flex-wrap items-center'>
+                      <span className='m-1 inline-flex items-center rounded-full border py-1.5 px-3 text-sm font-medium border-gray-300 text-gray-700 dark:border-gray-600 dark:text-gray-100'>
+                        <span>
+                          <span className='text-gray-600 dark:text-gray-300'>
+                            {sortFilter.name}:
+                          </span>{' '}
+                          {sortFilter.options.find((option) => option.value === sortOrder)?.label}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
 
                   {/* separator */}
                   <div

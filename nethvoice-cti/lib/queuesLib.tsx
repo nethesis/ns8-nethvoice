@@ -14,6 +14,17 @@ import { useTranslation } from 'react-i18next'
 
 export const PAGE_SIZE = 10
 export const DEFAULT_OUTCOME_FILTER = 'lost'
+export const DEFAULT_CALLS_SORT_ORDER = 'asc'
+
+export const normalizeCallsSortOrder = (sortOrder: any) =>
+  sortOrder === 'desc' ? 'desc' : DEFAULT_CALLS_SORT_ORDER
+
+export const sortQueueCallsByTime = (calls: any[], sortOrder: string) => {
+  const sorted = [...calls].sort(
+    (a: any, b: any) => (Number(a?.time) || 0) - (Number(b?.time) || 0),
+  )
+  return sortOrder === 'desc' ? sorted.reverse() : sorted
+}
 export const DEFAULT_CALLS_REFRESH_INTERVAL = 20
 export const DEFAULT_CALLS_LOAD_PERIOD = 12
 export const CALLS_LOAD_ALL_DAY_HOURS = 24
@@ -116,6 +127,7 @@ export const retrieveAndFilterQueueCalls = async (
   selectedQueues: string[],
   numHours: number,
   pageSize: number = PAGE_SIZE,
+  sortOrder: string = DEFAULT_CALLS_SORT_ORDER,
 ) => {
   try {
     // this api doesn't support text filter, so we need to retrieve a large page of elements, then filter results and keep only PAGE_SIZE elements
@@ -126,9 +138,12 @@ export const retrieveAndFilterQueueCalls = async (
       `/astproxy/queue_recall/${numHours}/${queues}/${outcomeFilter}`,
     )
 
-    const allFilteredCalls = data.rows.filter((call: any) => {
-      return searchStringInCall(call, textFilter)
-    })
+    const allFilteredCalls = sortQueueCallsByTime(
+      data.rows.filter((call: any) => {
+        return searchStringInCall(call, textFilter)
+      }),
+      sortOrder,
+    )
     data.count = allFilteredCalls.length
     data.totalPages = Math.ceil(allFilteredCalls.length / pageSize)
 
@@ -220,7 +235,8 @@ export const retrieveQueueStats = async () => {
 export const getFilterValues = (currentUsername: string) => {
   const outcome = loadPreference('queuesOutcomeFilter', currentUsername) || DEFAULT_OUTCOME_FILTER
   const selectedQueues = loadPreference('queuesSelectedQueues', currentUsername) || []
-  return { outcome, selectedQueues }
+  const sortOrder = normalizeCallsSortOrder(loadPreference('queuesCallsSortOrder', currentUsername))
+  return { outcome, selectedQueues, sortOrder }
 }
 
 export const searchStringInCall = (call: any, queryText: string) => {

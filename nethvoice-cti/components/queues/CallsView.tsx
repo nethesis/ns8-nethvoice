@@ -14,6 +14,7 @@ import {
   openShowQueueCallDrawer,
   PAGE_SIZE,
   retrieveAndFilterQueueCalls,
+  DEFAULT_CALLS_SORT_ORDER,
 } from '../../lib/queuesLib'
 import { faAngleRight, faMagnifyingGlass, faPhone } from '@fortawesome/free-solid-svg-icons'
 import classNames from 'classnames'
@@ -67,6 +68,12 @@ export const CallsView: FC<CallsViewProps> = ({ className }): JSX.Element => {
     setPageNum(1)
   }
 
+  const [sortOrder, setSortOrder] = useState(DEFAULT_CALLS_SORT_ORDER)
+  const updateSortOrder = (newSortOrder: string) => {
+    setSortOrder(newSortOrder)
+    setPageNum(1)
+  }
+
   const [queuesFilter, setQueuesFilter]: any = useState([])
   const [emptyQueueFilter, setEmptyQueueFilter]: any = useState(false)
   // the filter reads the saved queues after the first render: fetching before that
@@ -97,6 +104,7 @@ export const CallsView: FC<CallsViewProps> = ({ className }): JSX.Element => {
           selectedQueues,
           numHours,
           pageSize,
+          sortOrder,
         )
 
         res.rows = res.rows.map((call: any) => {
@@ -180,7 +188,16 @@ export const CallsView: FC<CallsViewProps> = ({ className }): JSX.Element => {
         clearInterval(newIntervalId)
       }
     }
-  }, [firstRender, queuesFilterReady, pageNum, pageSize, textFilter, outcomeFilter, queuesFilter])
+  }, [
+    firstRender,
+    queuesFilterReady,
+    pageNum,
+    pageSize,
+    textFilter,
+    outcomeFilter,
+    sortOrder,
+    queuesFilter,
+  ])
 
   function goToPreviousPage() {
     if (pageNum > 1) {
@@ -278,6 +295,7 @@ export const CallsView: FC<CallsViewProps> = ({ className }): JSX.Element => {
           resetTrigger={resetFiltersTrigger}
           updateTextFilter={debouncedUpdateTextFilter}
           updateOutcomeFilter={updateOutcomeFilter}
+          updateSortOrder={updateSortOrder}
           updateQueuesFilter={updateQueuesFilter}
         />
         <div className='flex text-sm gap-4 text-right pb-4 xl:pb-7'>

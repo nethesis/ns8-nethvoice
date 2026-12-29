@@ -37,6 +37,7 @@ import { useSelector } from 'react-redux'
 import { RootState } from '../../../store'
 import { savePreference } from '../../../lib/storage'
 import { DEFAULT_OUTCOME_FILTER, getFilterValues } from '../../../lib/queueManager'
+import { DEFAULT_CALLS_SORT_ORDER } from '../../../lib/queuesLib'
 import { useTranslation } from 'react-i18next'
 import { cloneDeep, isEmpty } from 'lodash'
 import { customScrollbarClass } from '../../../lib/utils'
@@ -47,6 +48,7 @@ export interface NotManagedCallsFilterProps extends ComponentPropsWithRef<'div'>
   resetTrigger?: number
   updateTextFilter: Function
   updateOutcomeFilter: Function
+  updateSortOrder: Function
   updateQueueManagerFilter: Function
 }
 
@@ -115,6 +117,7 @@ export const NotManagedCallsFilter = forwardRef<HTMLButtonElement, NotManagedCal
     {
       updateTextFilter,
       updateOutcomeFilter,
+      updateSortOrder,
       updateQueueManagerFilter,
       className,
       resetTrigger,
@@ -128,9 +131,19 @@ export const NotManagedCallsFilter = forwardRef<HTMLButtonElement, NotManagedCal
     const textFilterRef = useRef() as React.MutableRefObject<HTMLInputElement>
     const [open, setOpen] = useState(false)
     const [outcome, setOutcome] = useState('')
+    const [sortOrder, setSortOrder] = useState(DEFAULT_CALLS_SORT_ORDER)
     const [selectedQueues, setSelectedQueues]: any = useState([])
 
     const queueManagerStore = useSelector((state: RootState) => state.queueManagerQueues)
+
+    const sortFilter = {
+      id: 'sort',
+      name: t('History.Sort by'),
+      options: [
+        { value: 'desc', label: t('History.Newest') },
+        { value: 'asc', label: t('History.Oldest') },
+      ],
+    }
 
     const outcomeFilter = {
       id: 'outcome',
@@ -205,12 +218,20 @@ export const NotManagedCallsFilter = forwardRef<HTMLButtonElement, NotManagedCal
       updateOutcomeFilter(newOutcome)
     }
 
+    function changeSortOrder(newSortOrder: string) {
+      setSortOrder(newSortOrder)
+      savePreference('queueManagerCallsSortOrder', newSortOrder, auth.username)
+      updateSortOrder(newSortOrder)
+    }
+
     // retrieve filter values from local storage
 
     useEffect(() => {
       const filterValues = getFilterValues(auth.username)
       setOutcome(filterValues.outcome)
       updateOutcomeFilter(filterValues.outcome)
+      setSortOrder(filterValues.sortOrder)
+      updateSortOrder(filterValues.sortOrder)
 
       if (isEmpty(filterValues.selectedQueues)) {
         // set empty array if no queues are selected
@@ -258,6 +279,9 @@ export const NotManagedCallsFilter = forwardRef<HTMLButtonElement, NotManagedCal
       setOutcome(DEFAULT_OUTCOME_FILTER)
       updateOutcomeFilter(DEFAULT_OUTCOME_FILTER) // notify parent component
       savePreference('queuesOutcomeFilter', DEFAULT_OUTCOME_FILTER, auth.username)
+      setSortOrder(DEFAULT_CALLS_SORT_ORDER)
+      updateSortOrder(DEFAULT_CALLS_SORT_ORDER)
+      savePreference('queueManagerCallsSortOrder', DEFAULT_CALLS_SORT_ORDER, auth.username)
 
       // deselect all queues
       const allQueueCodes: any = []
@@ -298,6 +322,26 @@ export const NotManagedCallsFilter = forwardRef<HTMLButtonElement, NotManagedCal
               {option.label}
             </label>
           </div>
+        </div>
+      ))
+
+    const renderSortOptions = (prefix: string) =>
+      sortFilter.options.map((option) => (
+        <div key={option.value} className='flex items-center'>
+          <input
+            id={`${prefix}sort-${option.value}`}
+            name={`${prefix}filter-${sortFilter.id}`}
+            type='radio'
+            checked={option.value === sortOrder}
+            onChange={() => changeSortOrder(option.value)}
+            className='h-4 w-4 border-gray-300 text-primary focus:ring-primaryLight dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
+          />
+          <label
+            htmlFor={`${prefix}sort-${option.value}`}
+            className='ml-3 block text-sm font-medium text-gray-700 dark:text-gray-200'
+          >
+            {option.label}
+          </label>
         </div>
       ))
 
@@ -404,6 +448,9 @@ export const NotManagedCallsFilter = forwardRef<HTMLButtonElement, NotManagedCal
                       <FilterDisclosure name={queueManagerFilter.name}>
                         {renderQueueOptions()}
                       </FilterDisclosure>
+                      <FilterDisclosure name={sortFilter.name}>
+                        {renderSortOptions('mobile-')}
+                      </FilterDisclosure>
                     </form>
                   </DialogPanel>
                 </TransitionChild>
@@ -439,6 +486,10 @@ export const NotManagedCallsFilter = forwardRef<HTMLButtonElement, NotManagedCal
 
                     <FilterPopover id={queueManagerFilter.id} name={queueManagerFilter.name}>
                       {renderQueueOptions()}
+                    </FilterPopover>
+
+                    <FilterPopover id={sortFilter.id} name={sortFilter.name}>
+                      {renderSortOptions('')}
                     </FilterPopover>
                   </PopoverGroup>
 
@@ -493,6 +544,19 @@ export const NotManagedCallsFilter = forwardRef<HTMLButtonElement, NotManagedCal
                     </div>
                   </div>
                   <CustomThemedTooltip id='tooltip-queues-manager-filter' place='top' />
+                  {/* sort */}
+                  <div className='mt-0'>
+                    <div className='-m-1 flex flex-wrap items-center'>
+                      <span className='m-1 inline-flex items-center rounded-full border py-1.5 px-3 text-sm font-medium border-gray-300 text-gray-700 dark:border-gray-600 dark:text-gray-100'>
+                        <span>
+                          <span className='text-gray-600 dark:text-gray-300'>
+                            {sortFilter.name}:
+                          </span>{' '}
+                          {sortFilter.options.find((option) => option.value === sortOrder)?.label}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
 
                   {/* separator */}
                   <div
