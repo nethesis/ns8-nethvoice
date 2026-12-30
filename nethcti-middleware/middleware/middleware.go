@@ -385,6 +385,26 @@ func RequireCapabilities(capability string) gin.HandlerFunc {
 	}
 }
 
+// RejectIntegrationTokens refuses the long-lived integration tokens (those
+// with an audience: phone-island, nethlink, mobile-app, chat-island), so that
+// only the user's own login session reaches the route.
+func RejectIntegrationTokens() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		claims := jwt.ExtractClaims(c)
+		if _, hasAudience := claims["aud"]; hasAudience {
+			username, _ := claims["id"].(string)
+			logs.Log("[ERROR][AUTH] integration token refused for user " + username + ". " + c.Request.Method + " " + c.FullPath())
+			c.AbortWithStatusJSON(http.StatusForbidden, structs.Map(models.StatusForbidden{
+				Code:    http.StatusForbidden,
+				Message: "integration tokens are not allowed",
+				Data:    nil,
+			}))
+			return
+		}
+		c.Next()
+	}
+}
+
 // BodyLimit rejects requests whose body exceeds maxBytes before any downstream
 // binding reads it, so unauthenticated or semi-trusted routes cannot be used
 // to exhaust memory with oversized payloads.

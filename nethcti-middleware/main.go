@@ -201,11 +201,12 @@ func createRouter() *gin.Engine {
 		api.POST("/summary/watch", middleware.RequireCapabilities("nethvoice_cti.satellite_stt"), methods.WatchCallSummary)
 
 		// 2FA
-		api.POST("/2fa/disable", methods.Disable2FA)
-		api.POST("/2fa/verify-otp", middleware.BodyLimit(32<<10), methods.VerifyOTP)
+		// only the login session manages 2FA, never an integration token
+		api.POST("/2fa/disable", middleware.RejectIntegrationTokens(), middleware.BodyLimit(32<<10), methods.Disable2FA)
+		api.POST("/2fa/verify-otp", middleware.RejectIntegrationTokens(), middleware.BodyLimit(32<<10), methods.VerifyOTP)
 		api.GET("/2fa/status", methods.Get2FAStatus)
-		api.POST("/2fa/recovery-codes", methods.Get2FARecoveryCodes)
-		api.GET("/2fa/qr-code", methods.QRCode)
+		api.POST("/2fa/recovery-codes", middleware.RejectIntegrationTokens(), middleware.BodyLimit(32<<10), methods.Get2FARecoveryCodes)
+		api.POST("/2fa/qr-code", middleware.RejectIntegrationTokens(), middleware.BodyLimit(32<<10), methods.QRCode)
 
 		// Password
 		api.GET("/password/info", methods.GetPasswordInfo)

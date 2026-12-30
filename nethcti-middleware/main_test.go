@@ -314,8 +314,9 @@ func TestQRCode(t *testing.T) {
 	token := utils.PerformLogin(testServerURL)
 
 	client := &http.Client{}
-	req, _ := http.NewRequest("GET", testServerURL+"/2fa/qr-code", nil)
+	req, _ := http.NewRequest("POST", testServerURL+"/2fa/qr-code", bytes.NewBufferString(`{"password":"testpass"}`))
 	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := client.Do(req)
 	assert.NoError(t, err)
@@ -1310,6 +1311,128 @@ func TestOTPRequiredForVerifiedRoutes(t *testing.T) {
 	assert.NoError(t, err)
 	resp.Body.Close()
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
+
+// twoFARequest sends a request to a 2FA route with a token and an optional JSON body.
+func twoFARequest(t *testing.T, method, path, token, body string) (int, map[string]interface{}) {
+	t.Helper()
+	var reader io.Reader
+	if body != "" {
+		reader = bytes.NewBufferString(body)
+	}
+	req, _ := http.NewRequest(method, testServerURL+path, reader)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	assert.NoError(t, err)
+	defer resp.Body.Close()
+	var response map[string]interface{}
+	_ = json.NewDecoder(resp.Body).Decode(&response)
+	return resp.StatusCode, response
+}
+
+// TestTwoFASetupNeedsThePassword checks that the setup asks the password,
+// gives a new secret at every call and never returns an active secret.
+func TestTwoFASetupNeedsThePassword(t *testing.T) {
+	resetTestState()
+	token := utils.PerformLogin(testServerURL)
+
+	code, _ := twoFARequest(t, "POST", "/2fa/qr-code", token, "")
+	assert.Equal(t, http.StatusBadRequest, code, "no body")
+	code, _ = twoFARequest(t, "POST", "/2fa/qr-code", token, `{"password":""}`)
+	assert.Equal(t, http.StatusBadRequest, code, "empty password")
+	code, _ = twoFARequest(t, "POST", "/2fa/qr-code", token, `{"password":"wrong"}`)
+	assert.Equal(t, http.StatusUnauthorized, code, "wrong password")
+	code, _ = twoFARequest(t, "GET", "/2fa/qr-code", token, "")
+	assert.NotEqual(t, http.StatusOK, code, "GET no longer returns the secret")
+
+	first := utils.Setup2FA(testServerURL, token, t)
+	second := utils.Setup2FA(testServerURL, token, t)
+	assert.NotEqual(t, first, second, "a new secret at every setup")
+
+	// the first secret is no longer valid
+	jsonData, _ := json.Marshal(map[string]string{"username": "testuser", "otp": utils.GenerateOTP(first)})
+	code, _ = twoFARequest(t, "POST", "/2fa/verify-otp", token, string(jsonData))
+	if utils.GenerateOTP(first) != utils.GenerateOTP(second) {
+		assert.Equal(t, http.StatusBadRequest, code, "old secret")
+	}
+
+	verified := utils.Verify2FA(testServerURL, utils.GenerateOTP(second), token, t)
+	code, _ = twoFARequest(t, "POST", "/2fa/qr-code", verified, `{"password":"testpass"}`)
+	assert.Equal(t, http.StatusConflict, code, "2FA already enabled")
+}
+
+// TestTwoFARecoveryCodesNeedThePassword checks the password check of the recovery codes.
+func TestTwoFARecoveryCodesNeedThePassword(t *testing.T) {
+	resetTestState()
+	token := utils.PerformLogin(testServerURL)
+	secret := utils.Setup2FA(testServerURL, token, t)
+
+	code, _ := twoFARequest(t, "POST", "/2fa/recovery-codes", token, `{"password":"testpass"}`)
+	assert.Equal(t, http.StatusConflict, code, "2FA not enabled yet")
+
+	verified := utils.Verify2FA(testServerURL, utils.GenerateOTP(secret), token, t)
+	code, _ = twoFARequest(t, "POST", "/2fa/recovery-codes", verified, "")
+	assert.Equal(t, http.StatusBadRequest, code, "no body")
+	code, _ = twoFARequest(t, "POST", "/2fa/recovery-codes", verified, `{"password":"wrong"}`)
+	assert.Equal(t, http.StatusUnauthorized, code, "wrong password")
+	code, response := twoFARequest(t, "POST", "/2fa/recovery-codes", verified, `{"password":"testpass"}`)
+	assert.Equal(t, http.StatusOK, code)
+	codes, _ := response["codes"].([]interface{})
+	assert.NotEmpty(t, codes)
+
+	// a new login (OTP pending) completes with a recovery code, once
+	if len(codes) > 0 {
+		recovery, _ := codes[0].(string)
+		body, _ := json.Marshal(map[string]string{"username": "testuser", "otp": recovery})
+		login := utils.PerformLogin(testServerURL)
+		code, _ = twoFARequest(t, "POST", "/2fa/verify-otp", login, string(body))
+		assert.Equal(t, http.StatusOK, code, "login with a recovery code")
+		code, _ = twoFARequest(t, "POST", "/2fa/verify-otp", utils.PerformLogin(testServerURL), string(body))
+		assert.Equal(t, http.StatusBadRequest, code, "recovery code used twice")
+	}
+}
+
+// TestTwoFARefusesIntegrationTokens checks that the integration tokens do not
+// manage 2FA, before and after its activation.
+func TestTwoFARefusesIntegrationTokens(t *testing.T) {
+	resetTestState()
+	token := utils.PerformLogin(testServerURL)
+
+	integrationToken := func(session string) string {
+		code, response := twoFARequest(t, "POST", "/tokens/persistent/phone-island", session, "")
+		assert.Equal(t, http.StatusOK, code)
+		tokenString, _ := response["token"].(string)
+		return tokenString
+	}
+
+	routes := []struct{ method, path, body string }{
+		{"POST", "/2fa/qr-code", `{"password":"testpass"}`},
+		{"POST", "/2fa/verify-otp", `{"username":"testuser","otp":"123456"}`},
+		{"POST", "/2fa/recovery-codes", `{"password":"testpass"}`},
+		{"POST", "/2fa/disable", `{"password":"testpass"}`},
+	}
+
+	// 2FA not active: the integration token cannot set it up
+	pending := integrationToken(token)
+	for _, r := range routes {
+		code, _ := twoFARequest(t, r.method, r.path, pending, r.body)
+		assert.Equal(t, http.StatusForbidden, code, "2FA off: "+r.path)
+	}
+	code, _ := twoFARequest(t, "GET", "/2fa/status", pending, "")
+	assert.Equal(t, http.StatusOK, code, "status stays readable")
+
+	// 2FA active: an OTP verified integration token cannot read or disable it
+	secret := utils.Setup2FA(testServerURL, token, t)
+	verified := utils.Verify2FA(testServerURL, utils.GenerateOTP(secret), token, t)
+	active := integrationToken(verified)
+	for _, r := range routes {
+		code, _ := twoFARequest(t, r.method, r.path, active, r.body)
+		assert.Equal(t, http.StatusForbidden, code, "2FA on: "+r.path)
+	}
+	code, response := twoFARequest(t, "GET", "/2fa/status", active, "")
+	assert.Equal(t, http.StatusOK, code)
+	assert.Equal(t, true, response["status"])
 }
 
 // ** End of 2FA enforcement Tests **
