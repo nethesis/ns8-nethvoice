@@ -20,7 +20,7 @@ import { DrawerHeader } from '../../common/DrawerHeader'
 import { Divider } from '../../common/Divider'
 import { DrawerFooter } from '../../common/DrawerFooter'
 import { RootState } from '../../../store'
-import { otpVerify, getQRcode, getBackupCodes } from '../../../services/twoFactor'
+import { otpVerify } from '../../../services/twoFactor'
 import dynamic from 'next/dynamic'
 import { TwoFactorSetupResponse } from '../../../services/types/twoFactor'
 import { saveCredentials } from '../../../lib/login'
@@ -34,6 +34,7 @@ const QRCode = dynamic(() => import('../QRCode'), {
 export interface Setup2FADrawerContentProps extends ComponentPropsWithRef<'div'> {
   config: {
     onComplete: () => void
+    setupData: TwoFactorSetupResponse
   }
 }
 
@@ -43,7 +44,7 @@ export const Setup2FADrawerContent = forwardRef<HTMLButtonElement, Setup2FADrawe
     const authenticationStore = useSelector((state: RootState) => state.authentication)
 
     // State management
-    const [setupData, setSetupData] = useState<TwoFactorSetupResponse | null>(null)
+    const setupData: TwoFactorSetupResponse | null = config.setupData || null
     const [totpCode, setTotpCode] = useState('')
     const [secretVisible, setSecretVisible] = useState(false)
     const [error, setError] = useState('')
@@ -53,23 +54,12 @@ export const Setup2FADrawerContent = forwardRef<HTMLButtonElement, Setup2FADrawe
 
     const otpInputRef = useRef<OTPInputRef>(null)
 
-    // Fetch setup data when component mounts
+    // The setup data are fetched, after the password check, before opening the drawer
     useEffect(() => {
-      getSetupData()
-    }, [])
-
-    const getSetupData = async () => {
-      try {
-        setIsProcessing(true)
-        setError('')
-        const data = await getQRcode()
-        setSetupData(data)
-      } catch (error) {
+      if (!setupData) {
         setError('Error fetching setup data')
-      } finally {
-        setIsProcessing(false)
       }
-    }
+    }, [setupData])
 
     const handleEnable2FA = async () => {
       if (!totpCode || totpCode.length !== 6) {

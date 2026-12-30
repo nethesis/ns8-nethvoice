@@ -23,6 +23,7 @@ import {
   getTwoFactorStatus,
   disableTwoFactor,
   getBackupCodes,
+  getQRcode,
 } from '../../../services/twoFactor'
 import { saveCredentials } from '../../../lib/login'
 import { axiosSetup } from '../../../config/axios'
@@ -42,7 +43,7 @@ export const Setup2FA = () => {
   const [showRecoveryCodesModal, setShowRecoveryCodesModal] = useState(false)
   const [showPasswordModal, setShowPasswordModal] = useState(false)
   const [showDisableConfirmModal, setShowDisableConfirmModal] = useState(false)
-  const [passwordAction, setPasswordAction] = useState<'viewCodes' | 'disable2FA' | null>(null)
+  const [passwordAction, setPasswordAction] = useState<'setup2FA' | 'viewCodes' | 'disable2FA' | null>(null)
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [isProcessing, setIsProcessing] = useState(false)
@@ -72,25 +73,12 @@ export const Setup2FA = () => {
     }
   }
 
-  // Initialize setup - now opens side drawer
-  const handleSetupStart = async () => {
-    try {
-      setIsProcessing(true)
-      setError('')
-
-      // Open side drawer for 2FA setup
-      store.dispatch.sideDrawer.update({
-        isShown: true,
-        contentType: 'setup2FA' as any,
-        config: {
-          onComplete: handleSetupComplete,
-        },
-      })
-    } catch (error) {
-      setError(t('Settings.Error initializing 2FA setup') || 'Error initializing 2FA setup')
-    } finally {
-      setIsProcessing(false)
-    }
+  // Initialize setup (requires password), then the side drawer shows the QR code
+  const handleSetupStart = () => {
+    setPassword('')
+    setError('')
+    setPasswordAction('setup2FA')
+    setShowPasswordModal(true)
   }
 
   useEffect(() => {
@@ -156,7 +144,19 @@ export const Setup2FA = () => {
       setIsProcessing(true)
       setError('')
 
-      if (passwordAction === 'viewCodes') {
+      if (passwordAction === 'setup2FA') {
+        // Get a new secret with password and open side drawer for 2FA setup
+        const setupData = await getQRcode(password)
+        closePasswordModal()
+        store.dispatch.sideDrawer.update({
+          isShown: true,
+          contentType: 'setup2FA' as any,
+          config: {
+            onComplete: handleSetupComplete,
+            setupData,
+          },
+        })
+      } else if (passwordAction === 'viewCodes') {
         // Get and show backup codes with password
         const backupCodesResponse = await getBackupCodes(password)
         setBackupCodes(backupCodesResponse.codes || [])
@@ -175,8 +175,19 @@ export const Setup2FA = () => {
           openToast('success', ``, `Two-factor authentication revoked`)
         }
       }
-    } catch (error) {
-      setError(t('Settings.Invalid password, please try again') || '')
+    } catch (error: any) {
+      const status = error?.response?.status
+      if (status === 401) {
+        setError(t('Settings.Invalid password, please try again') || '')
+      } else if (passwordAction === 'setup2FA' && status === 409) {
+        // 2FA already enabled (e.g. from another session): show its current state
+        closePasswordModal()
+        loadTwoFactorStatus()
+      } else if (passwordAction === 'setup2FA') {
+        setError(t('Settings.Error initializing 2FA setup') || '')
+      } else {
+        setError(t('Common.Error') || '')
+      }
     } finally {
       setIsProcessing(false)
     }

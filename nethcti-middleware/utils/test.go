@@ -38,7 +38,8 @@ func PerformLogin(testServerURL string) string {
 func Setup2FA(testServerURL string, token string, t *testing.T) string {
 	client := &http.Client{}
 
-	reqQRCode, _ := http.NewRequest("GET", testServerURL+"/2fa/qr-code", nil)
+	reqQRCode, _ := http.NewRequest("POST", testServerURL+"/2fa/qr-code", bytes.NewBufferString(`{"password":"testpass"}`))
+	reqQRCode.Header.Set("Content-Type", "application/json")
 	reqQRCode.Header.Set("Authorization", "Bearer "+token)
 	respQRCode, err := client.Do(reqQRCode)
 	assert.NoError(t, err)

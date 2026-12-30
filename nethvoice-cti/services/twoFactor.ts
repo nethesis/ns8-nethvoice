@@ -34,13 +34,16 @@ export const getTwoFactorStatus = async (): Promise<TwoFactorStatusResponse> => 
 }
 
 /**
- * Initialize 2FA setup and get QR code
+ * Initialize 2FA setup and get QR code, with a new secret at every call
  *
+ * @param password - The user's password for authentication
  * @returns An object with qrcode and secret
  */
-export const getQRcode = async (): Promise<TwoFactorSetupResponse> => {
+export const getQRcode = async (password: string): Promise<TwoFactorSetupResponse> => {
   try {
-    const res: AxiosResponse = await axios.get(`${PATH}/qr-code`)
+    const res: AxiosResponse = await axios.post(`${PATH}/qr-code`, {
+      password: password,
+    })
     return res.data.data
   } catch (error) {
     handleNetworkError(error)

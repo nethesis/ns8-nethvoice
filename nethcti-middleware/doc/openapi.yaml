@@ -1161,13 +1161,20 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
 
   /2fa/qr-code:
-    get:
-      summary: Get 2FA QR code for TOTP setup
+    post:
+      summary: Start the 2FA setup with a new TOTP secret
+      description: Checks the user password, then generates a new secret at every call. Refused when 2FA is already enabled.
       operationId: get2FAQRCode
       tags:
         - Two-Factor Authentication
       security:
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Disable2FARequest'
       responses:
         '200':
           description: TOTP setup payload
@@ -1176,13 +1183,31 @@ paths:
               schema:
                 $ref: '#/components/schemas/QRCodeResponse'
         '400':
-          description: Failed to generate or persist the user secret
+          description: Missing password, or failed to persist the user secret
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: Unauthorized
+          description: Unauthorized or invalid password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Integration tokens (with an audience) are not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 2FA already enabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 2FA status not readable or secret not generated
           content:
             application/json:
               schema:
@@ -1191,6 +1216,7 @@ paths:
   /2fa/verify-otp:
     post:
       summary: Verify OTP token and enable 2FA
+      description: Accepts a TOTP code or a recovery code, each only once.
       operationId: verify2FAOTP
       tags:
         - Two-Factor Authentication
@@ -1210,13 +1236,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/VerifyOTPResponse'
         '400':
-          description: Invalid OTP
+          description: Invalid or already used OTP (invalid_otp), or 2FA setup older than one hour (setup_expired)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Integration tokens (with an audience) are not allowed
           content:
             application/json:
               schema:
@@ -1278,15 +1310,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Integration tokens (with an audience) are not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /2fa/recovery-codes:
     post:
       summary: Get 2FA recovery codes
+      description: Checks the user password. Available only when 2FA is enabled.
       operationId: get2FARecoveryCodes
       tags:
         - Two-Factor Authentication
       security:
         - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Disable2FARequest'
       responses:
         '200':
           description: Recovery codes
@@ -1294,8 +1339,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RecoveryCodesResponse'
+        '400':
+          description: Missing password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: Unauthorized
+          description: Unauthorized or invalid password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Integration tokens (with an audience) are not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 2FA not enabled
           content:
             application/json:
               schema:
